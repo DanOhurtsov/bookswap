@@ -5091,3 +5091,951 @@ a.loan-back__link:hover {
     width: 84px;
   }
 }
+
+/* --- Моя бібліотека (BS-135) ------------------------------------------------ */
+/*
+ * Canvas «Моя бібліотека»: «Додати книжку» beside the title, the shelf tabs, the toolbar (search and
+ * filters on «Мої книжки», the order, grid or list), the count, then the cards. A card is one markup
+ * for both layouts: `.shelf--grid` stacks it under its cover (3 columns on a phone, 4 on a tablet, 6
+ * from a desktop up), `.shelf--list` lays it out as a row.
+ */
+.library-screen {
+  display: contents;
+}
+
+.library-section__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin-bottom: 0.5rem;
+}
+
+.library-section__head > h1 {
+  margin: 0;
+}
+
+.library-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* The canvas `.btn-secondary` and, with `--primary`, `.addbtn`: for links and buttons alike. */
+.library-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--canvas-field-border);
+  border-radius: 8px;
+  background: var(--canvas-surface);
+  color: var(--canvas-text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+
+.library-button:hover {
+  border-color: var(--canvas-field-hover-border);
+  background: var(--canvas-subtle);
+  color: var(--canvas-text);
+}
+
+.library-button:focus-visible {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: 2px;
+}
+
+.library-button > svg {
+  width: 18px;
+  height: 18px;
+}
+
+.library-button--primary {
+  border-color: transparent;
+  background: var(--canvas-cta-bg);
+  color: var(--canvas-on-cta);
+}
+
+.library-button--primary:hover {
+  border-color: transparent;
+  background: var(--canvas-cta-hover);
+  color: var(--canvas-on-cta);
+}
+
+.shelf-tabs {
+  gap: 0;
+}
+
+/* One row that scrolls sideways when it does not fit, as the canvas's tablet and phone do. */
+.shelf-tabs__list {
+  flex-wrap: nowrap;
+  width: 100%;
+  gap: 4px 24px;
+  padding: 0;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--canvas-border);
+  scrollbar-width: none;
+}
+
+.shelf-tabs__list::-webkit-scrollbar {
+  display: none;
+}
+
+/* The line tab's own look is utilities; plain CSS wins over them, so the canvas tab is drawn here. */
+.shelf-tabs__tab {
+  flex: 0 0 auto;
+  gap: 8px;
+  height: 44px;
+  margin-bottom: -1px;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--canvas-muted);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.shelf-tabs__tab::after {
+  display: none;
+}
+
+.shelf-tabs__tab:hover {
+  color: var(--canvas-text);
+}
+
+/* Inset: the row scrolls, so an outline outside the tab would be clipped by it. */
+.shelf-tabs__tab:focus-visible {
+  border-bottom-color: transparent;
+  border-radius: 4px;
+  box-shadow: none;
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: -2px;
+}
+
+.shelf-tabs__tab[data-active] {
+  border-bottom-color: var(--canvas-accent);
+  color: var(--canvas-accent);
+  font-weight: 600;
+}
+
+.shelf-tabs__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 9999px;
+  background: var(--canvas-subtle);
+  color: var(--canvas-muted);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.shelf-tabs__tab[data-active] .shelf-tabs__count {
+  background: var(--canvas-accent-subtle);
+  color: var(--canvas-accent);
+}
+
+/* A phone: the search on a row of its own, the selects and the layout share the next ones. */
+.shelf-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.shelf-search-form {
+  display: flex;
+  flex: 1 1 100%;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.shelf-search {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 44px;
+  border: 1px solid var(--canvas-field-border);
+  border-radius: 8px;
+  background: var(--canvas-surface);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.shelf-search:hover {
+  border-color: var(--canvas-field-hover-border);
+}
+
+.shelf-search:focus-within {
+  border-color: var(--canvas-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--canvas-accent) 14%, transparent);
+}
+
+.shelf-search[data-invalid] {
+  border-color: var(--canvas-danger-text);
+}
+
+.shelf-search__icon {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin: 0 8px 0 12px;
+  color: var(--canvas-muted);
+  stroke-width: 1.75;
+}
+
+/* 16 px: a smaller field makes iOS zoom the page when it takes the focus. */
+.shelf-search__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0 8px 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--canvas-text);
+  font: inherit;
+  font-size: 16px;
+  outline: none;
+}
+
+.shelf-search__input::placeholder {
+  color: var(--canvas-muted);
+}
+
+/* The field's own «×» is the clear button: one control, with a name, not two. */
+.shelf-search__input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.shelf-search__clear {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin-right: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--canvas-muted);
+  cursor: pointer;
+}
+
+.shelf-search__clear:hover {
+  background: var(--canvas-subtle);
+  color: var(--canvas-text);
+}
+
+.shelf-search__clear:focus-visible {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: 0;
+}
+
+.shelf-search__clear > svg {
+  width: 18px;
+  height: 18px;
+}
+
+.shelf-search__error {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--canvas-danger-text);
+}
+
+.shelf-select {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.shelf-select [data-slot='select-trigger'],
+.shelf-select [data-slot='combobox-trigger'] {
+  width: 100%;
+  height: 44px;
+  padding: 0 10px 0 12px;
+  border-color: var(--canvas-field-border);
+  border-radius: 8px;
+  background: var(--canvas-surface);
+  font-size: 15px;
+}
+
+.shelf-select [data-slot='select-trigger']:hover,
+.shelf-select [data-slot='combobox-trigger']:hover {
+  border-color: var(--canvas-field-hover-border);
+}
+
+/* The language field is the shared combobox: its label is for assistive technology, as the others'. */
+.shelf-select--lang .field {
+  gap: 0;
+}
+
+.shelf-select--lang .field > label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.shelf-layout {
+  display: inline-flex;
+  flex: 0 0 auto;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--canvas-subtle);
+}
+
+.shelf-layout__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 38px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--canvas-muted);
+  cursor: pointer;
+}
+
+.shelf-layout__button:hover {
+  color: var(--canvas-text);
+}
+
+.shelf-layout__button[aria-pressed='true'] {
+  background: var(--canvas-surface);
+  color: var(--canvas-text);
+  box-shadow: 0 1px 2px rgba(20, 28, 24, 0.08);
+}
+
+.shelf-layout__button:focus-visible {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: 0;
+}
+
+.shelf-layout__button > svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.8;
+}
+
+/* Holds its line while the shelf loads, so the cards do not jump when the count arrives. */
+.shelf-result {
+  min-height: 18px;
+  margin: 14px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--canvas-muted);
+}
+
+.shelf-panel {
+  margin-top: 16px;
+}
+
+/* --- The cards --- */
+.shelf {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shelf--grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px 12px;
+}
+
+.shelf-card {
+  min-width: 0;
+  color: var(--canvas-text);
+}
+
+.shelf--grid .shelf-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.shelf-card__cover {
+  display: block;
+}
+
+.shelf-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.shelf-card__title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--canvas-text);
+  font-size: 13px;
+  line-height: 17px;
+  font-weight: 600;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.shelf-card__title:hover {
+  color: var(--canvas-text);
+}
+
+.shelf-card__author > .book__meta,
+.shelf-card__edition {
+  display: block;
+  overflow: hidden;
+  color: var(--canvas-muted);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.shelf-place {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* On the first line of a place that wraps, not halfway down it. */
+.shelf-place__dot {
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  margin-top: 4.5px;
+  border-radius: 9999px;
+  background: var(--canvas-neutral-dot);
+}
+
+.shelf-place__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--canvas-muted);
+}
+
+.shelf-place[data-tone='home'] .shelf-place__dot {
+  background: var(--canvas-accent);
+}
+
+.shelf-place[data-tone='home'] .shelf-place__text {
+  color: var(--canvas-accent);
+}
+
+.shelf-place[data-tone='requested'] .shelf-place__dot {
+  background: var(--canvas-warning-dot);
+}
+
+.shelf-place[data-tone='requested'] .shelf-place__text {
+  color: var(--canvas-warning-text);
+}
+
+.shelf-place[data-tone='out'] .shelf-place__dot {
+  background: var(--canvas-info-text);
+}
+
+/* A card with several copies: a row for each, its link and its menu. */
+.shelf-card__copies {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 6px 0 0;
+  list-style: none;
+  border-top: 1px solid var(--canvas-border);
+}
+
+.shelf-copy {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+
+.shelf-copy__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding-top: 6px;
+}
+
+.shelf-copy__name {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--canvas-accent);
+}
+
+span.shelf-copy__name {
+  color: var(--canvas-text);
+}
+
+.shelf-copy > button,
+.shelf-card__corner > button {
+  flex: 0 0 auto;
+}
+
+/* The menu of a card with one copy: on the cover's corner, legible over any cover. */
+.shelf-card__corner {
+  top: 10px;
+  right: 6px;
+}
+
+.shelf--grid .shelf-card__corner > button {
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--canvas-surface) 92%, transparent);
+  box-shadow: 0 1px 3px rgba(20, 28, 24, 0.2);
+  color: var(--canvas-text);
+}
+
+.shelf-card__footer .reading-status--card {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top-color: var(--canvas-border);
+  font-size: 12px;
+  color: var(--canvas-muted);
+}
+
+.shelf-card__footer .reading-status [data-slot='select-trigger'] {
+  min-width: 0;
+  width: 100%;
+  font-size: 13px;
+}
+
+.shelf--grid .shelf-copy > button {
+  width: 28px;
+  height: 28px;
+}
+
+/* A drawn cover's title keeps clear of the menu on its corner. */
+.shelf--grid .shelf-card:has(> .shelf-card__corner) .shelf-cover__title {
+  padding-right: 30px;
+}
+
+/*
+ * In the grid the select is the whole row and already named «Мій статус читання: «…»», so the
+ * visible «Читання» is for the list only; one line, cut with an ellipsis, on the narrowest column.
+ */
+.shelf--grid .shelf-card__footer .reading-status--card > label,
+.shelf--grid .shelf-card__footer .reading-status--card > span:first-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.shelf--grid .shelf-card__footer [data-slot='select-trigger'] {
+  height: 32px;
+  padding: 0 6px 0 8px;
+  font-size: 12px;
+}
+
+.shelf-card__footer [data-slot='select-value'] {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The cover lifts under the pointer and carries the card's focus ring (canvas «Hover · підйом»). */
+.shelf--grid .shelf-card:hover .shelf-cover,
+.shelf--grid .shelf-card:has(.shelf-card__title:focus-visible) .shelf-cover {
+  transform: translateY(-4px);
+  box-shadow: var(--canvas-cover-shadow-raised);
+}
+
+.shelf--grid .shelf-card:hover .shelf-cover--drawn,
+.shelf--grid .shelf-card:has(.shelf-card__title:focus-visible) .shelf-cover--drawn {
+  box-shadow:
+    inset 4px 0 0 rgba(0, 0, 0, 0.14),
+    var(--canvas-cover-shadow-raised);
+}
+
+.shelf--grid .shelf-card:has(.shelf-card__title:focus-visible) .shelf-cover {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shelf--grid .shelf-card:hover .shelf-cover,
+  .shelf--grid .shelf-card:has(.shelf-card__title:focus-visible) .shelf-cover {
+    transform: none;
+  }
+}
+
+/* The list: a row of cover, the book, the reading status and the menu; the copies under the book. */
+.shelf--list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shelf--list .shelf-card {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  grid-template-areas:
+    'cover body menu'
+    'cover footer footer'
+    'cover copies copies';
+  align-items: start;
+  gap: 4px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--canvas-border);
+  border-radius: 12px;
+  background: var(--canvas-surface);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.shelf--list .shelf-card:hover {
+  border-color: var(--canvas-card-hover-border);
+  box-shadow: var(--canvas-card-shadow-raised);
+}
+
+.shelf--list .shelf-card:has(.shelf-card__title:focus-visible) {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: 2px;
+}
+
+.shelf--list .shelf-card__cover {
+  grid-area: cover;
+  align-self: start;
+}
+
+.shelf--list .shelf-cover--drawn {
+  gap: 2px;
+  padding: 6px 4px 5px 7px;
+}
+
+.shelf--list .shelf-cover__title {
+  -webkit-line-clamp: 4;
+  font-size: 6px;
+  line-height: 7px;
+}
+
+.shelf--list .shelf-cover__author {
+  display: none;
+}
+
+.shelf--list .shelf-card__body {
+  grid-area: body;
+  padding-top: 2px;
+}
+
+.shelf--list .shelf-card__title {
+  display: block;
+  font-size: 15px;
+  line-height: 21px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.shelf--list .shelf-card__author > .book__meta,
+.shelf--list .shelf-card__edition,
+.shelf--list .shelf-place {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.shelf--list .shelf-place__dot {
+  margin-top: 5.5px;
+}
+
+.shelf--list .shelf-card__corner {
+  position: static;
+  grid-area: menu;
+}
+
+.shelf--list .shelf-card__footer {
+  grid-area: footer;
+}
+
+.shelf--list .shelf-card__copies {
+  grid-area: copies;
+}
+
+.shelf--list .shelf-card__footer .reading-status--card {
+  margin-top: 2px;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.shelf--list .shelf-card__footer .reading-status [data-slot='select-trigger'] {
+  width: auto;
+  min-width: 12rem;
+}
+
+/* --- Loading, «Показати ще», the empty and failed states --- */
+.shelf-skeleton {
+  display: block;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--canvas-subtle) 25%,
+    var(--canvas-page) 50%,
+    var(--canvas-subtle) 75%
+  );
+  background-size: 200% 100%;
+  animation: shelf-skeleton 1.4s ease-in-out infinite;
+}
+
+.shelf-card__cover.shelf-skeleton {
+  aspect-ratio: 2 / 3;
+}
+
+.shelf--list .shelf-card__cover.shelf-skeleton {
+  height: 72px;
+}
+
+.shelf-skeleton--title {
+  width: 85%;
+  height: 14px;
+  margin-bottom: 6px;
+}
+
+.shelf-skeleton--line {
+  width: 60%;
+  height: 12px;
+}
+
+@keyframes shelf-skeleton {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shelf-skeleton {
+    animation: none;
+  }
+}
+
+.shelf-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 28px;
+}
+
+.shelf-more > .library-button {
+  width: 100%;
+}
+
+.shelf-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 32px 16px;
+  border: 1px solid var(--canvas-border);
+  border-radius: 12px;
+  background: var(--canvas-surface);
+  text-align: center;
+}
+
+.shelf-notice--error {
+  border-color: color-mix(in srgb, var(--canvas-danger-text) 35%, var(--canvas-border));
+}
+
+.shelf-notice__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 8px;
+  border-radius: 9999px;
+  background: var(--canvas-subtle);
+  color: var(--canvas-muted);
+}
+
+.shelf-notice__icon > svg {
+  width: 26px;
+  height: 26px;
+  stroke-width: 1.75;
+}
+
+.shelf-notice__icon--accent {
+  background: var(--canvas-accent-subtle);
+  color: var(--canvas-accent);
+}
+
+.shelf-notice__title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+}
+
+.shelf-notice__text {
+  max-width: 440px;
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--canvas-muted);
+  overflow-wrap: anywhere;
+}
+
+.shelf-notice > .library-button,
+.shelf-notice__actions {
+  margin-top: 12px;
+}
+
+.shelf-notice__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+/* A tablet: the search on its own row, the selects and the layout on one row under it; four covers. */
+@media (min-width: 48rem) {
+  .shelf-select {
+    flex: 0 0 190px;
+  }
+
+  .shelf-select--sort {
+    flex-basis: 210px;
+  }
+
+  .shelf--grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 28px 20px;
+  }
+
+  .shelf-card__title {
+    font-size: 15px;
+    line-height: 21px;
+  }
+
+  .shelf-card__author > .book__meta,
+  .shelf-card__edition,
+  .shelf-place,
+  .shelf-copy__name {
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .shelf-place__dot {
+    margin-top: 5.5px;
+  }
+
+  .shelf--grid .shelf-card__footer [data-slot='select-trigger'] {
+    height: 36px;
+    font-size: 13px;
+  }
+
+  .shelf-result {
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .shelf-more > .library-button {
+    width: auto;
+  }
+
+  .shelf-notice {
+    padding: 48px 24px;
+  }
+
+  .shelf-notice__actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    width: auto;
+  }
+
+  .shelf--list .shelf-card {
+    grid-template-columns: 48px minmax(0, 1fr) auto 2rem;
+    grid-template-areas:
+      'cover body footer menu'
+      'cover copies copies copies';
+    align-items: center;
+    gap: 4px 16px;
+    padding: 12px 16px;
+  }
+
+  .shelf--list .shelf-card__footer .reading-status--card {
+    margin: 0;
+  }
+
+  /* A fixed width, so «where it is» stays one column down the list whatever the status says. */
+  .shelf--list .shelf-card__footer {
+    width: 17rem;
+  }
+
+  .shelf--list .shelf-card__footer .reading-status [data-slot='select-trigger'] {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  /* The canvas's list: where the book is, in a column of its own beside the book. */
+  .shelf--list .shelf-card__body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 180px;
+    column-gap: 16px;
+    align-items: center;
+  }
+
+  .shelf--list .shelf-card__body > * {
+    grid-column: 1;
+  }
+
+  .shelf--list .shelf-card__body > .shelf-place {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+  }
+}
+
+/* A desktop: one toolbar row — the search takes what the selects leave — and six covers a row. */
+@media (min-width: 64rem) {
+  .shelf-search-form {
+    flex: 1 1 280px;
+  }
+
+  .shelf-select {
+    flex-basis: 220px;
+  }
+
+  .shelf--grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .shelf--list .shelf-card__body {
+    grid-template-columns: minmax(0, 1fr) 260px;
+  }
+}

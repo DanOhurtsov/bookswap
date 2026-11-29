@@ -1,17 +1,17 @@
 'use client'
 
 import Link from 'next/link'
+import { PlusIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { FormStatus } from '@/components/Form/FormStatus'
-import type { LibraryView } from '@/app/lib/use-library'
 import { useSession } from '@/app/lib/use-session'
 import { useGuestRedirect } from '@/app/lib/use-login-redirect'
 import { LibrarySectionPage } from '@/features/library/sections/index.client'
-import { isLibraryView } from '../model/library-address'
 import { useLibraryAddress } from '../model/use-library-address'
+import { useShelfLayout } from '../model/use-shelf-list'
 import { BorrowedShelf } from './BorrowedShelf'
 import { OwnShelf } from './OwnShelf'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import type { ShelfFrameControls } from './ShelfFrame'
 
 type LibraryScreenProps = {
   /**
@@ -25,10 +25,22 @@ type LibraryScreenProps = {
 }
 
 /**
- * §6.4: the owner's library. The session guard comes first, so everything below it can rely on a
- * signed-in user; the view tabs then pick which shelf to show.
+ * §6.4: the owner's library, drawn from the canvas «Моя бібліотека» (BS-135). The session guard comes
+ * first, so everything below it can rely on a signed-in user; the shelf tabs then pick which shelf to
+ * show.
+ *
+ * Every state is inside `.canvas-theme`, the waiting ones too: the canvas palette (globals.css) is
+ * chosen by that class, so the page never changes colour as it loads.
  */
 export function LibraryScreen({ checklist }: LibraryScreenProps) {
+  return (
+    <div className="canvas-theme library-screen">
+      <LibrarySession checklist={checklist} />
+    </div>
+  )
+}
+
+function LibrarySession({ checklist }: LibraryScreenProps) {
   const { state: session } = useSession()
 
   useGuestRedirect(session.status)
@@ -60,51 +72,46 @@ export function LibraryScreen({ checklist }: LibraryScreenProps) {
   return <LibraryBody checklist={checklist} />
 }
 
-const VIEW_BUTTONS: ReadonlyArray<{ value: LibraryView; label: string }> = [
-  { value: 'own', label: 'Усі мої' },
-  { value: 'out', label: 'Мої не вдома' },
-  { value: 'borrowed', label: 'Чужі в мене' },
-  { value: 'archive', label: 'Архів' },
-]
-
+/**
+ * The address and the layout live here, above the two shelves, so both survive a switch between
+ * them: «Чужі в мене» is a shelf of its own kind, and crossing to it mounts another component.
+ */
 function LibraryBody({ checklist }: LibraryScreenProps) {
-  const { view, filters, selectView, applyFilters } = useLibraryAddress()
+  const { view, filters, sort, selectView, applyFilters, selectSort } = useLibraryAddress()
+  const [layout, setLayout] = useShelfLayout()
+  const controls: ShelfFrameControls = {
+    view,
+    sort,
+    layout,
+    onSelectView: selectView,
+    onSort: selectSort,
+    onLayout: setLayout,
+  }
 
   return (
-    <LibrarySectionPage>
+    <LibrarySectionPage actions={<LibraryActions />}>
       {checklist}
 
-      <div className="actions">
-        <Link href="/catalog/new" className="link-underline">
-          Додати книжку
-        </Link>
-        <Link href="/library/imports" className="link-underline">
-          Імпорт із CSV
-        </Link>
-      </div>
-
-      <nav className="mb-10">
-        <Tabs
-          value={view}
-          onValueChange={(next) => {
-            if (isLibraryView(next)) selectView(next)
-          }}
-        >
-          <TabsList variant="line">
-            {VIEW_BUTTONS.map((button) => (
-              <TabsTrigger key={button.value} value={button.value}>
-                {button.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-      </nav>
-
       {view === 'borrowed' ? (
-        <BorrowedShelf />
+        <BorrowedShelf controls={controls} />
       ) : (
-        <OwnShelf view={view} filters={filters} onApplyFilters={applyFilters} />
+        <OwnShelf view={view} filters={filters} controls={controls} onApplyFilters={applyFilters} />
       )}
     </LibrarySectionPage>
+  )
+}
+
+/** The canvas puts «Додати книжку» beside the title; the CSV import is the same kind of way in. */
+export function LibraryActions() {
+  return (
+    <div className="library-actions">
+      <Link href="/catalog/new" className="library-button library-button--primary">
+        <PlusIcon aria-hidden="true" />
+        Додати книжку
+      </Link>
+      <Link href="/library/imports" className="library-button">
+        Імпорт із CSV
+      </Link>
+    </div>
   )
 }

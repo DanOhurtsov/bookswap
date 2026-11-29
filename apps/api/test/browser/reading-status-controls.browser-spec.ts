@@ -174,21 +174,61 @@ function watchStatusRequests(page: Page): string[] {
   return seen
 }
 
+/** Opens the shelf and waits until all three cards of `buildLibrary` and their controls are there. */
 async function openLibrary(page: Page): Promise<void> {
   await page.goto(`${WEB_ORIGIN}/library`)
-  await page
+  await shelf(page)
     .getByRole('combobox', { name: /^Мій статус читання: «/ })
     .first()
     .waitFor()
   await page.waitForLoadState('networkidle')
+  expect(await shelfCards(page).count()).toBe(3)
+  expect(
+    await shelf(page)
+      .getByRole('combobox', { name: /^Мій статус читання: «/ })
+      .count(),
+  ).toBe(3)
 }
 
+/**
+ * The open shelf of «Моя бібліотека» (BS-135): the tab panel under the shelf tabs. The page has other
+ * comboboxes and links above it (the toolbar, the section navigation), so the cards are found here.
+ */
+function shelf(page: Page): Locator {
+  return page.getByRole('tabpanel')
+}
+
+/** Every card on the shelf, by the marker `ShelfCard` carries for exactly this. */
+function shelfCards(page: Page): Locator {
+  return shelf(page).locator('[data-shelf-card]')
+}
+
+const controlName = (title: string) => `Мій статус читання: «${title}»`
+
 function cardControls(page: Page, title: string): Locator {
-  return page.getByRole('combobox', { name: `Мій статус читання: «${title}»` })
+  return shelf(page).getByRole('combobox', { name: controlName(title) })
 }
 
 function cardWith(page: Page, text: string): Locator {
-  return page.locator('li.book').filter({ hasText: text })
+  return shelfCards(page).filter({ hasText: text })
+}
+
+/** The card that holds this work's control. `has` is matched inside each card, so it is not scoped. */
+function cardOf(page: Page, title: string): Locator {
+  return shelfCards(page).filter({
+    has: page.getByRole('combobox', { name: controlName(title) }),
+  })
+}
+
+/** Grid or list (BS-135): the toggle in the shelf toolbar. */
+async function showAs(page: Page, layout: 'Сіткою' | 'Списком'): Promise<void> {
+  const toggle = page.getByRole('group', { name: 'Вигляд' }).getByRole('button', { name: layout })
+
+  await toggle.click()
+  await page.waitForFunction(
+    (element) => element?.getAttribute('aria-pressed') === 'true',
+    await toggle.elementHandle(),
+  )
 }
 
 function pagePanel(page: Page): Locator {
@@ -244,7 +284,9 @@ describe('BS-140: статус читання на полиці та на сто
     // Картка веде на сторінку першого примірника; статус там той самий, без нового запиту.
     const before = statusRequests.length
 
-    await page.getByRole('link', { name: new RegExp(`^${library.a.title} ×2`) }).click()
+    await shelf(page)
+      .getByRole('link', { name: new RegExp(`^${library.a.title} ×2`) })
+      .click()
     await page.waitForURL(`${WEB_ORIGIN}/library/${library.a.firstCopyId}`)
     await expectText(pagePanel(page), 'Читаю')
     expect(statusRequests.slice(before).filter((sent) => sent.startsWith('GET'))).toEqual([])
@@ -331,9 +373,7 @@ describe('BS-140: статус читання на полиці та на сто
     await expectText(aControls.nth(1), 'Прочитано')
     // Збереження спільне: доки воно триває, картки A теж заблоковані. Наступний вибір — як у людини:
     // коли збережено й список закрився, повернувши фокус на свій контрол.
-    await page
-      .locator('li.book')
-      .filter({ has: bControl })
+    await cardOf(page, library.b.title)
       .getByRole('status')
       .filter({ hasText: 'Збережено' })
       .waitFor()
@@ -346,7 +386,7 @@ describe('BS-140: статус читання на полиці та на сто
     await choose(page, aControls.nth(1), 'Не читав')
     await expectText(bControl, 'Не читав')
     await expectText(aControls.nth(0), 'Не читав')
-    expect(await page.locator('li.book').getByRole('alert').count()).toBe(0)
+    expect(await shelfCards(page).getByRole('alert').count()).toBe(0)
     expect(new URL(page.url()).pathname).toBe('/library')
 
     expect(statusRequests.filter((sent) => sent.startsWith('PUT'))).toEqual([
@@ -371,13 +411,41 @@ describe('BS-140: статус читання на полиці та на сто
     const card = cardWith(page, library.b.title)
     const trigger = card.getByRole('combobox')
 
-    // Рядок статусу: підпис і порожнє місце праворуч від контролу.
-    await card.getByText('Читання', { exact: true }).click()
-    const box = await card.locator('.reading-status').boundingBox()
+    expect(await card.count()).toBe(1)
+    expect(await trigger.count()).toBe(1)
 
-    expect(box).not.toBeNull()
-    await page.mouse.click(box!.x + box!.width - 4, box!.y + box!.height / 2)
+    // BS-135: the visible «Читання» label is the list's; in the grid the select alone names itself.
+    await showAs(page, 'Списком')
+
+    const label = card.getByText('Читання', { exact: true })
+
+    expect(await label.isVisible()).toBe(true)
+
+    // Рядок статусу: підпис — це підпис контролу, тож клік відкриває список, а не книгу.
+    await label.click()
     expect(new URL(page.url()).pathname).toBe('/library')
+    await page.getByRole('listbox').waitFor()
+    await page.keyboard.press('Escape')
+    await page.getByRole('listbox').waitFor({ state: 'hidden' })
+
+    // Порожнє місце між підписом і контролом: ні книги, ні списку.
+
+    const labelBox = await label.boundingBox()
+    const triggerBox = await trigger.boundingBox()
+
+    expect(labelBox).not.toBeNull()
+    expect(triggerBox).not.toBeNull()
+    expect(triggerBox!.x).toBeGreaterThan(labelBox!.x + labelBox!.width)
+    await page.mouse.click(
+      (labelBox!.x + labelBox!.width + triggerBox!.x) / 2,
+      triggerBox!.y + triggerBox!.height / 2,
+    )
+    expect(new URL(page.url()).pathname).toBe('/library')
+    expect(await page.getByRole('listbox').count()).toBe(0)
+
+    // The keyboard in the default grid.
+    await showAs(page, 'Сіткою')
+    expect(await shelf(page).locator('ul.shelf--grid').count()).toBe(1)
 
     // Справжній порядок Tab від посилання картки до її контролу.
     await card.getByRole('link', { name: new RegExp(`^${library.b.title}`) }).focus()
@@ -437,77 +505,28 @@ describe('BS-140: статус читання на полиці та на сто
       await openLibrary(page)
       await screenshot(page, `bs140-library-375-${theme}`)
 
-      const geometry = await page.evaluate(() => {
-        // Any CSS colour (oklch included) to sRGB, through the browser's own parser.
-        const canvas = document.createElement('canvas')
-        const context = canvas.getContext('2d', { willReadFrequently: true })
+      // The default grid first, then the list, where the «Читання» label is visible too.
+      const grid = await measureRows(page)
 
-        function rgb(color: string): [number, number, number, number] {
-          if (context === null) return [0, 0, 0, 0]
-          context.clearRect(0, 0, 1, 1)
-          context.fillStyle = color
-          context.fillRect(0, 0, 1, 1)
-          const [r = 0, g = 0, b = 0, a = 0] = context.getImageData(0, 0, 1, 1).data
+      expect(grid.theme).toBe(theme)
+      expect(grid.cards).toBe(3)
+      expect(grid.rows).toBe(3)
+      expect(grid.pageOverflow).toBeLessThanOrEqual(0)
+      expect(grid.rowsOutsideCard).toBe(0)
+      expect(grid.triggerContrast).toBeGreaterThanOrEqual(4.5)
 
-          return [r, g, b, a]
-        }
+      await showAs(page, 'Списком')
+      await screenshot(page, `bs140-library-375-${theme}-list`)
 
-        function background(element: Element | null): [number, number, number, number] {
-          for (let node = element; node !== null; node = node.parentElement) {
-            const color = rgb(getComputedStyle(node).backgroundColor)
+      const list = await measureRows(page)
 
-            if (color[3] > 0) return color
-          }
-
-          return rgb(getComputedStyle(document.body).backgroundColor)
-        }
-
-        function luminance([r, g, b]: [number, number, number, number]): number {
-          const channel = (value: number): number => {
-            const s = value / 255
-
-            return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
-          }
-
-          return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
-        }
-
-        function contrast(element: Element): number {
-          const one = luminance(rgb(getComputedStyle(element).color))
-          const two = luminance(background(element))
-
-          return (Math.max(one, two) + 0.05) / (Math.min(one, two) + 0.05)
-        }
-
-        const rows = [...document.querySelectorAll('.reading-status--card')]
-
-        return {
-          theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
-          pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-          rowsOutsideCard: rows.filter((row) => {
-            const card = row.closest('li.book')?.getBoundingClientRect()
-            const box = row.getBoundingClientRect()
-
-            return card === undefined || box.left < card.left || box.right > card.right + 0.5
-          }).length,
-          rows: rows.length,
-          triggerContrast: Math.min(
-            ...rows.map((row) =>
-              contrast(row.querySelector('[data-slot="select-trigger"]') ?? row),
-            ),
-          ),
-          labelContrast: Math.min(
-            ...rows.map((row) => contrast(row.querySelector('label') ?? row)),
-          ),
-        }
-      })
-
-      expect(geometry.theme).toBe(theme)
-      expect(geometry.pageOverflow).toBeLessThanOrEqual(0)
-      expect(geometry.rows).toBe(3)
-      expect(geometry.rowsOutsideCard).toBe(0)
-      expect(geometry.triggerContrast).toBeGreaterThanOrEqual(4.5)
-      expect(geometry.labelContrast).toBeGreaterThanOrEqual(4.5)
+      expect(list.cards).toBe(3)
+      expect(list.rows).toBe(3)
+      expect(list.visibleLabels).toBe(3)
+      expect(list.pageOverflow).toBeLessThanOrEqual(0)
+      expect(list.rowsOutsideCard).toBe(0)
+      expect(list.triggerContrast).toBeGreaterThanOrEqual(4.5)
+      expect(list.labelContrast).toBeGreaterThanOrEqual(4.5)
 
       const trigger = cardControls(page, library.b.title)
 
@@ -518,11 +537,11 @@ describe('BS-140: статус читання на полиці та на сто
       await listbox.waitFor()
       await screenshot(page, `bs140-library-375-${theme}-open`)
 
-      const list = await listbox.boundingBox()
+      const box = await listbox.boundingBox()
 
-      expect(list).not.toBeNull()
-      expect(list!.x).toBeGreaterThanOrEqual(0)
-      expect(list!.x + list!.width).toBeLessThanOrEqual(375)
+      expect(box).not.toBeNull()
+      expect(box!.x).toBeGreaterThanOrEqual(0)
+      expect(box!.x + box!.width).toBeLessThanOrEqual(375)
 
       await page.getByRole('option', { name: 'Не читав' }).tap()
       await expectText(trigger, 'Не читав')
@@ -538,3 +557,82 @@ describe('BS-140: статус читання на полиці та на сто
     })
   }
 })
+
+/**
+ * The reading-status rows of the open shelf: inside their cards, no sideways scroll, readable text.
+ * Contrast is measured for what is shown: the label only where it is visible (the list).
+ */
+async function measureRows(page: Page) {
+  return page.evaluate(() => {
+    // Any CSS colour (oklch included) to sRGB, through the browser's own parser.
+    const canvas = document.createElement('canvas')
+    const context = canvas.getContext('2d', { willReadFrequently: true })
+
+    function rgb(color: string): [number, number, number, number] {
+      if (context === null) return [0, 0, 0, 0]
+      context.clearRect(0, 0, 1, 1)
+      context.fillStyle = color
+      context.fillRect(0, 0, 1, 1)
+      const [r = 0, g = 0, b = 0, a = 0] = context.getImageData(0, 0, 1, 1).data
+
+      return [r, g, b, a]
+    }
+
+    function background(element: Element | null): [number, number, number, number] {
+      for (let node = element; node !== null; node = node.parentElement) {
+        const color = rgb(getComputedStyle(node).backgroundColor)
+
+        if (color[3] > 0) return color
+      }
+
+      return rgb(getComputedStyle(document.body).backgroundColor)
+    }
+
+    function luminance([r, g, b]: [number, number, number, number]): number {
+      const channel = (value: number): number => {
+        const s = value / 255
+
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+      }
+
+      return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+    }
+
+    function contrast(element: Element): number {
+      const one = luminance(rgb(getComputedStyle(element).color))
+      const two = luminance(background(element))
+
+      return (Math.max(one, two) + 0.05) / (Math.min(one, two) + 0.05)
+    }
+
+    const shelf = document.querySelector('[role="tabpanel"]')
+    const cards = [...(shelf?.querySelectorAll('[data-shelf-card]') ?? [])]
+    const rows = [...(shelf?.querySelectorAll('[data-shelf-card] .reading-status--card') ?? [])]
+    const visible = (element: Element): boolean => {
+      const box = element.getBoundingClientRect()
+
+      return box.width > 1 && box.height > 1 && getComputedStyle(element).clipPath === 'none'
+    }
+    const labels = rows
+      .map((row) => row.querySelector('label'))
+      .filter((label): label is HTMLLabelElement => label !== null && visible(label))
+
+    return {
+      theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
+      pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      cards: cards.length,
+      rows: rows.length,
+      visibleLabels: labels.length,
+      rowsOutsideCard: rows.filter((row) => {
+        const card = row.closest('[data-shelf-card]')?.getBoundingClientRect()
+        const box = row.getBoundingClientRect()
+
+        return card === undefined || box.left < card.left || box.right > card.right + 0.5
+      }).length,
+      triggerContrast: Math.min(
+        ...rows.map((row) => contrast(row.querySelector('[data-slot="select-trigger"]') ?? row)),
+      ),
+      labelContrast: Math.min(...labels.map((label) => contrast(label))),
+    }
+  })
+}

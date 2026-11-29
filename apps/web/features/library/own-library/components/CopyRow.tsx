@@ -1,47 +1,42 @@
 'use client'
 
-import Link from 'next/link'
 import { useState, type ReactNode } from 'react'
 import type { OwnCopy } from '@bookswap/shared'
 import { CreateGuestLoanForm } from '@/features/guest-loans/index.client'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import {
-  CONDITION_LABELS,
-  COPY_STATUS_LABELS,
-  LOAN_STATUS_LABELS,
-  VISIBILITY_LABELS,
-  formatDate,
-} from '@/app/lib/labels'
 import { nextOwnerStatus } from '../model/copy-rules'
+import { ARCHIVED_PLACE, ownCopyPlace, type ShelfPlace } from '../model/shelf-view'
 import { useCopyDraft } from '../model/use-copy-draft'
 import { useCopyUpdate } from '../model/use-copy-update'
 import type { ShelfActions } from '../model/use-shelf-actions'
 import { CopyEditForm } from './CopyEditForm'
 import { ArchivedCopyMenu, CopyMenu, type CopyMenuTarget } from './CopyMenu'
 import { RecordExistingLoanForm } from './RecordExistingLoanForm'
-import { CopyHistoryLink, CopyNote, CopyOpenLink } from './ShelfParts'
+import { ShelfCopyRow } from './ShelfParts'
 
 type CopyRowMode = 'idle' | CopyMenuTarget
 
+/**
+ * Where a copy's menu goes. `corner` — the card holds only this copy: the card is its way in, and
+ * the menu sits in the card's corner. `row` — one of several: a row of its own, with its own link.
+ */
+export type CopyPlacement = { kind: 'corner' } | { kind: 'row'; number: number; href: string }
+
 type CopyRowProps = {
   copy: OwnCopy
-  /** The copy's own page; set only when the card holds several copies. */
-  openHref?: string
+  placement: CopyPlacement
   /** The title of the book, for naming the row's menu. */
   title: string
-  /** The menu goes to the card's top-right corner instead of the row's: the card has only this copy. */
-  cornerMenu: boolean
   actions: ShelfActions
   onSaved: () => Promise<void>
 }
 
 /**
- * A copy on the shelf: what is known about it, and the menu of what can be done. The edit form and
- * the two handover forms open in a dialog from that menu, so the card itself carries no buttons.
- * The edit draft and the pending flag live here, above the dialogs, so they do not depend on which
- * one is open.
+ * A copy on the shelf and the menu of what can be done with it. The edit form and the two handover
+ * forms open in a dialog from that menu, so the card itself carries no buttons. The edit draft and
+ * the pending flag live here, above the dialogs, so they do not depend on which one is open.
  */
-export function CopyRow({ copy, openHref, title, cornerMenu, actions, onSaved }: CopyRowProps) {
+export function CopyRow({ copy, placement, title, actions, onSaved }: CopyRowProps) {
   const [mode, setMode] = useState<CopyRowMode>('idle')
   const draft = useCopyDraft(copy)
   const update = useCopyUpdate({ copyId: copy.id, onSaved, onFailure: actions.reportFailure })
@@ -60,7 +55,9 @@ export function CopyRow({ copy, openHref, title, cornerMenu, actions, onSaved }:
 
   return (
     <RowLayout
-      cornerMenu={cornerMenu}
+      placement={placement}
+      title={title}
+      place={ownCopyPlace(copy)}
       menu={
         <CopyMenu
           copy={copy}
@@ -79,8 +76,6 @@ export function CopyRow({ copy, openHref, title, cornerMenu, actions, onSaved }:
         />
       }
     >
-      <OwnCopyMeta copy={copy} openHref={openHref} />
-
       <FormDialog
         title="Редагувати примірник"
         open={mode === 'edit'}
@@ -123,24 +118,20 @@ export function CopyRow({ copy, openHref, title, cornerMenu, actions, onSaved }:
 
 type ArchivedCopyRowProps = {
   copy: OwnCopy
-  openHref?: string
+  placement: CopyPlacement
   title: string
-  cornerMenu: boolean
   actions: ShelfActions
 }
 
-export function ArchivedCopyRow({
-  copy,
-  openHref,
-  title,
-  cornerMenu,
-  actions,
-}: ArchivedCopyRowProps) {
+export function ArchivedCopyRow({ copy, placement, title, actions }: ArchivedCopyRowProps) {
   return (
     <RowLayout
-      cornerMenu={cornerMenu}
+      placement={placement}
+      title={title}
+      place={ARCHIVED_PLACE}
       menu={
         <ArchivedCopyMenu
+          copyId={copy.id}
           label={menuLabel(title)}
           disabled={actions.isBusy}
           onRestore={() => {
@@ -148,41 +139,42 @@ export function ArchivedCopyRow({
           }}
         />
       }
-    >
-      <span className="book__meta">
-        {CONDITION_LABELS[copy.condition]} · {VISIBILITY_LABELS[copy.visibility]}
-      </span>
-      <CopyNote note={copy.note} />
-      <span className="book__meta">
-        {openHref !== undefined && (
-          <>
-            <CopyOpenLink href={openHref} /> ·{' '}
-          </>
-        )}
-        <CopyHistoryLink copyId={copy.id} />
-      </span>
-    </RowLayout>
+    />
   )
 }
 
 const menuLabel = (title: string): string => `Дії з примірником «${title}»`
 
 type RowLayoutProps = {
-  /** The row's menu. */
+  placement: CopyPlacement
+  title: string
+  place: ShelfPlace
   menu: ReactNode
-  /** Put the menu in the card's top-right corner, not at the right of this row. */
-  cornerMenu: boolean
-  children: ReactNode
+  /** The dialogs the menu opens; they render in a portal, so where they sit here does not show. */
+  children?: ReactNode
 }
 
-function RowLayout({ menu, cornerMenu, children }: RowLayoutProps) {
+/** In the corner, the menu alone: the card already says the copy's place. In a row, all three. */
+function RowLayout({ placement, title, place, menu, children }: RowLayoutProps) {
+  if (placement.kind === 'corner') {
+    return (
+      <>
+        {menu}
+        {children}
+      </>
+    )
+  }
+
   return (
-    <li className="copy">
-      <div className="flex items-start justify-between gap-2">
-        <div className="grid min-w-0 gap-1.5">{children}</div>
-        {cornerMenu ? <div className="absolute top-2 right-2">{menu}</div> : menu}
-      </div>
-    </li>
+    <ShelfCopyRow
+      number={placement.number}
+      title={title}
+      href={placement.href}
+      place={place}
+      menu={menu}
+    >
+      {children}
+    </ShelfCopyRow>
   )
 }
 
@@ -210,49 +202,5 @@ function FormDialog({ title, open, locked = false, onClose, children }: FormDial
         {children}
       </DialogContent>
     </Dialog>
-  )
-}
-
-function OwnCopyMeta({ copy, openHref }: { copy: OwnCopy; openHref?: string }) {
-  return (
-    <>
-      <span className="book__meta">
-        {COPY_STATUS_LABELS[copy.status]} · {CONDITION_LABELS[copy.condition]} ·{' '}
-        {VISIBILITY_LABELS[copy.visibility]}
-        {copy.holder !== null && ` · у ${copy.holder.displayName}`}
-        {copy.acquiredAt !== null && ` · відтоді: ${formatDate(copy.acquiredAt)}`}
-      </span>
-      <CopyNote note={copy.note} />
-
-      <span className="book__meta">
-        {/* Two different questions, two different sources. `activeLoan` is the one arrangement that
-            occupies the book (§5.3.1); `pendingRequestCount` is how many people are waiting in
-            the queue, and §5.2 allows several. A single "activeLoanId" for both cases would
-            answer the wrong question. */}
-        {copy.activeLoan !== null && (
-          <>
-            <Link className="relative z-10" href={`/loans?loanId=${copy.activeLoan.id}&role=owner`}>
-              Позичання: {copy.activeLoan.counterpart.displayName} ·{' '}
-              {LOAN_STATUS_LABELS[copy.activeLoan.status]}
-            </Link>{' '}
-            ·{' '}
-          </>
-        )}
-        {copy.pendingRequestCount > 0 && (
-          <>
-            <Link className="relative z-10" href="/loans?role=owner">
-              Запитів: {copy.pendingRequestCount}
-            </Link>{' '}
-            ·{' '}
-          </>
-        )}
-        {openHref !== undefined && (
-          <>
-            <CopyOpenLink href={openHref} /> ·{' '}
-          </>
-        )}
-        <CopyHistoryLink copyId={copy.id} />
-      </span>
-    </>
   )
 }

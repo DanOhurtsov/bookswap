@@ -176,7 +176,7 @@ function controls(title: string): HTMLElement[] {
 }
 
 function card(publisher: string): HTMLElement {
-  return screen.getByText(new RegExp(publisher)).closest('li.book') as HTMLElement
+  return screen.getByText(new RegExp(publisher)).closest('li.shelf-card') as HTMLElement
 }
 
 async function chooseOn(trigger: HTMLElement, option: string): Promise<void> {
@@ -212,7 +212,9 @@ describe('статус читання на картках власної пол�
     expect(controls('Шантарам')[0]).toHaveTextContent('Вказати статус читання')
     expect(controls('Тінь вітру')[0]).toHaveTextContent('Прочитано')
 
-    expect(sent()).toEqual(['GET /me/library', `GET ${BATCH}work-1,work-2`])
+    // The ids come in the order the cards are on screen: BS-135 sorts the shelf by «Нещодавно
+    // додані», and with one date for every copy here that is by title, «Тінь вітру» first.
+    expect(sent()).toEqual(['GET /me/library', `GET ${BATCH}work-2,work-1`])
   })
 
   it('статус окремо від доступності примірника: свій рядок із підписом «Читання» під примірниками', async () => {
@@ -223,9 +225,9 @@ describe('статус читання на картках власної пол�
     const shelfCard = card('Видавництво А')
 
     expect(within(row).getByText('Читання')).toBeInTheDocument()
-    expect(row.parentElement).toBe(shelfCard)
-    // The copies' list (availability, condition, visibility) does not hold the status.
-    expect(shelfCard.querySelector('.copies')).not.toContainElement(trigger)
+    expect(row.parentElement).toBe(shelfCard.querySelector('.shelf-card__footer'))
+    // The copies' rows (where each copy is) do not hold the status.
+    expect(shelfCard.querySelector('.shelf-card__copies')).not.toContainElement(trigger)
     expect(within(row).queryByText(/Доступна|вдома/i)).toBeNull()
   })
 
@@ -253,7 +255,7 @@ describe('статус читання на картках власної пол�
     const option = await screen.findByRole('option', { name: 'Читаю' })
 
     // The list opens in a portal: no option is inside the card, so none can reach its link.
-    expect(option.closest('li.book')).toBeNull()
+    expect(option.closest('li.shelf-card')).toBeNull()
     await userEvent.click(option)
 
     await waitFor(() => {
@@ -278,7 +280,7 @@ describe('статус читання на картках власної пол�
     expect(within(card('Видавництво А')).getByRole('status')).toHaveTextContent('Збережено')
     expect(sent()).toEqual([
       'GET /me/library',
-      `GET ${BATCH}work-1,work-2`,
+      `GET ${BATCH}work-2,work-1`,
       'PUT /me/reading-statuses/work-1',
     ])
   })
@@ -380,7 +382,7 @@ describe('статус читання на картках власної пол�
   })
 
   it.each([
-    ['Мої не вдома', '/me/library/out'],
+    ['Не вдома', '/me/library/out'],
     ['Архів', '/me/library?archived=true'],
   ])('«%s» теж має контрол статусу', async (tab, path) => {
     serve({ [path]: { groups: [SHELF.groups[2]] } })
@@ -402,7 +404,7 @@ describe('статус читання на картках власної пол�
     expect(await screen.findByRole('link', { name: /^Чужа книжка/ })).toBeInTheDocument()
     expect(screen.queryByRole('combobox', { name: /Мій статус читання/ })).toBeNull()
     expect(sent().filter((request) => request.includes('reading-statuses'))).toEqual([
-      `GET ${BATCH}work-1,work-2`,
+      `GET ${BATCH}work-2,work-1`,
     ])
   })
 

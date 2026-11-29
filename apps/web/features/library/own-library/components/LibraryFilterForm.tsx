@@ -1,10 +1,16 @@
 'use client'
 
-import { type FormEvent } from 'react'
+import { useRef, type FormEvent } from 'react'
+import { SearchIcon, XIcon } from 'lucide-react'
 import { COPY_STATUS } from '@bookswap/shared'
-import { SelectField, TextField, labelledOptions } from '@/components/Form/FormFields'
 import { LanguageSelect } from '@/components/Form/LanguageSelect'
-import { Button } from '@/components/ui/button'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { COPY_STATUS_LABELS } from '@/app/lib/labels'
 import type { LibraryFilters } from '../model/use-library-filters'
 
@@ -12,99 +18,116 @@ type LibraryFilterFormProps = {
   filters: LibraryFilters
 }
 
-/**
- * The availability and language filters are hidden for now. Their state, the form handling and the
- * markup stay, so showing them again is flipping this constant — and giving them a place in
- * `SEARCH_LAYOUT`, which lays out one text field and its button.
- */
-const SHOW_STATUS_AND_LANG_FILTERS = false
+type StatusOption = { value: string; label: string }
 
-/** `''` — any availability. */
-const STATUS_OPTIONS = [
-  { value: '', label: 'будь-яка' },
-  ...labelledOptions(COPY_STATUS, COPY_STATUS_LABELS),
+/**
+ * The statuses of the API's `?status=` (§8) — what the address has always carried. The canvas's own
+ * list («Є запит», «Прострочено») is not a copy status, and the overdue one has no data behind it.
+ */
+const STATUS_OPTIONS: StatusOption[] = [
+  { value: '', label: 'Будь-який статус' },
+  ...COPY_STATUS.map((status) => ({ value: status, label: COPY_STATUS_LABELS[status] })),
 ]
 
 /**
- * The field and the button side by side, with the button on the input's row rather than at the
- * bottom of the whole field: a grid whose field spans its rows on a subgrid — label, input and, only
- * while there is one, the error (`role=alert`; an empty third row would add a gap under the field) —
- * so an error appears under the input in a row of its own and never moves the button. The grid's row
- * gap is the field's own gap: a different one would be made up with margins around the input, off
- * centre whenever the error row is absent, and the input would no longer fill its row. The input takes
- * the free column; the button keeps its content width. In a container narrower than `@xs` (20rem —
- * rem-based, so a larger root font stacks them too) the button goes under the field, still at its
- * content width. Local to this form: `.search` is not used here, so other search forms are untouched.
+ * The own shelf's filters (BS-135): the search, the status and the language. Each one is read by the
+ * server, so each applies the way it sends one request: the search when it is submitted (Enter, or
+ * «×» to clear it), a status or a language as soon as it is picked. The selects show the address, so
+ * a narrowed shelf never looks like the whole one; the field shows what is typed.
  */
-const SEARCH_LAYOUT = [
-  'mb-4 flex flex-col items-start gap-3 [&>.field]:self-stretch',
-  '@xs:grid @xs:grid-cols-[minmax(0,1fr)_auto] @xs:gap-y-(--field-gap)',
-  '@xs:[&>.field]:row-span-2 @xs:[&>.field:has(>[role=alert])]:row-span-3',
-  '@xs:[&>.field]:grid-rows-subgrid',
-].join(' ')
-
-/**
- * The submit button takes the text field's vertical box, built from the same tokens as `.field input`
- * in `globals.css`: the field's block padding, the button's own 1px border (as the field's), and a
- * line box as tall as the field's inherited text — body line-height × 1rem, since `body` sets no font
- * size. So both are the same outer height at any root font size, also when it is stacked under the
- * field. Only the box changes: the text size, colors and focus ring stay the Button's. Side by side it
- * sits on the input's row of `SEARCH_LAYOUT`, centred on it like the input.
- */
-const SUBMIT_CLASSES = [
-  'h-auto py-(--field-padding-block) leading-[calc(var(--body-line-height)*1rem)]',
-  '@xs:col-start-2 @xs:row-start-2 @xs:self-center',
-].join(' ')
-
 export function LibraryFilterForm({ filters }: LibraryFilterFormProps) {
-  const { draft, errors } = filters
+  const { applied, query, errors } = filters
+  const input = useRef<HTMLInputElement>(null)
+  const status = applied.status ?? ''
 
   function handleSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault()
-    filters.apply()
+    filters.submitSearch()
   }
 
   return (
-    // The whole block is capped, not just the button: on a wide page the field would otherwise
-    // stretch across it. The cap is on the query container, so `@xs` measures the block itself.
-    <div className="@container max-w-xl">
-      <form className={SEARCH_LAYOUT} onSubmit={handleSubmit} noValidate>
-        {SHOW_STATUS_AND_LANG_FILTERS && (
-          <>
-            <SelectField
-              id="filter-status"
-              label="Доступність"
-              value={draft.status}
-              options={STATUS_OPTIONS}
-              onValueChange={filters.setStatus}
-            />
-
-            <LanguageSelect
-              id="filter-lang"
-              label="Мова"
-              emptyLabel="будь-яка"
-              value={draft.lang}
-              {...(errors.lang === undefined ? {} : { error: errors.lang })}
-              onChange={filters.setLang}
-            />
-          </>
+    <>
+      {/* One text field and no button: Enter submits it (implicit submission). */}
+      <form className="shelf-search-form" role="search" onSubmit={handleSubmit} noValidate>
+        <div className="shelf-search" data-invalid={errors.q === undefined ? undefined : ''}>
+          <SearchIcon aria-hidden="true" className="shelf-search__icon" />
+          <label htmlFor="filter-q" className="sr-only">
+            Назва або автор
+          </label>
+          <input
+            ref={input}
+            id="filter-q"
+            type="search"
+            className="shelf-search__input"
+            placeholder="Назва або автор"
+            autoComplete="off"
+            enterKeyHint="search"
+            value={query}
+            aria-invalid={errors.q === undefined ? undefined : true}
+            aria-describedby={errors.q === undefined ? undefined : 'filter-q-error'}
+            onChange={(event) => {
+              filters.setQuery(event.target.value)
+            }}
+          />
+          {/* Also for an emptied field over an applied search: the shelf is still narrowed. */}
+          {(query !== '' || applied.q !== undefined) && (
+            <button
+              type="button"
+              data-ui="button"
+              className="shelf-search__clear"
+              aria-label="Очистити пошук"
+              onClick={() => {
+                filters.clearSearch()
+                input.current?.focus()
+              }}
+            >
+              <XIcon aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        {errors.q !== undefined && (
+          <p className="shelf-search__error" id="filter-q-error" role="alert">
+            {errors.q}
+          </p>
         )}
+      </form>
 
-        <TextField
-          id="filter-q"
-          label="Назва або автор"
-          autoComplete="off"
-          value={draft.query}
-          error={errors.q}
-          onChange={(event) => {
-            filters.setQuery(event.target.value)
+      <div className="shelf-select shelf-select--status">
+        <label htmlFor="filter-status" className="sr-only">
+          Статус
+        </label>
+        <Select
+          value={STATUS_OPTIONS.find((option) => option.value === status) ?? null}
+          isItemEqualToValue={(one: StatusOption, other: StatusOption) => one.value === other.value}
+          onValueChange={(option: StatusOption | null) => {
+            if (option !== null) filters.selectStatus(option.value)
+          }}
+        >
+          <SelectTrigger id="filter-status">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {STATUS_OPTIONS.map((option) => (
+              <SelectItem key={option.value} value={option}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="shelf-select shelf-select--lang">
+        <LanguageSelect
+          id="filter-lang"
+          label="Мова"
+          emptyLabel="Будь-яка мова"
+          value={applied.lang ?? ''}
+          {...(errors.lang === undefined ? {} : { error: errors.lang })}
+          onChange={(lang) => {
+            filters.selectLang(lang)
           }}
         />
-
-        <Button type="submit" className={SUBMIT_CLASSES}>
-          Пошук
-        </Button>
-      </form>
-    </div>
+      </div>
+    </>
   )
 }
