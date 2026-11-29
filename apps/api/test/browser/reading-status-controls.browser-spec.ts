@@ -433,13 +433,26 @@ describe('BS-140: статус читання на полиці та на сто
     const labelBox = await label.boundingBox()
     const triggerBox = await trigger.boundingBox()
 
-    expect(labelBox).not.toBeNull()
-    expect(triggerBox).not.toBeNull()
-    expect(triggerBox!.x).toBeGreaterThan(labelBox!.x + labelBox!.width)
-    await page.mouse.click(
-      (labelBox!.x + labelBox!.width + triggerBox!.x) / 2,
-      triggerBox!.y + triggerBox!.height / 2,
-    )
+    if (labelBox === null || triggerBox === null) {
+      throw new Error('The reading-status label and control must both be visible')
+    }
+
+    // The flex row can wrap, so the gap can be beside or below the label.
+    const labelRight = labelBox.x + labelBox.width
+    const labelBottom = labelBox.y + labelBox.height
+    const gap =
+      triggerBox.y > labelBottom
+        ? { x: labelBox.x + labelBox.width / 2, y: (labelBottom + triggerBox.y) / 2 }
+        : { x: (labelRight + triggerBox.x) / 2, y: labelBox.y + labelBox.height / 2 }
+    const row = card.locator('.reading-status--card')
+
+    expect(
+      await row.evaluate(
+        (element, point) => document.elementFromPoint(point.x, point.y) === element,
+        gap,
+      ),
+    ).toBe(true)
+    await page.mouse.click(gap.x, gap.y)
     expect(new URL(page.url()).pathname).toBe('/library')
     expect(await page.getByRole('listbox').count()).toBe(0)
 
