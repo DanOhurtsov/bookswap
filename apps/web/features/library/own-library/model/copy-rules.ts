@@ -1,6 +1,5 @@
 import type { OwnCopy, OwnerCopyStatus } from '@bookswap/shared'
 import { ApiRequestError, describeError } from '@/app/lib/api'
-import type { LibraryView } from '@/app/lib/use-library'
 
 type CopyOwnership = Pick<OwnCopy, 'isHome' | 'status'>
 
@@ -20,17 +19,6 @@ export function canRecordHandover(copy: CopyOwnership): boolean {
 
 export function nextOwnerStatus(current: OwnCopy['status']): OwnerCopyStatus {
   return current === 'AVAILABLE' ? 'UNAVAILABLE' : 'AVAILABLE'
-}
-
-const EMPTY_SHELF_MESSAGES: Readonly<Record<LibraryView, string>> = {
-  own: 'Полиця порожня. Знайдіть книжку в каталозі — і додайте примірник.',
-  out: 'Усі ваші книжки вдома.',
-  borrowed: 'Чужих книжок у вас зараз немає.',
-  archive: 'Архів порожній.',
-}
-
-export function emptyMessage(view: LibraryView): string {
-  return EMPTY_SHELF_MESSAGES[view]
 }
 
 /** What an action that failed shows: API errors as they are, anything else as a generic message. */

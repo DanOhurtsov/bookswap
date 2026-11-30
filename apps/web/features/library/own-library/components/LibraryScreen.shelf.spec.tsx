@@ -246,12 +246,9 @@ function renderShelf(): void {
   render(withQueryClient(<LibraryScreen />))
 }
 
-/**
- * The shelf list. The section navigation above it has an «Історія» link of its own, so a copy's
- * links are looked up here rather than on the whole screen.
- */
+/** The shelf list: the cards, without the navigation, the tabs and the toolbar above them. */
 function shelf() {
-  const list = document.querySelector<HTMLElement>('ul.books')
+  const list = document.querySelector<HTMLElement>('ul.shelf')
 
   if (list === null) throw new Error('полицю не знайдено')
 
@@ -259,7 +256,6 @@ function shelf() {
 }
 
 const button = (name: string) => screen.getByRole('button', { name })
-const queryButton = (name: string) => screen.queryByRole('button', { name })
 
 // A copy's actions are in the menu behind its ⋮ button, one menu per copy.
 const MENU_TRIGGER = /^Дії з примірником/
@@ -281,29 +277,37 @@ async function choose(name: string, copyIndex = 0): Promise<void> {
 // --- Section «Книжки» ---------------------------------------------------------
 
 describe('розділ «Книжки» у «Моїй бібліотеці»', () => {
-  it('навігація розділів іде перед чеклістом, діями й вкладками полиць', async () => {
-    serve({ 'GET /me/library': () => EMPTY })
+  it('заголовок із діями «Додати книжку» та «Імпорт із CSV», під ним навігація розділів, чекліст і вкладки полиць', async () => {
+    serve({ 'GET /me/library': () => new Promise(() => undefined) })
 
     render(withQueryClient(<LibraryScreen checklist={<p>Чекліст активації</p>} />))
 
-    const shelfTab = await screen.findByRole('tab', { name: 'Усі мої' })
+    const shelfTab = await screen.findByRole('tab', { name: 'Мої книжки' })
     const sectionNav = screen.getByRole('navigation', { name: 'Розділи бібліотеки' })
+    const heading = screen.getByRole('heading', { level: 1, name: 'Моя бібліотека' })
 
     expect(within(sectionNav).getByRole('link', { name: 'Книжки' })).toHaveAttribute(
       'aria-current',
       'page',
     )
-    for (const block of [
-      screen.getByText('Чекліст активації'),
-      screen.getByRole('link', { name: 'Додати книжку' }),
-      screen.getByRole('link', { name: 'Імпорт із CSV' }),
-      shelfTab,
-    ]) {
+    // BS-135, canvas: the two ways to fill the shelf stand beside the title, above the navigation.
+    const head = heading.parentElement as HTMLElement
+    expect(within(head).getByRole('link', { name: 'Додати книжку' })).toHaveAttribute(
+      'href',
+      '/catalog/new',
+    )
+    expect(within(head).getByRole('link', { name: 'Імпорт із CSV' })).toHaveAttribute(
+      'href',
+      '/library/imports',
+    )
+    expect(head.compareDocumentPosition(sectionNav)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    for (const block of [screen.getByText('Чекліст активації'), shelfTab]) {
       expect(sectionNav.compareDocumentPosition(block)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     }
-    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
-      'Усі мої',
-      'Мої не вдома',
+    // The open tab's count badge is hidden from assistive technology, so it is left out here too.
+    expect(screen.getAllByRole('tab').map((tab) => tab.firstChild?.textContent)).toEqual([
+      'Мої книжки',
+      'Не вдома',
       'Чужі в мене',
       'Архів',
     ])
@@ -350,14 +354,15 @@ describe('охоронець сесії', () => {
 // --- Views and filters -------------------------------------------------------
 
 describe('в’ю й фільтр', () => {
-  it('«Усі мої»: читає /me/library, показує лише поле «Назва або автор» і посилання на імпорт', async () => {
+  it('«Мої книжки»: читає /me/library, показує пошук, статус, мову й посилання на імпорт', async () => {
     serve({ 'GET /me/library': () => shelfOf(ownCopy('copy-1')) })
 
     renderShelf()
 
     expect(await screen.findByLabelText('Назва або автор')).toBeInTheDocument()
-    expect(screen.queryByLabelText('Доступність')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('Мова')).not.toBeInTheDocument()
+    // BS-135: both filters are on screen, so an applied one is never hidden from the person.
+    expect(screen.getByRole('combobox', { name: 'Статус' })).toHaveTextContent('Будь-який статус')
+    expect(screen.getByRole('combobox', { name: 'Мова' })).toHaveTextContent('Будь-яка мова')
     expect(screen.getByRole('link', { name: 'Імпорт із CSV' })).toHaveAttribute(
       'href',
       '/library/imports',
@@ -365,7 +370,7 @@ describe('в’ю й фільтр', () => {
     expect(sent()).toEqual(['GET /me/library'])
   })
 
-  it('«Пошук» шле запит з q, а порожній запит — без параметрів', async () => {
+  it('Enter шле запит з q, а очищене поле — без параметрів', async () => {
     const filtered = `GET /me/library?${new URLSearchParams({ q: 'Шантарам' }).toString()}`
 
     serve({
@@ -374,22 +379,21 @@ describe('в’ю й фільтр', () => {
     })
 
     renderShelf()
-    await userEvent.type(await screen.findByLabelText('Назва або автор'), 'Шантарам')
-    await userEvent.click(button('Пошук'))
+    await userEvent.type(await screen.findByLabelText('Назва або автор'), 'Шантарам{Enter}')
 
     await waitFor(() => {
       expect(sent()).toContain(filtered)
     })
 
     await userEvent.clear(screen.getByLabelText('Назва або автор'))
-    await userEvent.click(button('Пошук'))
+    await userEvent.keyboard('{Enter}')
 
     await waitFor(() => {
       expect(sent().filter((request) => request === 'GET /me/library')).toHaveLength(2)
     })
   })
 
-  it('Enter у полі шле той самий запит, що й «Пошук»', async () => {
+  it('Enter у полі пише пошук в адресу', async () => {
     const filtered = `GET /me/library?${new URLSearchParams({ q: 'Шантарам' }).toString()}`
 
     serve({
@@ -406,13 +410,12 @@ describe('в’ю й фільтр', () => {
     expect(window.location.search).toBe(`?q=${encodeURIComponent('Шантарам')}`)
   })
 
-  it('один символ: «Пошук» нічого не шле, а помилка звʼязана з полем', async () => {
+  it('один символ: Enter нічого не шле, а помилка звʼязана з полем', async () => {
     serve({ 'GET /me/library': () => EMPTY })
 
     renderShelf()
     const field = await screen.findByLabelText('Назва або автор')
-    await userEvent.type(field, 'а')
-    await userEvent.click(button('Пошук'))
+    await userEvent.type(field, 'а{Enter}')
 
     const error = await screen.findByRole('alert')
     expect(field).toHaveAttribute('aria-invalid', 'true')
@@ -421,7 +424,7 @@ describe('в’ю й фільтр', () => {
     expect(window.location.search).toBe('')
   })
 
-  it('«Мої не вдома» читає /me/library/out без форми фільтра; «Архів» теж без неї', async () => {
+  it('«Не вдома» читає /me/library/out без форми фільтра; «Архів» теж без неї', async () => {
     serve({
       'GET /me/library': () => EMPTY,
       'GET /me/library/out': () => EMPTY,
@@ -431,7 +434,7 @@ describe('в’ю й фільтр', () => {
     renderShelf()
     await screen.findByLabelText('Назва або автор')
 
-    await userEvent.click(screen.getByRole('tab', { name: 'Мої не вдома' }))
+    await userEvent.click(screen.getByRole('tab', { name: 'Не вдома' }))
     await waitFor(() => {
       expect(sent()).toContain('GET /me/library/out')
     })
@@ -445,10 +448,10 @@ describe('в’ю й фільтр', () => {
   })
 
   it.each([
-    ['Усі мої', 'Полиця порожня. Знайдіть книжку в каталозі — і додайте примірник.'],
-    ['Мої не вдома', 'Усі ваші книжки вдома.'],
-    ['Архів', 'Архів порожній.'],
-    ['Чужі в мене', 'Чужих книжок у вас зараз немає.'],
+    ['Мої книжки', 'Полиця порожня'],
+    ['Не вдома', 'Усі ваші книжки вдома'],
+    ['Архів', 'Архів порожній'],
+    ['Чужі в мене', 'Чужих книжок у вас немає'],
   ])('порожня полиця «%s» пояснює, що вона порожня', async (tab, message) => {
     serve({
       'GET /me/library': () => EMPTY,
@@ -460,7 +463,9 @@ describe('в’ю й фільтр', () => {
     renderShelf()
     await userEvent.click(await screen.findByRole('tab', { name: tab }))
 
-    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: message })).toBeInTheDocument()
+    // An empty shelf is not a search that found nothing: there is nothing to reset.
+    expect(screen.queryByText('Нічого не знайдено')).not.toBeInTheDocument()
   })
 })
 
@@ -482,7 +487,7 @@ describe('адреса бібліотеки', () => {
     const entries = window.history.length
 
     renderShelf()
-    await userEvent.click(await screen.findByRole('tab', { name: 'Мої не вдома' }))
+    await userEvent.click(await screen.findByRole('tab', { name: 'Не вдома' }))
 
     expect(window.location.search).toBe('?view=out')
 
@@ -490,14 +495,14 @@ describe('адреса бібліотеки', () => {
 
     expect(window.location.search).toBe('?view=archive')
 
-    await userEvent.click(screen.getByRole('tab', { name: 'Усі мої' }))
+    await userEvent.click(screen.getByRole('tab', { name: 'Мої книжки' }))
 
     expect(window.location.search).toBe('')
     expect(window.history.length).toBe(entries)
   })
 
   it.each([
-    ['?view=out', 'Мої не вдома', 'GET /me/library/out'],
+    ['?view=out', 'Не вдома', 'GET /me/library/out'],
     ['?view=borrowed', 'Чужі в мене', 'GET /me/library/borrowed'],
     ['?view=archive', 'Архів', 'GET /me/library?archived=true'],
   ])('пряме посилання %s відкриває «%s» і вантажить лише її', async (search, tab, request) => {
@@ -524,13 +529,12 @@ describe('адреса бібліотеки', () => {
     })
   })
 
-  it('«Пошук» пише фільтр в адресу й додає запис в історії; повторне застосування нічого не додає', async () => {
+  it('пошук пише фільтр в адресу й додає запис в історії; повторне застосування нічого не додає', async () => {
     serve(ROUTES)
     const entries = window.history.length
 
     renderShelf()
-    await userEvent.type(await screen.findByLabelText('Назва або автор'), 'абв')
-    await userEvent.click(button('Пошук'))
+    await userEvent.type(await screen.findByLabelText('Назва або автор'), 'абв{Enter}')
 
     await waitFor(() => {
       expect(sent()).toContain(FILTERED)
@@ -538,38 +542,36 @@ describe('адреса бібліотеки', () => {
     expect(window.location.search).toBe(`?q=${encodeURIComponent('абв')}`)
     expect(window.history.length).toBe(entries + 1)
 
-    await userEvent.click(button('Пошук'))
+    await userEvent.type(screen.getByLabelText('Назва або автор'), '{Enter}')
 
     expect(window.history.length).toBe(entries + 1)
   })
 
-  it('поле обрізає те, що застосовано: після «Пошук» в ньому те, що в адресі', async () => {
+  it('поле обрізає те, що застосовано: після Enter в ньому те, що в адресі', async () => {
     serve(ROUTES)
 
     renderShelf()
-    await userEvent.type(await screen.findByLabelText('Назва або автор'), '  абв  ')
-    await userEvent.click(button('Пошук'))
+    await userEvent.type(await screen.findByLabelText('Назва або автор'), '  абв  {Enter}')
 
     await waitFor(() => {
       expect(screen.getByLabelText('Назва або автор')).toHaveValue('абв')
     })
   })
 
-  it('фільтр належить «Усі мої»: вихід на іншу вкладку скидає його, повернення починає з чистого', async () => {
+  it('фільтр належить «Мої книжки»: вихід на іншу вкладку скидає його, повернення починає з чистого', async () => {
     serve(ROUTES)
 
     renderShelf()
-    await userEvent.type(await screen.findByLabelText('Назва або автор'), 'абв')
-    await userEvent.click(button('Пошук'))
+    await userEvent.type(await screen.findByLabelText('Назва або автор'), 'абв{Enter}')
     await waitFor(() => {
       expect(sent()).toContain(FILTERED)
     })
 
-    await userEvent.click(screen.getByRole('tab', { name: 'Мої не вдома' }))
+    await userEvent.click(screen.getByRole('tab', { name: 'Не вдома' }))
 
     expect(window.location.search).toBe('?view=out')
 
-    await userEvent.click(screen.getByRole('tab', { name: 'Усі мої' }))
+    await userEvent.click(screen.getByRole('tab', { name: 'Мої книжки' }))
 
     expect(await screen.findByLabelText('Назва або автор')).toHaveValue('')
     await waitFor(() => {
@@ -581,8 +583,7 @@ describe('адреса бібліотеки', () => {
     serve(ROUTES)
 
     renderShelf()
-    await userEvent.type(await screen.findByLabelText('Назва або автор'), 'абв')
-    await userEvent.click(button('Пошук'))
+    await userEvent.type(await screen.findByLabelText('Назва або автор'), 'абв{Enter}')
     await waitFor(() => {
       expect(sent()).toContain(FILTERED)
     })
@@ -607,7 +608,7 @@ describe('адреса бібліотеки', () => {
 
     renderShelf()
 
-    expect(await screen.findByRole('tab', { name: 'Усі мої' })).toHaveAttribute(
+    expect(await screen.findByRole('tab', { name: 'Мої книжки' })).toHaveAttribute(
       'aria-selected',
       'true',
     )
@@ -647,7 +648,7 @@ describe('«Чужі в мене»', () => {
     expect(await screen.findByRole('alert')).toBeInTheDocument()
   })
 
-  it('показує групу, власника кожного примірника й посилання на позичання та історію', async () => {
+  it('показує групу, власника кожного примірника, а в ⋮ — лише позичання та історію', async () => {
     serve({ 'GET /me/library': () => EMPTY, 'GET /me/library/borrowed': () => BORROWED })
 
     renderShelf()
@@ -657,21 +658,31 @@ describe('«Чужі в мене»', () => {
       'href',
       '/works/work-1',
     )
-    expect(screen.getByText(/0 вдома · 2 не вдома/)).toBeInTheDocument()
-    expect(screen.getByText(/Потерта · власник: Марко/)).toBeInTheDocument()
-    expect(screen.getByText(/Як нова · власник: Олена/)).toBeInTheDocument()
+    expect(screen.getByText('0 вдома · 2 не вдома')).toBeInTheDocument()
+    expect(shelf().getByText('Власник: Марко')).toBeInTheDocument()
+    expect(shelf().getByText('Власник: Олена')).toBeInTheDocument()
+    // A borrowed copy has no page of mine: its row names it, and links nowhere.
+    expect(shelf().queryByRole('link', { name: /^Примірник/ })).not.toBeInTheDocument()
+
     // Only the copy that has an active loan links to it, and as the borrower.
-    expect(screen.getByRole('link', { name: 'Моє позичання' })).toHaveAttribute(
+    await openMenu(0)
+    expect(await screen.findByRole('menuitem', { name: 'Моє позичання' })).toHaveAttribute(
       'href',
       '/loans?loanId=loan-7&role=borrower',
     )
-    expect(
-      shelf()
-        .getAllByRole('link', { name: 'Історія' })
-        .map((a) => a.getAttribute('href')),
-    ).toEqual(['/copies/copy-7/history', '/copies/copy-8/history'])
-    expect(queryButton('Редагувати')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: MENU_TRIGGER })).not.toBeInTheDocument()
+    expect(item('Історія')).toHaveAttribute('href', '/copies/copy-7/history')
+    expect(queryItem('Редагувати')).not.toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(queryItem('Історія')).not.toBeInTheDocument()
+    })
+
+    await openMenu(1)
+    expect(await screen.findByRole('menuitem', { name: 'Історія' })).toHaveAttribute(
+      'href',
+      '/copies/copy-8/history',
+    )
+    expect(queryItem('Моє позичання')).not.toBeInTheDocument()
   })
 })
 
@@ -757,7 +768,7 @@ describe('рядок примірника: які дії пропонуютьс�
     expect(queryItem('Позичити гостю')).not.toBeInTheDocument()
   })
 
-  it('мета-рядок: позичання, черга запитів, історія й нотатка ведуть куди слід', async () => {
+  it('місце на картці та посилання в ⋮: позичання, черга запитів та історія ведуть куди слід', async () => {
     serve({
       'GET /me/library': () =>
         shelfOf(
@@ -778,20 +789,17 @@ describe('рядок примірника: які дії пропонуютьс�
 
     renderShelf()
 
-    expect(await screen.findByRole('link', { name: /^Позичання: Марко/ })).toHaveAttribute(
-      'href',
-      '/loans?loanId=loan-1&role=owner',
-    )
-    expect(screen.getByRole('link', { name: 'Запитів: 2' })).toHaveAttribute(
-      'href',
-      '/loans?role=owner',
-    )
-    expect(shelf().getByRole('link', { name: 'Історія' })).toHaveAttribute(
-      'href',
-      '/copies/copy-1/history',
-    )
-    expect(screen.getByText(/у Марко/)).toBeInTheDocument()
-    expect(screen.getByText('Нотатка: з автографом')).toBeInTheDocument()
+    expect(await screen.findByText('Тримає: Марко')).toBeInTheDocument()
+    // BS-135: the note stays on the copy's page; the card is the cover, the book and where it is.
+    expect(screen.queryByText(/з автографом/)).not.toBeInTheDocument()
+
+    await openMenu()
+
+    expect(
+      await screen.findByRole('menuitem', { name: 'Позичання: Марко · На руках' }),
+    ).toHaveAttribute('href', '/loans?loanId=loan-1&role=owner')
+    expect(item('Запитів: 2')).toHaveAttribute('href', '/loans?role=owner')
+    expect(item('Історія')).toHaveAttribute('href', '/copies/copy-1/history')
   })
 })
 
@@ -1082,21 +1090,24 @@ describe('картка книги', () => {
     expect(title).toHaveAttribute('href', '/library/copy-1')
     // The one link covers the card: it carries the layer that is stretched over it.
     expect(title).toHaveClass('after:absolute', 'after:inset-0')
-    expect(title.closest('li.book')).toHaveClass('relative', 'hover:bg-muted/50')
+    expect(title.closest('li.shelf-card')).toHaveClass('relative')
   })
 
-  it('кожен примірник групи з кількох має власне «Відкрити» на свою сторінку', async () => {
+  it('кожен примірник групи з кількох має власне посилання «Примірник N» на свою сторінку', async () => {
     serve({ 'GET /me/library': () => shelfOf(ownCopy('copy-1'), ownCopy('copy-2')) })
 
     renderShelf()
     await screen.findByRole('link', { name: /^Шантарам/ })
 
+    // Named after the book too, so «Примірник 2» of one card is told apart from the next card's.
     expect(
-      screen.getAllByRole('link', { name: 'Відкрити' }).map((a) => a.getAttribute('href')),
+      shelf()
+        .getAllByRole('link', { name: /^Примірник \d «Шантарам»$/ })
+        .map((a) => a.getAttribute('href')),
     ).toEqual(['/library/copy-1', '/library/copy-2'])
   })
 
-  it('єдиний примірник: картка вже веде на нього, окремого «Відкрити» в рядку немає', async () => {
+  it('єдиний примірник: картка вже веде на нього, окремого рядка примірника немає', async () => {
     serve({ 'GET /me/library': () => shelfOf(ownCopy('copy-1')) })
 
     renderShelf()
@@ -1105,11 +1116,11 @@ describe('картка книги', () => {
       'href',
       '/library/copy-1',
     )
-    expect(screen.queryByRole('link', { name: 'Відкрити' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /^Примірник/ })).not.toBeInTheDocument()
   })
 
   it.each([
-    ['Мої не вдома', 'GET /me/library/out'],
+    ['Не вдома', 'GET /me/library/out'],
     ['Архів', 'GET /me/library?archived=true'],
   ])('вʼю «%s»: картка теж веде на /library/:copyId', async (tab, request) => {
     serve({
@@ -1125,7 +1136,9 @@ describe('картка книги', () => {
       '/library/copy-9',
     )
     expect(
-      screen.getAllByRole('link', { name: 'Відкрити' }).map((a) => a.getAttribute('href')),
+      shelf()
+        .getAllByRole('link', { name: /^Примірник/ })
+        .map((a) => a.getAttribute('href')),
     ).toEqual(['/library/copy-9', '/library/copy-10'])
   })
 
@@ -1142,30 +1155,18 @@ describe('картка книги', () => {
   })
 
   it('усе інтерактивне на картці лежить над шаром посилання', async () => {
-    serve({
-      'GET /me/library': () =>
-        shelfOf(
-          ownCopy('copy-1', {
-            activeLoan: {
-              id: 'loan-1',
-              status: 'HANDED_OVER',
-              counterpart: { id: 'user-2', displayName: 'Марко' },
-            },
-            pendingRequestCount: 1,
-          }),
-        ),
-    })
+    serve({ 'GET /me/library': () => shelfOf(ownCopy('copy-1'), ownCopy('copy-2')) })
 
     renderShelf()
 
-    for (const link of [
-      await screen.findByRole('link', { name: /^Позичання: Марко/ }),
-      screen.getByRole('link', { name: 'Запитів: 1' }),
-      shelf().getByRole('link', { name: 'Історія' }),
-      screen.getByRole('button', { name: MENU_TRIGGER }),
+    for (const control of [
+      ...(await menuTriggers()),
+      ...shelf().getAllByRole('link', { name: /^Примірник/ }),
     ]) {
-      expect(link).toHaveClass('relative', 'z-10')
+      expect(control).toHaveClass('relative', 'z-10')
     }
+    // The reading status (mocked here) sits in the footer, which is lifted as a whole.
+    expect(document.querySelector('.shelf-card__footer')).toHaveClass('relative', 'z-10')
   })
 
   it('на картці нема жодної кнопки, крім ⋮ кожного примірника', async () => {
@@ -1174,7 +1175,9 @@ describe('картка книги', () => {
     renderShelf()
     await menuTriggers()
 
-    const card = screen.getByRole('link', { name: /^Шантарам/ }).closest('li.book') as HTMLElement
+    const card = screen
+      .getByRole('link', { name: /^Шантарам/ })
+      .closest('li.shelf-card') as HTMLElement
     const buttons = within(card).getAllByRole('button')
 
     expect(buttons).toHaveLength(2)
@@ -1194,11 +1197,7 @@ describe('картка книги', () => {
     title.focus()
     await userEvent.tab()
 
-    // Between the title and the ⋮ there is only the copy's own link.
-    expect(shelf().getByRole('link', { name: 'Історія' })).toHaveFocus()
-
-    await userEvent.tab()
-
+    // The copy's own links are in its menu, so the ⋮ comes right after the title.
     expect(trigger).toHaveFocus()
 
     await userEvent.keyboard('{Enter}')
@@ -1216,7 +1215,9 @@ describe('картка книги', () => {
 
     expect(await screen.findByRole('dialog', { name: 'Редагувати примірник' })).toBeInTheDocument()
     // The dialog takes the focus, so the card's link cannot be reached through it.
-    expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement)
+    await waitFor(() => {
+      expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement)
+    })
   })
 
   it('Esc закриває меню й повертає фокус на ⋮', async () => {
@@ -1233,29 +1234,32 @@ describe('картка книги', () => {
     expect(screen.getByRole('button', { name: MENU_TRIGGER })).toHaveFocus()
   })
 
-  it('єдиний примірник: ⋮ у правому верхньому куті картки, а заголовок не заходить під нього', async () => {
+  it('єдиний примірник: ⋮ у куті картки, поза рядками примірників', async () => {
     serve({ 'GET /me/library': () => shelfOf(ownCopy('copy-1')) })
 
     renderShelf()
 
     const trigger = await screen.findByRole('button', { name: MENU_TRIGGER })
-    const card = screen.getByRole('link', { name: /^Шантарам/ }).closest('li.book') as HTMLElement
+    const card = screen
+      .getByRole('link', { name: /^Шантарам/ })
+      .closest('li.shelf-card') as HTMLElement
 
-    expect(trigger.parentElement).toHaveClass('absolute', 'top-2', 'right-2')
+    // Where the corner is drawn (on the cover in the grid, at the row's end in the list) is CSS.
+    expect(trigger.parentElement).toHaveClass('shelf-card__corner', 'absolute', 'z-10')
     expect(card).toContainElement(trigger)
-    expect(screen.getByRole('link', { name: /^Шантарам/ }).parentElement).toHaveClass('pr-10')
+    expect(trigger.closest('li.shelf-copy')).toBeNull()
   })
 
-  it('кілька примірників: ⋮ кожного лишається в правому верхньому куті свого рядка', async () => {
+  it('кілька примірників: ⋮ кожного — у рядку свого примірника', async () => {
     serve({ 'GET /me/library': () => shelfOf(ownCopy('copy-1'), ownCopy('copy-2')) })
 
     renderShelf()
 
     for (const trigger of await menuTriggers()) {
       expect(trigger.parentElement).not.toHaveClass('absolute')
-      expect(trigger.closest('li.copy')).not.toBeNull()
+      expect(trigger.closest('li.shelf-copy')).not.toBeNull()
     }
-    expect(screen.getByRole('link', { name: /^Шантарам/ }).parentElement).not.toHaveClass('pr-10')
+    expect(document.querySelector('.shelf-card__corner')).toBeNull()
   })
 
   it('архів: єдиний примірник теж із ⋮ у куті картки', async () => {
@@ -1265,9 +1269,7 @@ describe('картка книги', () => {
     renderShelf()
 
     expect((await screen.findByRole('button', { name: MENU_TRIGGER })).parentElement).toHaveClass(
-      'absolute',
-      'top-2',
-      'right-2',
+      'shelf-card__corner',
     )
   })
 

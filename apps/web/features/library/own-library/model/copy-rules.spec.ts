@@ -1,11 +1,5 @@
 import { ApiRequestError, describeError } from '@/app/lib/api'
-import {
-  canRecordHandover,
-  canToggleOwnerStatus,
-  emptyMessage,
-  nextOwnerStatus,
-  toFailure,
-} from './copy-rules'
+import { canRecordHandover, canToggleOwnerStatus, nextOwnerStatus, toFailure } from './copy-rules'
 
 const STATUSES = ['AVAILABLE', 'RESERVED', 'LENT_OUT', 'UNAVAILABLE'] as const
 
@@ -40,21 +34,6 @@ describe('nextOwnerStatus', () => {
   it('flips between the two owner states', () => {
     expect(nextOwnerStatus('AVAILABLE')).toBe('UNAVAILABLE')
     expect(nextOwnerStatus('UNAVAILABLE')).toBe('AVAILABLE')
-  })
-})
-
-describe('emptyMessage', () => {
-  it('has a distinct message for every view', () => {
-    const messages = (['own', 'out', 'borrowed', 'archive'] as const).map(emptyMessage)
-
-    expect(new Set(messages).size).toBe(4)
-    expect(messages.every((message) => message !== '')).toBe(true)
-  })
-
-  it('says what the user can do on an empty own shelf', () => {
-    expect(emptyMessage('own')).toBe(
-      'Полиця порожня. Знайдіть книжку в каталозі — і додайте примірник.',
-    )
   })
 })
 

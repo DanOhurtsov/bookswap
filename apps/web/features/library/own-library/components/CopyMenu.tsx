@@ -1,16 +1,22 @@
 'use client'
 
+import Link from 'next/link'
 import type { ReactNode } from 'react'
+import { Menu } from '@base-ui/react/menu'
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
+  ArrowLeftRightIcon,
   EllipsisVerticalIcon,
   EyeIcon,
   EyeOffIcon,
   HandshakeIcon,
+  HistoryIcon,
+  InboxIcon,
   PencilIcon,
   Trash2Icon,
   UserRoundPlusIcon,
+  type LucideIcon,
 } from 'lucide-react'
 import type { OwnCopy } from '@bookswap/shared'
 import { Button } from '@/components/ui/button'
@@ -22,6 +28,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { LOAN_STATUS_LABELS } from '@/app/lib/labels'
 import { useSession } from '@/app/lib/use-session'
 import { canRecordHandover, canToggleOwnerStatus } from '../model/copy-rules'
 
@@ -36,7 +43,7 @@ type RowMenuProps = {
 }
 
 /** The ⋮ button and the popup under it. The button sits above the card's link layer. */
-function RowMenu({ label, disabled, children }: RowMenuProps) {
+export function RowMenu({ label, disabled, children }: RowMenuProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -53,7 +60,7 @@ function RowMenu({ label, disabled, children }: RowMenuProps) {
           </Button>
         }
       />
-      <DropdownMenuContent align="end" className="w-60">
+      <DropdownMenuContent align="end" className="w-64">
         <DropdownMenuGroup>{children}</DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -133,6 +140,25 @@ export function CopyMenu({
 
       <DropdownMenuSeparator />
 
+      {/* Two different questions, two different sources. `activeLoan` is the one arrangement that
+          occupies the book (§5.3.1); `pendingRequestCount` is how many people are waiting in the
+          queue, and §5.2 allows several. A single "activeLoanId" for both cases would answer the
+          wrong question. */}
+      {copy.activeLoan !== null && (
+        <MenuLink href={`/loans?loanId=${copy.activeLoan.id}&role=owner`} icon={ArrowLeftRightIcon}>
+          Позичання: {copy.activeLoan.counterpart.displayName} ·{' '}
+          {LOAN_STATUS_LABELS[copy.activeLoan.status]}
+        </MenuLink>
+      )}
+      {copy.pendingRequestCount > 0 && (
+        <MenuLink href="/loans?role=owner" icon={InboxIcon}>
+          Запитів: {copy.pendingRequestCount}
+        </MenuLink>
+      )}
+      <CopyHistoryItem copyId={copy.id} />
+
+      <DropdownMenuSeparator />
+
       <DropdownMenuItem onClick={onArchive}>
         <ArchiveIcon aria-hidden="true" />
         Архівувати
@@ -147,19 +173,54 @@ export function CopyMenu({
 }
 
 type ArchivedCopyMenuProps = {
+  copyId: string
   label: string
   disabled: boolean
   onRestore: () => void
 }
 
-/** The only action of an archived copy. */
-export function ArchivedCopyMenu({ label, disabled, onRestore }: ArchivedCopyMenuProps) {
+/** The only action of an archived copy, and the way to its history. */
+export function ArchivedCopyMenu({ copyId, label, disabled, onRestore }: ArchivedCopyMenuProps) {
   return (
     <RowMenu label={label} disabled={disabled}>
+      <CopyHistoryItem copyId={copyId} />
+      <DropdownMenuSeparator />
       <DropdownMenuItem onClick={onRestore}>
         <ArchiveRestoreIcon aria-hidden="true" />
         Відновити
       </DropdownMenuItem>
     </RowMenu>
+  )
+}
+
+/**
+ * A menu item that is a link: it navigates like one (a new tab with a modifier, the address on hover)
+ * and closes the menu. Drawn as `DropdownMenuItem` is.
+ */
+export function MenuLink({
+  href,
+  icon: Icon,
+  children,
+}: {
+  href: string
+  icon: LucideIcon
+  children: ReactNode
+}) {
+  return (
+    <Menu.LinkItem
+      render={<Link href={href} />}
+      className="relative flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-inherit no-underline outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0"
+    >
+      <Icon aria-hidden="true" />
+      {children}
+    </Menu.LinkItem>
+  )
+}
+
+export function CopyHistoryItem({ copyId }: { copyId: string }) {
+  return (
+    <MenuLink href={`/copies/${copyId}/history`} icon={HistoryIcon}>
+      Історія
+    </MenuLink>
   )
 }

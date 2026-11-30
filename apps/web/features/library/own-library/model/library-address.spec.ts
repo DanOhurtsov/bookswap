@@ -4,6 +4,7 @@ import {
   libraryBookHref,
   libraryHref,
   readLibraryAddress,
+  writtenSort,
 } from './library-address'
 
 const read = (search: string) => readLibraryAddress(new URLSearchParams(search))
@@ -46,6 +47,48 @@ describe('readLibraryAddress', () => {
   })
 })
 
+describe('readLibraryAddress: the order (BS-135)', () => {
+  it.each(['title', 'author'] as const)('?sort=%s is read in every view', (sort) => {
+    expect(read(`sort=${sort}`)).toEqual({ view: 'own', filters: {}, sort, valid: true })
+    expect(read(`view=archive&sort=${sort}`)).toEqual({
+      view: 'archive',
+      filters: {},
+      sort,
+      valid: true,
+    })
+  })
+
+  it('an unknown order drops only the order: the view and the filters stay', () => {
+    expect(read('q=Шантарам&sort=bogus')).toEqual({
+      view: 'own',
+      filters: { q: 'Шантарам' },
+      valid: false,
+    })
+    expect(read('view=out&sort=bogus')).toEqual({ view: 'out', filters: {}, valid: false })
+  })
+
+  it('?sort=recent is the default spelt out, so it is corrected away', () => {
+    expect(read('sort=recent')).toEqual({ view: 'own', filters: {}, valid: false })
+  })
+
+  it('an unreadable filter keeps a readable order', () => {
+    expect(read('status=NOT_A_STATUS&sort=author')).toEqual({
+      view: 'own',
+      filters: {},
+      sort: 'author',
+      valid: false,
+    })
+  })
+})
+
+describe('writtenSort', () => {
+  it('the default is not written; the others are', () => {
+    expect(writtenSort('recent')).toBeUndefined()
+    expect(writtenSort('title')).toBe('title')
+    expect(writtenSort('author')).toBe('author')
+  })
+})
+
 describe('libraryHref', () => {
   it('the own view without filters is the bare path', () => {
     expect(libraryHref({ view: 'own', filters: {} })).toBe('/library')
@@ -60,6 +103,26 @@ describe('libraryHref', () => {
       `/library?${new URLSearchParams({ q: 'Шантарам' }).toString()}`,
     )
     expect(libraryHref({ view: 'out', filters: { q: 'Шантарам' } })).toBe('/library?view=out')
+  })
+
+  it('the order follows the view and the filters, in every view', () => {
+    expect(libraryHref({ view: 'own', filters: {}, sort: 'title' })).toBe('/library?sort=title')
+    expect(libraryHref({ view: 'archive', filters: {}, sort: 'author' })).toBe(
+      '/library?view=archive&sort=author',
+    )
+    expect(libraryHref({ view: 'own', filters: { q: 'абв' }, sort: 'author' })).toBe(
+      `/library?${new URLSearchParams({ q: 'абв', sort: 'author' }).toString()}`,
+    )
+  })
+
+  it('an address with an order reads back the same', () => {
+    const address = { view: 'own', filters: { lang: 'uk' }, sort: 'author' } as const
+    const href = libraryHref(address)
+
+    expect(readLibraryAddress(new URLSearchParams(href.split('?')[1]))).toEqual({
+      ...address,
+      valid: true,
+    })
   })
 
   it('what it writes is what readLibraryAddress reads back', () => {

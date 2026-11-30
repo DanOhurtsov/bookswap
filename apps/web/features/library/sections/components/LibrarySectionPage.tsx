@@ -10,6 +10,11 @@ import {
 } from '../model/library-sections'
 
 type LibrarySectionPageProps = {
+  /**
+   * What the open section offers beside the page's title (BS-135: «Додати книжку» on the shelf).
+   * Left out, the title stands alone, as on the other sections.
+   */
+  actions?: ReactNode
   children: ReactNode
 }
 
@@ -20,12 +25,19 @@ type LibrarySectionPageProps = {
  *
  * Each route keeps its own screen and its own loading; this frame only puts them under one title.
  */
-export function LibrarySectionPage({ children }: LibrarySectionPageProps) {
+export function LibrarySectionPage({ actions, children }: LibrarySectionPageProps) {
   const section = currentLibrarySection(usePathname())
 
   return (
     <main className="page">
-      <h1>Моя бібліотека</h1>
+      {actions === undefined ? (
+        <h1>Моя бібліотека</h1>
+      ) : (
+        <div className="library-section__head">
+          <h1>Моя бібліотека</h1>
+          {actions}
+        </div>
+      )}
       <LibrarySectionNav current={section} />
       {section !== undefined && <h2 className="sr-only">{section.label}</h2>}
       {children}

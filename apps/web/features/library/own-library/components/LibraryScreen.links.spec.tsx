@@ -123,7 +123,7 @@ afterEach(() => {
 })
 
 describe('куди веде книга на полиці', () => {
-  it('«Усі мої»: заголовок веде на сторінку першого примірника, а не на сторінку твору', async () => {
+  it('«Мої книжки»: заголовок веде на сторінку першого примірника, а не на сторінку твору', async () => {
     serve({ '/me/library': shelf('copy-1', 'copy-2') })
 
     render(withQueryClient(<LibraryScreen />))
@@ -135,7 +135,7 @@ describe('куди веде книга на полиці', () => {
   })
 
   it.each([
-    ['Мої не вдома', '/me/library/out'],
+    ['Не вдома', '/me/library/out'],
     ['Архів', '/me/library?archived=true'],
   ])('«%s»: книга теж веде на /library/:copyId', async (tab, path) => {
     serve({ '/me/library': shelf(), [path]: shelf('copy-9') })
