@@ -5102,8 +5102,11 @@ a.loan-back__link:hover {
  * Every plain <button> here is styled by its class, prefixed by `.friends-page`: that outweighs the
  * legacy `button:not([data-ui='button'])` look (padding, dark fill) without clearing it page-wide.
  */
+/* The canvas rhythm inside the app's gutters: 40/80 on a desktop, 32/48 on a tablet, 16/32 on a phone. */
 .friends-page {
   --friends-max-width: 1120px;
+
+  padding-block: 40px 80px;
 }
 
 /* Not the confirmation <dialog>: it keeps its own width. */
@@ -5335,7 +5338,10 @@ a.loan-back__link:hover {
   stroke-width: 1.75;
 }
 
-/* 16 px: a smaller field makes iOS zoom the page when it takes the focus. */
+/*
+ * 16 px below a desktop: a smaller field makes iOS zoom the page when it takes the focus. A desktop
+ * gets the canvas's 15 px.
+ */
 .friends-search__input {
   flex: 1 1 auto;
   min-width: 0;
@@ -5347,6 +5353,12 @@ a.loan-back__link:hover {
   font: inherit;
   font-size: 16px;
   outline: none;
+}
+
+@media (min-width: 1024px) {
+  .friends-search__input {
+    font-size: 15px;
+  }
 }
 
 .friends-search__input::placeholder {
@@ -5402,6 +5414,16 @@ a.loan-back__link:hover {
   border-color: var(--canvas-field-hover-border);
 }
 
+/* One line, as the canvas's native select: «Спершу з активними позиками» is cut, never wrapped. */
+.friends-toolbar__sort [data-slot='select-value'] {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .friends-result {
   margin: 16px 0;
   color: var(--canvas-muted);
@@ -5419,11 +5441,12 @@ a.loan-back__link:hover {
   list-style: none;
 }
 
+/* The canvas columns: who 1.1, the books 1, the loan status 1.4. */
 .friend-card {
   position: relative;
   display: grid;
-  grid-template-columns: 44px minmax(0, 1.1fr) minmax(0, 1fr) 44px;
-  grid-template-areas: 'avatar who since menu';
+  grid-template-columns: 44px minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.4fr) 44px;
+  grid-template-areas: 'avatar who facts status menu';
   align-items: center;
   gap: 4px 16px;
   min-height: 72px;
@@ -5472,7 +5495,7 @@ a.loan-back__link:hover {
 }
 
 .friend-card__avatar [data-slot='avatar-fallback'] {
-  font-size: 16px;
+  font-size: 17px;
 }
 
 .friend-card__who {
@@ -5511,7 +5534,7 @@ a.loan-back__link:hover {
 }
 
 .friend-card__handle,
-.friend-card__since {
+.friend-card__facts {
   overflow: hidden;
   color: var(--canvas-muted);
   text-overflow: ellipsis;
@@ -5523,11 +5546,82 @@ a.loan-back__link:hover {
   line-height: 18px;
 }
 
-.friend-card__since {
-  grid-area: since;
+/* A tablet's nickname line carries the books; a desktop has a column for them. */
+.friend-card__handle-books {
+  display: none;
+}
+
+.friend-card__facts {
+  grid-area: facts;
   min-width: 0;
   font-size: 14px;
   line-height: 20px;
+}
+
+.friend-card__status {
+  grid-area: status;
+}
+
+/*
+ * The canvas loan status: a dot and a line, the dot saying how urgent. Overdue is red in both; the
+ * others keep the text colour, and «no loan» is muted. Shared by the card and the friend's profile.
+ */
+.loan-status {
+  --loan-dot: var(--canvas-neutral-dot);
+
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--canvas-text);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.loan-status__dot {
+  flex: 0 0 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: var(--loan-dot);
+}
+
+.loan-status__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.loan-status[data-tone='overdue'] {
+  --loan-dot: var(--canvas-danger-solid);
+
+  color: var(--canvas-danger-solid);
+}
+
+.loan-status[data-tone='confirm'] {
+  --loan-dot: var(--canvas-warning-dot);
+}
+
+.loan-status[data-tone='borrowing'] {
+  --loan-dot: var(--canvas-accent);
+}
+
+/* The canvas blue (#4A7BB0) has no token: it is drawn only here. */
+.loan-status[data-tone='lending'] {
+  --loan-dot: #4a7bb0;
+}
+
+.dark .loan-status[data-tone='lending'] {
+  --loan-dot: #8fb3dd;
+}
+
+/* The solid red is too dark for text on a dark page; the dot keeps it. */
+.dark .loan-status[data-tone='overdue'] {
+  color: var(--canvas-danger-text);
+}
+
+.loan-status[data-tone='none'] {
+  color: var(--canvas-muted);
 }
 
 /* Above the stretched link: «⋯» is the card's one control of its own. */
@@ -5680,7 +5774,7 @@ a.loan-back__link:hover {
 }
 
 .request-row__avatar [data-slot='avatar-fallback'] {
-  font-size: 17px;
+  font-size: 18px;
 }
 
 .request-row__who {
@@ -5869,8 +5963,39 @@ a.loan-back__link:hover {
   }
 }
 
+/* A tablet: the canvas «Tablet / Друзі» — a smaller title, and a card of who and the date. */
+@media (max-width: 1023px) {
+  .friends-page {
+    padding-block: 32px 48px;
+  }
+
+  .friends-page__title {
+    font-size: 32px;
+    line-height: 40px;
+  }
+
+  /* The canvas tablet card: who 1 (the books in the nickname line), the loan status 1.2. */
+  .friend-card {
+    grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1.2fr) 44px;
+    grid-template-areas: 'avatar who status menu';
+    padding-left: 16px;
+  }
+
+  .friend-card__facts {
+    display: none;
+  }
+
+  .friend-card__handle-books {
+    display: inline;
+  }
+}
+
 /* A phone: the canvas «Mobile / Друзі». */
 @media (max-width: 640px) {
+  .friends-page {
+    padding-block: 16px 32px;
+  }
+
   .friends-page__header {
     margin-bottom: 16px;
   }
@@ -5940,6 +6065,10 @@ a.loan-back__link:hover {
     margin-top: 14px;
   }
 
+  .friends-search__icon {
+    margin: 0 8px 0 12px;
+  }
+
   .friends-toolbar__sort {
     flex: 1 1 100%;
   }
@@ -5964,10 +6093,10 @@ a.loan-back__link:hover {
     grid-template-columns: 44px minmax(0, 1fr) 44px;
     grid-template-areas:
       'avatar who menu'
-      'avatar since menu';
+      'avatar status menu';
     gap: 2px 12px;
-    min-height: 64px;
-    padding: 8px 4px 8px 14px;
+    min-height: 72px;
+    padding: 12px 4px 12px 14px;
     border: 0;
     border-radius: 0;
     box-shadow: none;
@@ -6002,13 +6131,34 @@ a.loan-back__link:hover {
     line-height: 20px;
   }
 
-  .friend-card__since {
+  .friend-card__status {
+    gap: 6px;
     font-size: 13px;
     line-height: 18px;
   }
 
+  .friend-card__status .loan-status__dot {
+    flex-basis: 7px;
+    width: 7px;
+    height: 7px;
+  }
+
   .friends-empty {
     padding: 24px 16px;
+  }
+
+  .friends-empty__title {
+    font-size: 16px;
+    line-height: 22px;
+  }
+
+  .friends-empty__text {
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .friends-empty__actions {
+    margin-top: 8px;
   }
 
   .friends-heading {
@@ -6021,16 +6171,41 @@ a.loan-back__link:hover {
     gap: 20px;
   }
 
-  .request-row {
+  /* The canvas phone draws each request as a card of its own, not rows in one card. */
+  .request-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow: visible;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .request-row,
+  .request-row + .request-row {
     flex-wrap: wrap;
     gap: 12px;
     min-height: 0;
     padding: 14px;
+    border: 1px solid var(--canvas-border);
+    border-radius: 12px;
+    background: var(--canvas-surface);
+    box-shadow: var(--canvas-card-shadow);
   }
 
   .request-row__avatar {
     width: 44px;
     height: 44px;
+  }
+
+  .request-row__avatar [data-slot='avatar-fallback'] {
+    font-size: 17px;
+  }
+
+  /* As on a friend's card: the phone row names the person, the nickname stays on wider screens. */
+  .request-row__handle {
+    display: none;
   }
 
   .request-row__who {
@@ -6083,6 +6258,935 @@ a.loan-back__link:hover {
   .friend-card:has(.friend-card__name:focus-visible) {
     transform: none;
     transition: none;
+  }
+}
+
+/* --- Профіль друга (BS-154) ------------------------------------------------- */
+/*
+ * Canvas «Профіль друга» on /u/<handle>: «← Друзі», the profile card (who, the pair's action, the
+ * loan banner, three counters), then the shelf beside «Спільна історія». A tablet puts the history
+ * under the shelf; a phone keeps the header, the counters, the banner and the shelf, as the canvas
+ * draws it.
+ *
+ * Every plain <button> here is styled by its class, prefixed by `.person-page`: that outweighs the
+ * legacy `button:not([data-ui='button'])` look without clearing it page-wide.
+ */
+.person-page {
+  --person-max-width: 1120px;
+
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding-block: 24px 80px;
+}
+
+.person-page > :not(dialog) {
+  width: 100%;
+  max-width: var(--person-max-width);
+  margin-inline: auto;
+}
+
+.person-page .person-back {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  min-height: 44px;
+  margin-inline: max(0px, calc((100% - var(--person-max-width)) / 2)) auto;
+  padding: 0 8px 0 4px;
+  border-radius: 8px;
+  color: var(--canvas-muted);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.person-back:hover {
+  background: var(--canvas-subtle);
+  color: var(--canvas-text);
+}
+
+.person-back > svg {
+  width: 20px;
+  height: 20px;
+}
+
+.person-card {
+  border: 1px solid var(--canvas-border);
+  border-radius: 12px;
+  background: var(--canvas-surface);
+  box-shadow: var(--canvas-card-shadow);
+}
+
+.person-alert {
+  margin: 0;
+}
+
+/* --- The header card --- */
+.person-head {
+  padding: 28px 32px;
+}
+
+.person-head__top {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.person-head__avatar {
+  flex: 0 0 88px;
+  width: 88px;
+  height: 88px;
+}
+
+.person-head__avatar [data-slot='avatar-fallback'] {
+  font-size: 32px;
+  font-weight: 700;
+}
+
+.person-head__who {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.person-head__name {
+  margin: 0;
+  color: var(--canvas-text);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 38px;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.person-head__meta {
+  margin: 0;
+  color: var(--canvas-muted);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.person-head__bio {
+  margin: 6px 0 0;
+  color: var(--canvas-text);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.person-head__menu,
+.person-head__action,
+.person-head__note {
+  align-self: flex-start;
+}
+
+.person-page .person-button.person-head__menu {
+  width: 44px;
+  padding: 0;
+}
+
+.person-head__note {
+  padding: 12px 0;
+  color: var(--canvas-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* The canvas buttons. */
+.person-page .person-button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.person-page .person-button > svg {
+  width: 18px;
+  height: 18px;
+}
+
+.person-page .person-button--primary {
+  background: var(--canvas-cta-bg);
+  color: var(--canvas-on-cta);
+}
+
+.person-page .person-button--primary:hover {
+  background: var(--canvas-cta-hover);
+  color: var(--canvas-on-cta);
+}
+
+.person-page .person-button--secondary {
+  border-color: var(--canvas-field-border);
+  background: var(--canvas-surface);
+  color: var(--canvas-text);
+}
+
+.person-page .person-button--secondary:hover {
+  border-color: var(--canvas-field-hover-border);
+  background: var(--canvas-subtle);
+  color: var(--canvas-text);
+}
+
+.person-page .person-button--sent {
+  background: var(--canvas-accent-subtle);
+  color: var(--canvas-accent-hover);
+}
+
+.person-page .person-button--sent:hover {
+  color: var(--canvas-accent);
+}
+
+.person-page .person-button:disabled {
+  border-color: var(--canvas-border);
+  background: var(--canvas-subtle);
+  color: var(--canvas-muted);
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+/* The loan banner: warm for what waits for me, red when overdue, quiet otherwise. */
+.person-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 20px;
+  padding: 12px 12px 12px 16px;
+  border-radius: 8px;
+  background: var(--canvas-neutral-subtle);
+  color: var(--canvas-text);
+}
+
+.person-banner[data-tone='confirm'] {
+  background: var(--canvas-warning-subtle);
+  color: var(--canvas-warning-text);
+}
+
+.person-banner[data-tone='overdue'] {
+  background: var(--canvas-danger-subtle);
+  color: var(--canvas-danger-text);
+}
+
+.person-banner[data-tone='borrowing'],
+.person-banner[data-tone='lending'] {
+  background: var(--canvas-info-subtle);
+  color: var(--canvas-info-text);
+}
+
+.person-banner__text {
+  min-width: 0;
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.person-page .person-banner__action {
+  height: 40px;
+}
+
+/* Three counters under a hairline. */
+.person-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 20px 0 0;
+  padding-top: 18px;
+  border-top: 1px solid var(--canvas-border);
+}
+
+.person-stat {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  margin: 0;
+}
+
+.person-stat__value {
+  margin: 0;
+  color: var(--canvas-text);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 32px;
+}
+
+.person-stat__label {
+  color: var(--canvas-muted);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+}
+
+.person-stat__short {
+  display: none;
+}
+
+/* --- The shelf and the side --- */
+.person-cols {
+  display: flex;
+  align-items: flex-start;
+  gap: 32px;
+}
+
+.person-shelf {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.person-section-title {
+  margin: 0;
+  color: var(--canvas-text);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 30px;
+}
+
+.person-shelf__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.person-search {
+  display: flex;
+  flex: 1 1 280px;
+  align-items: center;
+  min-width: 0;
+  height: 44px;
+  border: 1px solid var(--canvas-field-border);
+  border-radius: 8px;
+  background: var(--canvas-surface);
+}
+
+.person-search:hover {
+  border-color: var(--canvas-field-hover-border);
+}
+
+.person-search:focus-within {
+  border-color: var(--canvas-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--canvas-accent) 14%, transparent);
+}
+
+.person-search__icon {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin: 0 10px 0 14px;
+  color: var(--canvas-muted);
+  stroke-width: 1.75;
+}
+
+/* 16 px below a desktop, as the friends search: iOS zooms into a smaller field. */
+.person-search__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0 8px 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--canvas-text);
+  font: inherit;
+  font-size: 16px;
+  outline: none;
+}
+
+.person-search__input::placeholder {
+  color: var(--canvas-muted);
+}
+
+.person-search__input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.person-page .person-search__clear {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin-right: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--canvas-muted);
+}
+
+.person-page .person-search__clear:hover {
+  background: var(--canvas-subtle);
+  color: var(--canvas-text);
+}
+
+.person-search__clear > svg {
+  width: 18px;
+  height: 18px;
+}
+
+.person-chips {
+  display: flex;
+  gap: 8px;
+}
+
+.person-page .person-chip {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--canvas-field-border);
+  border-radius: 9999px;
+  background: var(--canvas-surface);
+  color: var(--canvas-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.person-page .person-chip:hover {
+  border-color: var(--canvas-field-hover-border);
+  background: var(--canvas-subtle);
+}
+
+.person-page .person-chip[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--canvas-accent) 30%, var(--canvas-border));
+  background: var(--canvas-accent-subtle);
+  color: var(--canvas-accent-hover);
+}
+
+/* Four covers a row on a desktop, three on a tablet; a phone draws two rows of small books. */
+.person-books {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 28px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.person-book {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  border-radius: 8px;
+}
+
+.person-book:hover .shelf-cover {
+  transform: translateY(-4px);
+  box-shadow: var(--canvas-cover-shadow-raised);
+}
+
+/* The title stretches over the card: the cover and the words are one link to the work. */
+.person-book__title::after {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 8px;
+  content: '';
+}
+
+.person-book__title:focus-visible {
+  outline: none;
+}
+
+.person-book:has(.person-book__title:focus-visible) {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: 4px;
+}
+
+.person-book:hover .person-book__title {
+  color: var(--canvas-accent);
+  text-decoration: underline;
+}
+
+.person-book__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.person-book__title {
+  display: -webkit-box;
+  min-height: 42px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--canvas-text);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 21px;
+  text-decoration: none;
+}
+
+.person-book__author {
+  overflow: hidden;
+  color: var(--canvas-muted);
+  font-size: 13px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.person-book__avail {
+  --avail-dot: var(--canvas-neutral-dot);
+
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 4px;
+  color: var(--canvas-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.person-book__avail > i {
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: var(--avail-dot);
+}
+
+.person-book__avail > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.person-book__avail[data-tone='free'] {
+  --avail-dot: var(--canvas-accent);
+
+  color: var(--canvas-accent);
+}
+
+.person-book__avail[data-tone='wish'] {
+  --avail-dot: var(--canvas-warning-dot);
+
+  color: var(--canvas-warning-text);
+}
+
+.person-book__avail-short {
+  display: none;
+}
+
+/* Above the stretched link: the action is the card's one control of its own. */
+.person-page .person-book__action {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  margin-top: auto;
+  padding: 0 10px;
+}
+
+.person-page .person-more {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--canvas-accent);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.person-page .person-more:hover {
+  color: var(--canvas-accent-hover);
+  text-decoration: underline;
+}
+
+.person-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 40px 24px;
+  border: 1px solid var(--canvas-border);
+  border-radius: 12px;
+  background: var(--canvas-surface);
+  text-align: center;
+}
+
+.person-empty--quiet {
+  padding: 32px 24px;
+}
+
+.person-empty__title {
+  margin: 0;
+  color: var(--canvas-text);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.person-empty__text {
+  margin: 0 0 4px;
+  color: var(--canvas-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.person-note {
+  margin: 0;
+  color: var(--canvas-danger-text);
+  font-size: 14px;
+}
+
+.person-aside {
+  display: flex;
+  flex: 0 0 336px;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.person-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 24px;
+}
+
+.person-side__title {
+  margin: 0;
+  color: var(--canvas-text);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 26px;
+}
+
+.person-side__empty {
+  margin: 0;
+  color: var(--canvas-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.person-history {
+  margin: -6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.person-history__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--canvas-border);
+}
+
+.person-history__icon {
+  display: inline-flex;
+  flex: 0 0 32px;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9999px;
+  background: var(--canvas-accent-subtle);
+  color: var(--canvas-accent);
+}
+
+.person-history__item[data-direction='in'] .person-history__icon {
+  background: var(--canvas-info-subtle);
+  color: var(--canvas-info-text);
+}
+
+.person-history__icon > svg {
+  width: 16px;
+  height: 16px;
+}
+
+.person-history__text {
+  display: flex;
+  flex-direction: column;
+  color: var(--canvas-text);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.person-history__when {
+  color: var(--canvas-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/*
+ * The request dialog: the canvas's form around the existing «Попросити книжку». It scrolls inside the
+ * viewport — the calendar is taller than a laptop screen — and the form drops its own card frame.
+ */
+.person-request {
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  padding: 28px;
+  border-radius: 12px;
+  background: var(--canvas-surface);
+  color: var(--canvas-text);
+}
+
+.person-request .borrow-request {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+
+.person-request__title {
+  color: var(--canvas-text);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 28px;
+}
+
+.person-request__book {
+  color: var(--canvas-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+@media (min-width: 1024px) {
+  .person-search__input {
+    font-size: 15px;
+  }
+}
+
+/* A tablet: «Спільна історія» under the shelf, across its width; three covers a row. */
+@media (max-width: 1023px) {
+  .person-page {
+    padding-block: 16px 48px;
+  }
+
+  .person-head__name {
+    font-size: 26px;
+    line-height: 34px;
+  }
+
+  .person-cols {
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .person-shelf {
+    width: 100%;
+  }
+
+  .person-books {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .person-aside {
+    flex: none;
+    width: 100%;
+  }
+}
+
+/* A phone: the canvas «Mobile / Профіль друга». */
+@media (max-width: 640px) {
+  .person-page {
+    gap: 16px;
+    padding-block: 8px 32px;
+  }
+
+  .person-head {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .person-head__top {
+    gap: 14px;
+  }
+
+  .person-head__avatar {
+    flex-basis: 64px;
+    width: 64px;
+    height: 64px;
+  }
+
+  .person-head__avatar [data-slot='avatar-fallback'] {
+    font-size: 24px;
+    font-weight: 600;
+  }
+
+  .person-head__who {
+    gap: 2px;
+  }
+
+  .person-head__name {
+    font-size: 22px;
+    line-height: 28px;
+  }
+
+  .person-head__meta {
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .person-head__bio {
+    display: none;
+  }
+
+  .person-banner {
+    margin-top: 16px;
+    padding: 12px 14px;
+    border-radius: 12px;
+  }
+
+  .person-banner__text {
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .person-stats {
+    gap: 8px;
+    margin-top: 16px;
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .person-stat {
+    padding: 10px 12px;
+    border: 1px solid var(--canvas-border);
+    border-radius: 12px;
+    background: var(--canvas-surface);
+    box-shadow: var(--canvas-card-shadow);
+  }
+
+  .person-stat__value {
+    font-size: 18px;
+    line-height: 24px;
+  }
+
+  .person-stat__label {
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .person-stat__long {
+    display: none;
+  }
+
+  .person-stat__short {
+    display: inline;
+  }
+
+  .person-section-title {
+    font-size: 17px;
+    line-height: 24px;
+  }
+
+  .person-shelf {
+    gap: 10px;
+  }
+
+  .person-shelf__tools {
+    gap: 12px;
+  }
+
+  .person-search {
+    flex-basis: 100%;
+  }
+
+  .person-chips {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .person-books {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px 16px;
+  }
+
+  /* A small cover beside the words, the button under both. */
+  .person-book {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr);
+    grid-template-areas:
+      'cover text'
+      'action action';
+    gap: 10px 8px;
+  }
+
+  .person-book > .shelf-cover {
+    grid-area: cover;
+  }
+
+  .person-book .shelf-cover__title {
+    font-size: 7px;
+    line-height: 9px;
+  }
+
+  .person-book .shelf-cover__author {
+    display: none;
+  }
+
+  .person-book__text {
+    grid-area: text;
+  }
+
+  .person-book__title {
+    min-height: 0;
+    font-size: 14px;
+    line-height: 18px;
+  }
+
+  .person-book__author {
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .person-book__avail {
+    margin-top: auto;
+    padding-top: 4px;
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .person-book__avail-long {
+    display: none;
+  }
+
+  .person-book__avail-short {
+    display: inline;
+  }
+
+  .person-page .person-book__action {
+    grid-area: action;
+  }
+
+  /* The canvas phone has no side blocks: the history waits for a wider screen. */
+  .person-aside {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .person-book:hover .shelf-cover {
+    transform: none;
   }
 }
 

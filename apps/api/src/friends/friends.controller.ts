@@ -15,11 +15,13 @@ import type {
   FriendListResponse,
   FriendRequestsResponse,
   FriendshipStateResponse,
+  PersonProfile,
 } from '@bookswap/shared'
 import { CurrentUser } from '../auth/authenticated-request'
 import { SessionGuard } from '../auth/session.guard'
 import { CreateFriendRequestDto, RespondFriendRequestDto } from './dto/friends.dto'
 import { FriendsService } from './friends.service'
+import { PersonProfileService } from './person-profile.service'
 import type { UserModel } from '../generated/prisma/models'
 
 /**
@@ -39,11 +41,23 @@ const FRIEND_REQUEST_LIMIT = { auth: { limit: 30, ttl: 60 * 60_000 } }
 @Controller()
 @UseGuards(SessionGuard)
 export class FriendsController {
-  constructor(private readonly friends: FriendsService) {}
+  constructor(
+    private readonly friends: FriendsService,
+    private readonly profiles: PersonProfileService,
+  ) {}
 
   @Get('friends')
   listFriends(@CurrentUser() user: UserModel): Promise<FriendListResponse> {
     return this.friends.listFriends(user.id)
+  }
+
+  /**
+   * BS-154: «Профіль друга» apart from the shelf. Lives with the pair it describes, not with the
+   * account (`UsersModule`): the relation and the loans between two people.
+   */
+  @Get('users/:id/profile')
+  personProfile(@CurrentUser() user: UserModel, @Param('id') id: string): Promise<PersonProfile> {
+    return this.profiles.profileOf(user.id, id)
   }
 
   // Оголошено ДО `friends/:userId`: інакше Express зловить «requests» як id

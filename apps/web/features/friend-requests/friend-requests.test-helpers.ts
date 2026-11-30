@@ -104,7 +104,12 @@ export function createFakeServer(initial: {
     state.incoming = state.incoming.filter((item) => item !== request)
 
     if (action === 'accept') {
-      state.friends.push({ user: request.user, friendsSince: '2026-10-08T10:00:00.000Z' })
+      state.friends.push({
+        user: request.user,
+        friendsSince: '2026-10-08T10:00:00.000Z',
+        bookCount: 0,
+        activeLoan: null,
+      })
 
       return { relation: 'FRIENDS' }
     }

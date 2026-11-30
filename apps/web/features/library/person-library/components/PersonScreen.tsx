@@ -9,12 +9,24 @@ import { personHref } from '@/app/lib/person-href'
 import { useSession } from '@/app/lib/use-session'
 import { LoginLink, useGuestRedirect } from '@/app/lib/use-login-redirect'
 import { usePerson, type PersonLookup } from '../model/use-person'
-import { PersonLibrary, PersonShell } from './PersonLibrary'
+import { PersonProfile } from './PersonProfile'
 
-/** `/u/<handle>` (BS-148): the person's library, found by their nickname. */
+/** `/u/<handle>` (BS-148): the person found by their nickname — «Профіль друга» (BS-154). */
 export function PersonScreen({ handle }: { handle: string }) {
   return (
-    <PersonGate lookup={{ handle }}>{(person) => <PersonLibrary ownerId={person.id} />}</PersonGate>
+    <PersonGate lookup={{ handle }}>
+      {(person) => <PersonProfile key={person.id} person={person} />}
+    </PersonGate>
+  )
+}
+
+/** The frame of the states before the person is known: loading, failed, not found. */
+export function PersonShell({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <main className="page">
+      <h1>{title}</h1>
+      {children}
+    </main>
   )
 }
 

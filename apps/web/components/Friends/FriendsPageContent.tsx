@@ -119,16 +119,16 @@ function tabCounts(state: FriendsState, actions: FriendActions): TabCounts {
 
 /**
  * The canvas counts: every friend; the incoming requests still waiting, warm while there are any.
- * None while the lists load, none for «Знайти друзів», none for no waiting requests.
+ * None while the lists load, none for «Знайти друзів», and — as the canvas draws it — none at zero.
  */
 function TabCount({ tab, counts }: { tab: FriendsTab; counts: TabCounts }) {
   if (counts === undefined || tab === 'find') return null
 
   const count = counts[tab]
 
-  if (tab === 'requests') {
-    if (count === 0) return null
+  if (count === 0) return null
 
+  if (tab === 'requests') {
     return <span className="friends-tabs__count friends-tabs__count--hot">{count}</span>
   }
 

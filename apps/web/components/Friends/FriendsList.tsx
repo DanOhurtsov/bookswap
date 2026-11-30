@@ -5,6 +5,8 @@ import type { Friend, PublicUser } from '@bookswap/shared'
 import { SearchIcon, XIcon } from 'lucide-react'
 import { FriendRow } from '@/components/Friends/FriendRow'
 import {
+  DEFAULT_FRIENDS_SORT,
+  FRIENDS_SORTS,
   FRIENDS_SORT_LABELS,
   friendsResultLabel,
   hasFriendsSearch,
@@ -21,7 +23,7 @@ import {
 
 type SortOption = { value: FriendsSort; label: string }
 
-const SORT_OPTIONS: readonly SortOption[] = (['recent', 'name'] as const).map((value) => ({
+const SORT_OPTIONS: readonly SortOption[] = FRIENDS_SORTS.map((value) => ({
   value,
   label: FRIENDS_SORT_LABELS[value],
 }))
@@ -48,7 +50,7 @@ function FriendsList({
   onFindFriends,
 }: FriendsListProps) {
   const [query, setQuery] = useState('')
-  const [sort, setSort] = useState<FriendsSort>('recent')
+  const [sort, setSort] = useState<FriendsSort>(DEFAULT_FRIENDS_SORT)
 
   if (friends.length === 0) {
     return (

@@ -181,8 +181,11 @@ export {
   type UserSearchResult,
 } from './contracts/user'
 export {
+  FRIEND_LOAN_STATES,
   FRIEND_REQUEST_ACTIONS,
   createFriendRequestSchema,
+  friendLoanStateSchema,
+  friendLoanSummarySchema,
   friendListResponseSchema,
   friendRequestActionSchema,
   friendRequestSchema,
@@ -194,12 +197,24 @@ export {
   type CreateFriendRequest,
   type Friend,
   type FriendListResponse,
+  type FriendLoanState,
+  type FriendLoanSummary,
   type FriendRequest,
   type FriendRequestAction,
   type FriendRequestsResponse,
   type FriendshipStateResponse,
   type RespondFriendRequest,
 } from './contracts/friendship'
+export {
+  PERSON_PROFILE_LIMITS,
+  PERSON_RELATION,
+  personProfileSchema,
+  personRelationSchema,
+  sharedLoanSchema,
+  type PersonProfile,
+  type PersonRelation,
+  type SharedLoan,
+} from './contracts/person-profile'
 export {
   CATALOG_LIMITS,
   CATALOG_MATCH_KINDS,

@@ -1,4 +1,11 @@
-import type { Friend, FriendRequest } from '@bookswap/shared'
+import {
+  FRIEND_LOAN_STATES,
+  type Friend,
+  type FriendLoanState,
+  type FriendLoanSummary,
+  type FriendRequest,
+} from '@bookswap/shared'
+import { countNoun } from '@/app/lib/time-ago'
 
 /**
  * BS-154: what the friends page shows, decided without React. The canvas «Friends Page» draws three
@@ -37,14 +44,29 @@ export function friendsTabHref(
 }
 
 /**
- * «Нещодавно додані» is the API's own order (`respondedAt` desc). The canvas's «Спершу з активними
- * позиками» needs loan data the friends list does not carry, so it is not offered.
+ * The canvas orders, in the canvas's order; the first is the default. «Нещодавно додані» is the API's
+ * own order (`respondedAt` desc).
  */
-export type FriendsSort = 'recent' | 'name'
+export const FRIENDS_SORTS = ['active', 'name', 'recent'] as const
+
+export type FriendsSort = (typeof FRIENDS_SORTS)[number]
+
+export const DEFAULT_FRIENDS_SORT: FriendsSort = 'active'
 
 export const FRIENDS_SORT_LABELS: Readonly<Record<FriendsSort, string>> = {
-  recent: 'Нещодавно додані',
+  active: 'Спершу з активними позиками',
   name: 'За ім’ям',
+  recent: 'Нещодавно додані',
+}
+
+/**
+ * «Спершу з активними позиками»: the canvas priority — overdue, waiting for me, I borrow, I lend.
+ * A request is not a loan yet: such a friend stays with those who have none, as the canvas draws it.
+ */
+function activeRank(loan: FriendLoanSummary | null): number {
+  if (loan === null || loan.state === 'REQUEST') return FRIEND_LOAN_STATES.length
+
+  return FRIEND_LOAN_STATES.indexOf(loan.state)
 }
 
 function fold(text: string): string {
@@ -80,7 +102,78 @@ export function visibleFriends(
     )
   }
 
+  // A stable sort: within one priority the friends keep the API order, the newest first.
+  if (sort === 'active') {
+    matching.sort((one, other) => activeRank(one.activeLoan) - activeRank(other.activeLoan))
+  }
+
   return matching
+}
+
+/** The canvas dot of a loan status: red, amber, green, blue, grey. */
+export type LoanTone = 'overdue' | 'confirm' | 'borrowing' | 'lending' | 'none'
+
+const TONES: Readonly<Record<FriendLoanState, LoanTone>> = {
+  OVERDUE: 'overdue',
+  CONFIRM: 'confirm',
+  BORROWING: 'borrowing',
+  LENDING: 'lending',
+  // The canvas draws a request in grey: nothing has changed hands yet.
+  REQUEST: 'none',
+}
+
+export interface LoanStatusView {
+  tone: LoanTone
+  text: string
+}
+
+/** «12.10.26» — the canvas's short date. A due day is the end of that day in UTC (`toDueDate`). */
+export function shortDate(iso: string): string {
+  const [year = '', month = '', day = ''] = iso.slice(0, 10).split('-')
+
+  return `${day}.${month}.${year.slice(2)}`
+}
+
+/** What the card, and the profile's banner, say about the most urgent loan between us. */
+export function loanStatusView(loan: FriendLoanSummary | null): LoanStatusView {
+  if (loan === null) return { tone: 'none', text: 'Немає активних позик' }
+
+  const title = `«${loan.title}»`
+  const due = loan.dueAt === null ? '' : shortDate(loan.dueAt)
+
+  return { tone: TONES[loan.state], text: loanText(loan, title, due) }
+}
+
+function loanText(loan: FriendLoanSummary, title: string, due: string): string {
+  const mine = loan.role === 'owner'
+
+  switch (loan.state) {
+    case 'OVERDUE':
+      return mine
+        ? `Ваша ${title} — прострочено з ${due}`
+        : `Поверніть ${title} — прострочено з ${due}`
+    case 'CONFIRM':
+      return loan.status === 'PENDING_CONFIRMATION'
+        ? `Підтвердьте позику: ${title}`
+        : `Підтвердьте отримання: ${title}`
+    case 'BORROWING':
+      return due === '' ? `Ви позичаєте ${title}` : `Ви позичаєте ${title} — до ${due}`
+    case 'LENDING':
+      return due === '' ? `Ваша ${title} у друга` : `Ваша ${title} — до ${due}`
+    case 'REQUEST':
+      if (!mine) return `Ви просите ${title}`
+
+      return loan.status === 'APPROVED' ? `Домовилися про ${title}` : `Просить ${title}`
+  }
+}
+
+/**
+ * «48 книжок»: the copies I can see on the friend's shelf. A shelf closed to friends is said to be
+ * closed, not empty. The canvas adds «· 5 спільних друзів»; who may see those is an open product
+ * decision, and until it is made the server sends none.
+ */
+export function bookCountLabel(count: number | null): string {
+  return count === null ? 'Бібліотека прихована' : countNoun(count, ['книжка', 'книжки', 'книжок'])
 }
 
 const PLURAL = new Intl.PluralRules('uk-UA')

@@ -25,14 +25,30 @@ function counterpart(friendship: FriendshipWithUsers, viewerId: string): PublicU
     : friendship.userB
 }
 
-export function toFriend(friendship: FriendshipWithUsers, viewerId: string): Friend {
+/** BS-154: what the friends list card adds to the pair, counted by `PairFactsService`. */
+export type FriendFacts = Pick<Friend, 'bookCount' | 'activeLoan'>
+
+export function toFriend(
+  friendship: FriendshipWithUsers,
+  viewerId: string,
+  facts: FriendFacts,
+): Friend {
   return {
+    ...facts,
     user: toPublicUser(counterpart(friendship, viewerId)),
-    // `respondedAt` у рядку ACCEPTED проставляє сервіс переходів, але рядок міг
-    // приїхати й із seed'а. Дата створення — найближче правдиве наближення, і
-    // вона краща за `null` у контракті, який фронт мусив би окремо обробляти.
-    friendsSince: (friendship.respondedAt ?? friendship.createdAt).toISOString(),
+    friendsSince: friendsSinceOf(friendship).toISOString(),
   }
+}
+
+/**
+ * The transitions stamp `respondedAt` on an ACCEPTED row, but a row may also come from the seed. Its
+ * creation date is the closest true approximation, and better than a `null` in the contract that the
+ * web would have to handle on its own.
+ */
+export function friendsSinceOf(
+  friendship: Pick<FriendshipWithUsers, 'respondedAt' | 'createdAt'>,
+): Date {
+  return friendship.respondedAt ?? friendship.createdAt
 }
 
 export function toFriendRequest(friendship: FriendshipWithUsers, viewerId: string): FriendRequest {
