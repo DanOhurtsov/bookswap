@@ -206,6 +206,16 @@ export {
   type RespondFriendRequest,
 } from './contracts/friendship'
 export {
+  PERSON_PROFILE_LIMITS,
+  PERSON_RELATION,
+  personProfileSchema,
+  personRelationSchema,
+  sharedLoanSchema,
+  type PersonProfile,
+  type PersonRelation,
+  type SharedLoan,
+} from './contracts/person-profile'
+export {
   CATALOG_LIMITS,
   CATALOG_MATCH_KINDS,
   CATALOG_SEARCH_LIMIT,

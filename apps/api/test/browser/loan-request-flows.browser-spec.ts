@@ -337,15 +337,15 @@ describe('запит позичальника: бібліотека друга /
   async function openShelf(page: Page, borrower: Reader, owner: Reader): Promise<void> {
     await login(page, borrower.email)
     await page.goto(`${WEB_ORIGIN}/u/${owner.handle}`)
-    await page.getByRole('heading', { name: `Бібліотека: ${owner.displayName}` }).waitFor()
+    await page.getByRole('heading', { level: 1, name: owner.displayName }).waitFor()
     await page.waitForLoadState('networkidle')
   }
 
   function book(page: Page, title: string) {
-    return page.locator('li.book').filter({ hasText: title })
+    return page.locator('li.person-book').filter({ hasText: title })
   }
 
-  it('телефон — bottom sheet, від 834 — під примірником; «Без дати» обрано; без горизонтального скролу', async () => {
+  it('телефон — bottom sheet, від 834 — діалог над полицею (макет BS-154); «Без дати» обрано; без горизонтального скролу', async () => {
     const { owner, borrower, titles } = await shelfOf('bw-shots')
 
     for (const theme of THEMES) {
@@ -355,16 +355,13 @@ describe('запит позичальника: бібліотека друга /
         await openShelf(page, borrower, owner)
         await book(page, titles[0]!).getByRole('button', { name: 'Попросити' }).click()
 
+        // BS-154: the phone's sheet and, from 48rem, the canvas dialog — one dialog either way.
         const sheet = page.getByRole('dialog', { name: 'Попросити книжку' })
         const isPhone = size.width < 768
 
-        if (isPhone) {
-          await sheet.waitFor()
-          expect(await sheet.getByText(titles[0]!).count()).toBe(1)
-        } else {
-          await page.getByRole('region', { name: 'Новий запит' }).waitFor()
-          expect(await sheet.count()).toBe(0)
-        }
+        await sheet.waitFor()
+        expect(await sheet.getByText(titles[0]!).count()).toBe(1)
+        expect(await sheet.getByRole('region', { name: 'Новий запит' }).count()).toBe(1)
 
         expect(
           await page.getByRole('radio', { name: /^Без дати/ }).getAttribute('aria-checked'),
