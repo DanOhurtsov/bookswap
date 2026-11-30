@@ -59,6 +59,8 @@ const { apiRequest } = jest.requireMock<{ apiRequest: jest.Mock }>('@/app/lib/ap
 const friend: Friend = {
   user: { id: 'friend-1', displayName: 'Олена Коваль', handle: 'olena', avatarUrl: null },
   friendsSince: '2026-08-20T10:00:00.000Z',
+  bookCount: 12,
+  activeLoan: null,
 }
 
 const incoming: FriendRequest = {
@@ -316,6 +318,8 @@ describe('FriendsPageContent', () => {
     mockFriendsState = { ...READY, friends: [] }
 
     render(<FriendsPageContent />)
+    // The canvas draws no count at zero.
+    expect(tab(/^Мої друзі/)).toHaveTextContent(/^Мої друзі$/)
     await user.click(screen.getByRole('button', { name: 'Знайти нових друзів' }))
 
     await act(async () => undefined)

@@ -21,9 +21,10 @@ function SessionStateView({ state, onRetry }: { state: SessionState; onRetry: ()
     case 'loading':
       return (
         <FriendsPage>
-          <div className="space-y-3" aria-label="Перевіряю сесію">
-            <Skeleton className="h-11 w-full max-w-md" />
-            <Skeleton className="h-20 w-full rounded-xl" />
+          {/* The ready page's shape — the 48 px tab row, then a 72 px card — so nothing jumps. */}
+          <div className="space-y-6" aria-label="Перевіряю сесію">
+            <Skeleton className="h-12 w-full max-w-sm" />
+            <Skeleton className="h-18 w-full rounded-xl" />
           </div>
         </FriendsPage>
       )
@@ -54,7 +55,7 @@ function SessionStateView({ state, onRetry }: { state: SessionState; onRetry: ()
       return (
         <FriendsPage>
           {/* `useSearchParams` (the open tab) needs a boundary of its own to prerender the page. */}
-          <Suspense fallback={<Skeleton className="h-11 w-full max-w-md" />}>
+          <Suspense fallback={<Skeleton className="h-12 w-full max-w-sm" />}>
             <FriendsPageContent />
           </Suspense>
         </FriendsPage>

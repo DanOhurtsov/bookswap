@@ -1,6 +1,8 @@
-import type { Friend, FriendRequest } from '@bookswap/shared'
+import type { Friend, FriendLoanSummary, FriendRequest } from '@bookswap/shared'
 import {
+  DEFAULT_FRIENDS_SORT,
   currentAnswers,
+  bookCountLabel,
   friendsCount,
   friendsResultLabel,
   friendsTabHref,
@@ -8,12 +10,19 @@ import {
   incomingRows,
   pendingIncomingCount,
   readFriendsTab,
+  loanStatusView,
   visibleFriends,
   type AnsweredRequest,
+  type LoanStatusView,
 } from './friends-view'
 
 function friendOf(id: string, displayName: string, handle: string, friendsSince: string): Friend {
-  return { user: { id, displayName, handle, avatarUrl: null }, friendsSince }
+  return {
+    user: { id, displayName, handle, avatarUrl: null },
+    friendsSince,
+    bookCount: 0,
+    activeLoan: null,
+  }
 }
 
 function requestOf(id: string, createdAt: string): FriendRequest {
@@ -188,5 +197,116 @@ describe('currentAnswers', () => {
     expect(currentAnswers(answered, { revision: 2, incoming: [{ ...declined }] })).toEqual({
       b: answered.b,
     })
+  })
+})
+
+describe('loanStatusView', () => {
+  const loan = (overrides: Partial<FriendLoanSummary>): FriendLoanSummary => ({
+    loanId: 'loan-1',
+    state: 'LENDING',
+    role: 'owner',
+    status: 'HANDED_OVER',
+    title: 'Дюна',
+    dueAt: null,
+    ...overrides,
+  })
+  const due = '2026-11-02T23:59:59.999Z'
+
+  it.each<[Partial<FriendLoanSummary>, LoanStatusView]>([
+    [
+      { state: 'OVERDUE', dueAt: '2026-10-12T23:59:59.999Z' },
+      { tone: 'overdue', text: 'Ваша «Дюна» — прострочено з 12.10.26' },
+    ],
+    [
+      { state: 'OVERDUE', role: 'borrower', dueAt: '2026-10-12T23:59:59.999Z' },
+      { tone: 'overdue', text: 'Поверніть «Дюна» — прострочено з 12.10.26' },
+    ],
+    [
+      { state: 'CONFIRM', role: 'borrower', status: 'APPROVED' },
+      { tone: 'confirm', text: 'Підтвердьте отримання: «Дюна»' },
+    ],
+    [
+      { state: 'CONFIRM', role: 'borrower', status: 'PENDING_CONFIRMATION' },
+      { tone: 'confirm', text: 'Підтвердьте позику: «Дюна»' },
+    ],
+    [
+      { state: 'BORROWING', role: 'borrower' },
+      { tone: 'borrowing', text: 'Ви позичаєте «Дюна»' },
+    ],
+    [
+      { state: 'BORROWING', role: 'borrower', dueAt: due },
+      { tone: 'borrowing', text: 'Ви позичаєте «Дюна» — до 02.11.26' },
+    ],
+    [
+      { state: 'LENDING', dueAt: due },
+      { tone: 'lending', text: 'Ваша «Дюна» — до 02.11.26' },
+    ],
+    [{ state: 'LENDING' }, { tone: 'lending', text: 'Ваша «Дюна» у друга' }],
+    [
+      { state: 'REQUEST', status: 'REQUESTED' },
+      { tone: 'none', text: 'Просить «Дюна»' },
+    ],
+    [
+      { state: 'REQUEST', status: 'APPROVED' },
+      { tone: 'none', text: 'Домовилися про «Дюна»' },
+    ],
+    [
+      { state: 'REQUEST', role: 'borrower', status: 'REQUESTED' },
+      { tone: 'none', text: 'Ви просите «Дюна»' },
+    ],
+  ])('%o → %o', (overrides, view) => {
+    expect(loanStatusView(loan(overrides))).toEqual(view)
+  })
+
+  it('says there is nothing when there is no open loan', () => {
+    expect(loanStatusView(null)).toEqual({ tone: 'none', text: 'Немає активних позик' })
+  })
+})
+
+describe('bookCountLabel', () => {
+  it.each([
+    [1, '1 книжка'],
+    [3, '3 книжки'],
+    [48, '48 книжок'],
+    [0, '0 книжок'],
+    [null, 'Бібліотека прихована'],
+  ])('%o → %s', (count, label) => {
+    expect(bookCountLabel(count)).toBe(label)
+  })
+})
+
+describe('visibleFriends, «Спершу з активними позиками»', () => {
+  const withLoan = (id: string, state: FriendLoanSummary['state'] | null): Friend => ({
+    ...friendOf(id, id, id, '2026-08-20T10:00:00.000Z'),
+    activeLoan:
+      state === null
+        ? null
+        : { loanId: id, state, role: 'owner', status: 'HANDED_OVER', title: 'X', dueAt: null },
+  })
+
+  it('orders by the canvas priority and keeps the API order within one', () => {
+    const friends = [
+      withLoan('none-1', null),
+      withLoan('lending', 'LENDING'),
+      withLoan('request', 'REQUEST'),
+      withLoan('confirm', 'CONFIRM'),
+      withLoan('none-2', null),
+      withLoan('overdue', 'OVERDUE'),
+      withLoan('borrowing', 'BORROWING'),
+    ]
+
+    expect(visibleFriends(friends, '', 'active').map((friend) => friend.user.id)).toEqual([
+      'overdue',
+      'confirm',
+      'borrowing',
+      'lending',
+      'none-1',
+      'request',
+      'none-2',
+    ])
+  })
+
+  it('is the default order', () => {
+    expect(DEFAULT_FRIENDS_SORT).toBe('active')
   })
 })

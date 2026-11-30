@@ -18,6 +18,8 @@ const { apiRequest: mockApiRequest } = jest.requireMock<{ apiRequest: jest.Mock 
 const FRIEND = {
   user: { id: 'friend-1', displayName: 'Олесь', handle: 'friend-1', avatarUrl: null },
   friendsSince: '2026-01-01T00:00:00.000Z',
+  bookCount: 0,
+  activeLoan: null,
 }
 
 function mockFriends(friends: unknown[]) {

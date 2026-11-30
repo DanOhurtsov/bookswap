@@ -3,13 +3,33 @@
 import '@testing-library/jest-dom'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { Friend } from '@bookswap/shared'
+import type { Friend, FriendLoanSummary } from '@bookswap/shared'
 import { FriendsList } from './FriendsList'
 
-function friendOf(id: string, displayName: string, handle: string): Friend {
+function friendOf(
+  id: string,
+  displayName: string,
+  handle: string,
+  overrides: Partial<Friend> = {},
+): Friend {
   return {
     user: { id, displayName, handle, avatarUrl: null },
     friendsSince: '2026-08-20T10:00:00.000Z',
+    bookCount: 34,
+    activeLoan: null,
+    ...overrides,
+  }
+}
+
+function loanOf(overrides: Partial<FriendLoanSummary>): FriendLoanSummary {
+  return {
+    loanId: 'loan-1',
+    state: 'LENDING',
+    role: 'owner',
+    status: 'HANDED_OVER',
+    title: '1984',
+    dueAt: null,
+    ...overrides,
   }
 }
 
@@ -40,15 +60,73 @@ describe('FriendsList', () => {
     expect(handlers.onFindFriends).toHaveBeenCalledTimes(1)
   })
 
-  it('makes the whole card a link to the friend’s library', () => {
+  it('makes the whole card a link to the friend’s profile, with the books I can see and our loan', () => {
     renderList([olena])
 
     const cards = screen.getByRole('list', { name: 'Мої друзі' })
     const link = within(cards).getByRole('link', { name: 'Олена Коваль' })
 
     expect(link).toHaveAttribute('href', '/u/olena')
-    expect(within(cards).getByText('@olena')).toBeInTheDocument()
-    expect(within(cards).getByText(/^Друзі з /)).toBeInTheDocument()
+    expect(
+      within(cards).getByText((_, node) => node?.textContent === '@olena · 34 книжки'),
+    ).toBeInTheDocument()
+    expect(
+      within(cards).getByText('34 книжки', { selector: '.friend-card__facts' }),
+    ).toBeInTheDocument()
+    expect(within(cards).getByText('Немає активних позик')).toBeInTheDocument()
+  })
+
+  it('says a closed shelf is hidden rather than empty, and names no mutual friends at all', () => {
+    renderList([friendOf('friend-3', 'Марта', 'marta', { bookCount: null })])
+
+    expect(
+      screen.getByText('Бібліотека прихована', { selector: '.friend-card__facts' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('0 книжок')).not.toBeInTheDocument()
+    expect(screen.queryByText(/спільн/)).not.toBeInTheDocument()
+  })
+
+  it('draws the most urgent loan with its tone', () => {
+    const overdue = loanOf({ state: 'OVERDUE', dueAt: '2026-10-12T23:59:59.999Z' })
+
+    renderList([friendOf('friend-4', 'Люба Коваль', 'lyuba', { activeLoan: overdue })])
+
+    const status = screen.getByText('Ваша «1984» — прострочено з 12.10.26')
+
+    expect(status.closest('[data-tone]')).toHaveAttribute('data-tone', 'overdue')
+  })
+
+  it('puts friends with active loans first by default, the canvas priority, and keeps the other orders', async () => {
+    const user = userEvent.setup()
+    const friends = [
+      friendOf('a', 'Андрій', 'andrii'),
+      friendOf('b', 'Богдан', 'bohdan', { activeLoan: loanOf({ state: 'LENDING' }) }),
+      friendOf('c', 'Віра', 'vira', {
+        activeLoan: loanOf({ state: 'REQUEST', status: 'REQUESTED' }),
+      }),
+      friendOf('d', 'Галя', 'halia', { activeLoan: loanOf({ state: 'OVERDUE' }) }),
+      friendOf('e', 'Дана', 'dana', {
+        activeLoan: loanOf({ state: 'BORROWING', role: 'borrower' }),
+      }),
+    ]
+    const order = () =>
+      within(screen.getByRole('list', { name: 'Мої друзі' }))
+        .getAllByRole('link')
+        .map((link) => link.textContent)
+
+    renderList(friends)
+
+    expect(screen.getByRole('combobox', { name: 'Сортування' })).toHaveTextContent(
+      'Спершу з активними позиками',
+    )
+    expect(order()).toEqual(['Галя', 'Дана', 'Богдан', 'Андрій', 'Віра'])
+
+    await user.click(screen.getByRole('combobox', { name: 'Сортування' }))
+    await user.click(await screen.findByRole('option', { name: 'Нещодавно додані' }))
+    expect(order()).toEqual(['Андрій', 'Богдан', 'Віра', 'Галя', 'Дана'])
+
+    await user.type(screen.getByRole('searchbox', { name: 'Пошук серед друзів' }), 'а')
+    expect(screen.getByText('Знайдено: 5 друзів')).toBeInTheDocument()
   })
 
   it('filters by name or nickname and says how many matched', async () => {

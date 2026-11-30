@@ -27,6 +27,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service'
 import { PUBLIC_USER_FIELDS } from '../users/user.mapper'
 import { toFriend, toFriendRequest } from './friends.mapper'
+import { PairFactsService } from './pair-facts.service'
 import {
   resolveTransition,
   type FriendshipAction,
@@ -74,16 +75,37 @@ export class FriendsService {
     private readonly analytics: AnalyticsService,
     private readonly network: NetworkActivationService,
     private readonly notifications: NotificationsService,
+    private readonly pairs: PairFactsService,
   ) {}
 
-  async listFriends(userId: string): Promise<FriendListResponse> {
+  /**
+   * BS-154: every friend with what their card shows — the books I can see and the most urgent loan
+   * between us. Three queries after the friendships whatever their number. No mutual friends: who
+   * may see them is an open product decision, and until it is made the list says nothing of them.
+   */
+  async listFriends(userId: string, now: Date = new Date()): Promise<FriendListResponse> {
     const rows = await this.prisma.friendship.findMany({
       where: { status: 'ACCEPTED', OR: [{ userAId: userId }, { userBId: userId }] },
       include: WITH_USERS,
       orderBy: { respondedAt: 'desc' },
     })
+    const friendIds = rows.map((row) => otherIdOf(row, userId))
+    // Every one of them is a friend of the viewer, hence the role: an ACCEPTED row is `FRIEND`.
+    const [books, loans] = await Promise.all([
+      this.pairs.visibleBookCounts(friendIds, 'FRIEND'),
+      this.pairs.urgentLoans(userId, friendIds, now),
+    ])
 
-    return { friends: rows.map((row) => toFriend(row, userId)) }
+    return {
+      friends: rows.map((row) => {
+        const friendId = otherIdOf(row, userId)
+
+        return toFriend(row, userId, {
+          bookCount: books.get(friendId) ?? null,
+          activeLoan: loans.get(friendId) ?? null,
+        })
+      }),
+    }
   }
 
   /**

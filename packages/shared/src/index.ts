@@ -181,8 +181,11 @@ export {
   type UserSearchResult,
 } from './contracts/user'
 export {
+  FRIEND_LOAN_STATES,
   FRIEND_REQUEST_ACTIONS,
   createFriendRequestSchema,
+  friendLoanStateSchema,
+  friendLoanSummarySchema,
   friendListResponseSchema,
   friendRequestActionSchema,
   friendRequestSchema,
@@ -194,6 +197,8 @@ export {
   type CreateFriendRequest,
   type Friend,
   type FriendListResponse,
+  type FriendLoanState,
+  type FriendLoanSummary,
   type FriendRequest,
   type FriendRequestAction,
   type FriendRequestsResponse,

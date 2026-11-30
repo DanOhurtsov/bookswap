@@ -6,16 +6,7 @@ import userEvent from '@testing-library/user-event'
 import { API_ERROR_CODES, LOAN_LIMITS, type ApiErrorCode, type Loan } from '@bookswap/shared'
 import { ApiRequestError } from '@/app/lib/api'
 import { loanOf } from '../loans.test-helpers'
-import {
-  addDays,
-  firstDueDay,
-  localDay,
-  monthOf,
-  movedDay,
-  shiftMonth,
-  shortDay,
-  type Day,
-} from '../model/loan-term'
+import { addDays, localDay, monthOf, shiftMonth, shortDay, type Day } from '../model/loan-term'
 import { BorrowRequestForm, type BorrowRequestFormProps } from './BorrowRequestForm'
 
 jest.mock('@/app/lib/api', () => {
@@ -374,25 +365,27 @@ describe('BorrowRequestForm: the calendar months ahead', () => {
   })
 
   it('PageDown moves the day a month at a time, past the end of the year; Enter chooses it', async () => {
-    setup()
-    const days = screen.getByRole('group', { name: 'Дата повернення' })
-    let expected = firstDueDay(TODAY)
+    jest.useFakeTimers({ now: new Date(2026, 10, 30, 12) })
+    try {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
+      setup()
+      // On the last day of the month, the first available date is in the next month.
+      expect(dayButton('2026-11-30')).toBeDisabled()
+      await user.click(screen.getByRole('button', { name: 'Наступний місяць' }))
+      dayButton('2026-12-01').focus()
+      for (const expected of ['2027-01-01', '2027-02-01', '2027-03-01'] as const) {
+        await user.keyboard('{PageDown}')
+        expect(dayButton(expected)).toHaveFocus()
+      }
+      await user.keyboard('{Enter}')
 
-    // Tab stop of an empty calendar: the first day that can be chosen.
-    within(days)
-      .getByRole('button', { name: new RegExp(`^${shortDay(expected)}`) })
-      .focus()
-    for (let step = 0; step < 3; step += 1) {
-      await userEvent.keyboard('{PageDown}')
-      expected = movedDay(expected, 'PageDown') ?? expected
-      expect(dayButton(expected)).toHaveFocus()
+      expect(screen.getByRole('group', { name: 'Повернути до' })).toHaveTextContent(
+        shortDay('2027-03-01'),
+      )
+      expect(dayButton('2027-03-01')).toHaveAttribute('aria-pressed', 'true')
+    } finally {
+      jest.useRealTimers()
     }
-    await userEvent.keyboard('{Enter}')
-
-    expect(screen.getByRole('group', { name: 'Повернути до' })).toHaveTextContent(
-      shortDay(expected),
-    )
-    expect(dayButton(expected)).toHaveAttribute('aria-pressed', 'true')
   })
 })
 

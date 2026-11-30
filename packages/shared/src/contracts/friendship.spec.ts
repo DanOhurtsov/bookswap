@@ -1,7 +1,9 @@
 import { FRIEND_RELATION, FRIENDSHIP_STATUS } from '../domain/friendship'
 import {
+  FRIEND_LOAN_STATES,
   createFriendRequestSchema,
   friendListResponseSchema,
+  friendSchema,
   friendRequestsResponseSchema,
   friendshipStateResponseSchema,
   respondFriendRequestSchema,
@@ -42,6 +44,8 @@ describe('friendListResponseSchema', () => {
   const friend = {
     user: { id: 'user-1', displayName: 'Марта Крук', handle: 'marta', avatarUrl: null },
     friendsSince: '2026-08-15T10:00:00.000Z',
+    bookCount: 12,
+    activeLoan: null,
   }
 
   it('приймає список друзів', () => {
@@ -65,6 +69,45 @@ describe('friendListResponseSchema', () => {
       friendListResponseSchema.safeParse({ friends: [{ ...friend, friendsSince: '15.08.2026' }] })
         .success,
     ).toBe(false)
+  })
+})
+
+describe('friendSchema, BS-154', () => {
+  const friend = {
+    user: { id: 'user-1', displayName: 'Марта Крук', handle: 'marta', avatarUrl: null },
+    friendsSince: '2026-08-15T10:00:00.000Z',
+    bookCount: 12,
+    activeLoan: {
+      loanId: 'loan-1',
+      state: 'OVERDUE',
+      role: 'owner',
+      status: 'HANDED_OVER',
+      title: '1984',
+      dueAt: '2026-10-12T23:59:59.999Z',
+    },
+  }
+
+  it('carries the card data: the books I can see and the most urgent loan between us', () => {
+    expect(friendSchema.parse(friend)).toEqual(friend)
+  })
+
+  it('lets out nothing about mutual friends until their visibility is decided', () => {
+    expect(friendSchema.parse({ ...friend, mutualCount: 3 })).not.toHaveProperty('mutualCount')
+  })
+
+  it('takes a hidden shelf as null, never as a count', () => {
+    expect(friendSchema.safeParse({ ...friend, bookCount: null }).success).toBe(true)
+    expect(friendSchema.safeParse({ ...friend, bookCount: -1 }).success).toBe(false)
+  })
+
+  it('summarizes only an open loan', () => {
+    const closed = { ...friend.activeLoan, status: 'RETURNED' }
+
+    expect(friendSchema.safeParse({ ...friend, activeLoan: closed }).success).toBe(false)
+  })
+
+  it('keeps the canvas priority order', () => {
+    expect(FRIEND_LOAN_STATES).toEqual(['OVERDUE', 'CONFIRM', 'BORROWING', 'LENDING', 'REQUEST'])
   })
 })
 
