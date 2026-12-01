@@ -32,7 +32,7 @@ export interface ManualFormValues {
   translationSourceLang: string
 }
 
-/** One field of the form — and the name of its inline editor (BS-76). */
+/** One field of the form. */
 export type ManualFieldName = keyof ManualFormValues
 
 export type ManualFieldKey = ManualFieldName | 'form'
@@ -62,6 +62,10 @@ export const TEXT_KIND_LABELS: Readonly<Record<EditionTextKind, string>> = {
   ORIGINAL: 'Ні — це оригінал',
   TRANSLATION: 'Так — це переклад',
 }
+
+/** A typed ISBN whose checksum does not add up — under the field, from the form and from «Заповнити за ISBN». */
+export const MANUAL_ISBN_ERROR =
+  'Некоректний ISBN-13: перевірте цифри (контрольна сума не сходиться)'
 
 const trimmed = (value: string): string | undefined => {
   const text = value.trim()
@@ -141,7 +145,7 @@ function checkLocally(
     const normalized = normalizeIsbn13(isbn)
 
     if (isbn13Schema.safeParse(normalized).success) isbn13 = normalized
-    else errors.isbn = 'Некоректний ISBN-13: перевірте цифри (контрольна сума не сходиться)'
+    else errors.isbn = MANUAL_ISBN_ERROR
   }
 
   const year = whole(values.year, 'year', errors)
@@ -222,27 +226,6 @@ export function buildManualTarget(
   }
 
   return { ok: false, errors }
-}
-
-/**
- * The rules of `buildManualTarget`, for ONE field — what an inline editor's own «Зберегти» checks
- * (BS-76). Other fields do not count: confirming the year must not first demand a title.
- */
-export function manualFieldError(
-  values: ManualFormValues,
-  field: ManualFieldName,
-  presetWorkId?: string,
-): string | undefined {
-  const { errors, candidate } = checkLocally(values, presetWorkId)
-  const local = errors[field]
-
-  if (local !== undefined) return local
-
-  const parsed = quickAddManualTargetSchema.safeParse(candidate)
-
-  return parsed.success
-    ? undefined
-    : parsed.error.issues.find((issue) => fieldOf(issue.path) === field)?.message
 }
 
 /**

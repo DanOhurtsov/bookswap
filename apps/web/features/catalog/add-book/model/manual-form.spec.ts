@@ -1,6 +1,5 @@
 import {
   buildManualTarget,
-  manualFieldError,
   manualInitialFrom,
   manualPrefillParams,
   EMPTY_MANUAL_FORM,
@@ -143,40 +142,25 @@ describe('buildManualTarget — переклад як необовʼязкови
   })
 })
 
-describe('manualFieldError — «Зберегти» одного поля (BS-76)', () => {
-  it('ті самі правила, що й у buildManualTarget: ISBN, цілі числа, назва, контракт', () => {
-    expect(manualFieldError(values({ isbn: '1234567890123' }), 'isbn')).toContain('ISBN')
-    expect(manualFieldError(values({ year: '20x0' }), 'year')).toBe('Потрібне ціле число')
-    expect(manualFieldError(values({ title: ' ' }), 'title')).toBe('Вкажіть назву')
-    expect(manualFieldError(values({ coverUrl: 'не посилання' }), 'coverUrl')).toBe(
-      'Некоректне посилання',
-    )
-    expect(manualFieldError(values({ firstPubYear: '99999' }), 'firstPubYear')).toBeDefined()
+describe('buildManualTarget — помилка на своєму полі', () => {
+  function errorsOf(form: ManualFormValues): Record<string, string | undefined> {
+    const built = buildManualTarget(form)
+
+    return built.ok ? {} : built.errors
+  }
+
+  it('ISBN, цілі числа, назва й контракт — кожна помилка під своїм полем', () => {
+    expect(errorsOf(values({ isbn: '1234567890123' })).isbn).toContain('ISBN')
+    expect(errorsOf(values({ year: '20x0' })).year).toBe('Потрібне ціле число')
+    expect(errorsOf(values({ title: ' ' })).title).toBe('Вкажіть назву')
+    expect(errorsOf(values({ coverUrl: 'не посилання' })).coverUrl).toBe('Некоректне посилання')
+    expect(errorsOf(values({ firstPubYear: '99999' })).firstPubYear).toBeDefined()
   })
 
-  it('валідне поле — без помилки', () => {
-    expect(manualFieldError(values({ isbn: '978-3-16-148410-0' }), 'isbn')).toBeUndefined()
-    expect(manualFieldError(values({ year: '2020' }), 'year')).toBeUndefined()
-  })
+  it('кілька невалідних полів — кілька помилок одразу', () => {
+    const errors = errorsOf(values({ title: '', isbn: '1', year: '2020', publisher: 'Наука' }))
 
-  it('помилки інших полів не рахуються: необовʼязкове поле не вимагає спершу назви', () => {
-    const draft = values({ title: '', isbn: '1', year: '2020', publisher: 'Наука' })
-
-    expect(manualFieldError(draft, 'year')).toBeUndefined()
-    expect(manualFieldError(draft, 'publisher')).toBeUndefined()
-    expect(manualFieldError(draft, 'title')).toBe('Вкажіть назву')
-    expect(manualFieldError(draft, 'isbn')).toContain('ISBN')
-  })
-
-  it('розділ перекладу: кожне поле відповідає лише за свою помилку', () => {
-    const draft = values({ textKind: 'TRANSLATION', translationSourceLang: 'en' })
-
-    expect(manualFieldError(draft, 'translationSourceLang')).toBeUndefined()
-    expect(manualFieldError(draft, 'translator')).toBeDefined()
-  })
-
-  it('з наявним твором назва не потрібна', () => {
-    expect(manualFieldError(values({ title: '' }), 'title', 'work-1')).toBeUndefined()
+    expect(Object.keys(errors).sort()).toEqual(['isbn', 'title'])
   })
 })
 

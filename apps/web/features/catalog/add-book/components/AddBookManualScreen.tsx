@@ -6,13 +6,11 @@ import { useSearchParams } from 'next/navigation'
 import { apiRequest } from '@/app/lib/api'
 import { describeAddBookError } from '@/app/lib/catalog-errors'
 import { useKeyedRequest } from '@/app/lib/use-keyed-request'
-import { FormStatus } from '@/components/Form/FormStatus'
 import { manualInitialFrom } from '../model/manual-form'
 import { refineTargetOf } from '../model/refine-target'
 import { backToSearchHref, RECORD_PARAM } from '../model/search-address-urls'
 import type { QuickAddApi } from '../model/use-quick-add'
 import { ManualAddForm } from './ManualAddForm'
-import { ledeClass, pendingStatusClass } from './screen-styles'
 
 type AddBookManualScreenProps = {
   quick: QuickAddApi
@@ -28,7 +26,10 @@ type AddBookManualScreenProps = {
   onAddAnother: () => void
 }
 
-/** The manual form: a separate view of the same page. */
+/**
+ * The manual form: a separate view of the same page, drawn from the canvas «Add Book Page NR» — two
+ * columns with the preview on a desktop, one column on a tablet and a phone.
+ */
 export function AddBookManualScreen({
   quick,
   presetWorkId,
@@ -47,26 +48,28 @@ export function AddBookManualScreen({
   )
   const identities = [intent]
   const initial = manualInitialFrom(parameters)
-  const presetTitle = presetWork.status === 'ready' ? presetWork.value.work.title : undefined
+  const backHref = backToSearchHref(parameters)
   const waitingForWork = presetWorkId !== null && presetWork.status !== 'ready'
 
   return (
-    <main className="page page--medium">
-      <h1>Додати книжку вручну</h1>
-      <p className={ledeClass}>
-        Обов’язкова лише назва. Решту можна не знати — її можна уточнити пізніше.
-      </p>
-      <p className="mb-8">
-        <Link href={backToSearchHref(parameters)} className="link-underline">
-          ← До пошуку
-        </Link>
-      </p>
+    <main className="page canvas-theme manual-add">
+      <nav className="manual-add__back" aria-label="Навігація">
+        <Link href={backHref}>← До пошуку</Link>
+      </nav>
+      <header className="manual-add__head">
+        <h1>Додати книжку вручну</h1>
+        <p>Обов’язкова лише назва. Решту можна не знати — її можна уточнити пізніше.</p>
+      </header>
 
       {presetWork.status === 'error' && (
-        <FormStatus error={describeAddBookError(presetWork.error)} />
+        <div className="manual-notice manual-notice--error" role="alert">
+          <p>{describeAddBookError(presetWork.error)}</p>
+        </div>
       )}
       {waitingForWork && presetWork.status === 'loading' && (
-        <p className={pendingStatusClass}>Читаю твір…</p>
+        <p className="manual-add__pending" role="status">
+          Читаю твір…
+        </p>
       )}
 
       {!waitingForWork && (
@@ -74,11 +77,18 @@ export function AddBookManualScreen({
           // Another form is another draft: nothing typed for one intent is shown under another.
           key={intent}
           initial={initial}
-          {...(presetWorkId !== null && presetTitle !== undefined
-            ? { presetWork: { id: presetWorkId, title: presetTitle } }
+          {...(presetWorkId !== null && presetWork.status === 'ready'
+            ? {
+                presetWork: {
+                  id: presetWorkId,
+                  title: presetWork.value.work.title,
+                  authors: presetWork.value.authors.map((author) => author.name),
+                },
+              }
             : {})}
           libraryVisibility={libraryVisibility}
           slot={quick.slotFor(identities)}
+          cancelHref={backHref}
           onSubmit={(target, copy) => {
             quick.add({
               identities,
