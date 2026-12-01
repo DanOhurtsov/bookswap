@@ -139,8 +139,8 @@ async function settle(page: Page): Promise<void> {
 async function login(page: Page, owner: Owner): Promise<void> {
   await page.goto(`${webOrigin}/login`)
   await settle(page)
-  await page.getByLabel('Email').fill(owner.email)
-  await page.getByLabel('Пароль').fill(PASSWORD)
+  await page.getByLabel('Електронна пошта').fill(owner.email)
+  await page.getByLabel('Пароль', { exact: true }).fill(PASSWORD)
   await page.getByRole('button', { name: 'Увійти' }).click()
   await page.waitForURL((url) => !url.pathname.startsWith('/login'))
 }

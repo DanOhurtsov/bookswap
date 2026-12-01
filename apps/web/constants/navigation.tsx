@@ -22,8 +22,25 @@ const NAVBAR_LINKS_GUEST = [
 
 const NAVBAR_PROFILE_LINKS = [{ href: '/profile', label: 'Профіль' }]
 
+// The sign-in screens draw their own frame (canvas «Auth Page upd», `AuthShell`): no app header there.
+const AUTH_SCREEN_PATHS: readonly string[] = [
+  '/login',
+  '/register',
+  '/verify-email',
+  '/forgot-password',
+  '/reset-password',
+]
+
+/** Whether `pathname` is one of the sign-in screens; a trailing slash is the same page. */
+function isAuthScreenPath(pathname: string): boolean {
+  const page = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
+
+  return AUTH_SCREEN_PATHS.includes(page)
+}
+
 // exports
 export {
+  isAuthScreenPath,
   NAVBAR_LINK_CONTACTS,
   NAVBAR_LINK_FRIENDS,
   NAVBAR_LINK_LIBRARY,

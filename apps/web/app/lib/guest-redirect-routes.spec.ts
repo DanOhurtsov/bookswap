@@ -85,8 +85,9 @@ describe('BS-146: guests come back to the signed-in page they asked for', () => 
     'components/NavBar/NavBarAvatar.tsx',
     'constants/navigation.tsx',
     'features/network/components/InviteAcceptance.tsx',
-    'app/(pages)/forgot-password/page.tsx',
-    'app/(pages)/reset-password/page.tsx',
+    // The public password pages: «Повернутися до входу» and «Увійти» after a changed password.
+    'features/auth/components/AuthParts.tsx',
+    'features/auth/components/ResetPasswordForm.tsx',
   ])
 
   it.each(

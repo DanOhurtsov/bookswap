@@ -118,8 +118,8 @@ async function expectSentToLogin(tab: Page, target: string): Promise<void> {
 }
 
 async function submitLogin(tab: Page, email: string, password: string): Promise<void> {
-  await tab.getByLabel('Email').fill(email)
-  await tab.getByLabel('Пароль').fill(password)
+  await tab.getByLabel('Електронна пошта').fill(email)
+  await tab.getByLabel('Пароль', { exact: true }).fill(password)
   await tab.getByRole('button', { name: 'Увійти' }).click()
 }
 
@@ -187,9 +187,9 @@ it('guest → login → register → a taken address → a new one → the page'
   await tab.waitForURL(`${WEB_ORIGIN}/register?returnTo=${encodeURIComponent(target)}`)
   await tab.getByRole('heading', { name: 'Реєстрація' }).waitFor()
 
-  await tab.getByLabel('Імʼя').fill('Нова Читачка')
-  await tab.getByLabel('Email').fill(reader.email)
-  await tab.getByLabel('Пароль').fill(VALID_PASSWORD)
+  await tab.getByLabel('Імʼя та прізвище').fill('Нова Читачка')
+  await tab.getByLabel('Електронна пошта').fill(reader.email)
+  await tab.getByLabel('Пароль', { exact: true }).fill(VALID_PASSWORD)
   await tab.getByRole('button', { name: 'Створити акаунт' }).click()
 
   await tab.getByText('Акаунт із такою адресою вже існує').waitFor()
@@ -198,7 +198,7 @@ it('guest → login → register → a taken address → a new one → the page'
     `/login?returnTo=${encodeURIComponent(target)}`,
   )
 
-  await tab.getByLabel('Email').fill(uniqueEmail('bs146-new'))
+  await tab.getByLabel('Електронна пошта').fill(uniqueEmail('bs146-new'))
   await tab.getByRole('button', { name: 'Створити акаунт' }).click()
 
   await tab.waitForURL(`${WEB_ORIGIN}${target}`)
@@ -226,7 +226,7 @@ it('a signed-in visitor sent to login with returnTo goes straight on, without th
 
   await tab.waitForURL(`${WEB_ORIGIN}${target}`)
   await tab.getByRole('heading', { name: reader.displayName, exact: true, level: 1 }).waitFor()
-  expect(await tab.getByLabel('Пароль').count()).toBe(0)
+  expect(await tab.getByLabel('Пароль', { exact: true }).count()).toBe(0)
 })
 
 describe('a target that is gone shows its own not-found state after login', () => {
