@@ -8137,3 +8137,717 @@ span.shelf-copy__name {
     grid-template-columns: minmax(0, 1fr) 260px;
   }
 }
+
+/* --- Ручне додавання книжки (canvas «Add Book Page NR») --------------------------- */
+/*
+ * The manual form at `/catalog/new?mode=manual`: «Книжка», «Видання» and «Ваш примірник» as cards, the
+ * error summary and the server's answers above them, the actions under them. A desktop sets the live
+ * preview beside the form (`ManualAddForm` renders it only there); a tablet and a phone get one column,
+ * and a phone stacks the ISBN actions, the pairs of fields and the form's buttons.
+ */
+.manual-add {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-block: 24px 72px;
+  color: var(--canvas-text);
+}
+
+.manual-add > * {
+  width: 100%;
+  max-width: 1040px;
+}
+
+.manual-add__back a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 10px 0 4px;
+  margin-left: -4px;
+  border-radius: 8px;
+  color: var(--canvas-accent);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.manual-add__back a:hover {
+  background: var(--canvas-subtle);
+}
+
+.manual-add__head h1 {
+  margin: 0;
+  font-size: 32px;
+  line-height: 40px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.manual-add__head p {
+  margin: 6px 0 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--canvas-muted);
+}
+
+.manual-add__pending {
+  margin: 0;
+  font-size: 15px;
+  color: var(--canvas-muted);
+}
+
+.manual-add__layout {
+  display: grid;
+  gap: 32px;
+  align-items: start;
+}
+
+.manual-add__form,
+.manual-add__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+}
+
+.manual-add__fields {
+  padding: 0;
+  border: 0;
+}
+
+.manual-add__card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+  border: 1px solid var(--canvas-border);
+  border-radius: 12px;
+  background: var(--canvas-surface);
+  box-shadow: var(--canvas-card-shadow);
+}
+
+.manual-add__card h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 600;
+}
+
+.manual-add__preset {
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.manual-add__pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+/* The canvas field: label above, the control, then the hint and the error under it. */
+.manual-add .field {
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.manual-add .field > label,
+.manual-choices > legend,
+.manual-add__group-title {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--canvas-text);
+}
+
+.manual-add .field > .field__hint {
+  order: 1;
+}
+
+.manual-add .field > .field__error {
+  order: 2;
+}
+
+/* «*» for the eye only: the input itself is `required`, which is what a screen reader announces. */
+.manual-add .field:has(> input[required]) > label::after {
+  content: ' *' / '';
+  color: var(--canvas-danger-solid);
+}
+
+.manual-add .field input,
+.manual-add .field textarea,
+.manual-add [data-slot='select-trigger'],
+.manual-add [data-slot='combobox-trigger'] {
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--canvas-field-border);
+  border-radius: 8px;
+  background: var(--canvas-surface);
+  color: var(--canvas-text);
+  font: inherit;
+  font-size: 15px;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.manual-add .field input::placeholder,
+.manual-add .field textarea::placeholder {
+  color: var(--canvas-muted);
+}
+
+.manual-add .field input:hover:not(:disabled),
+.manual-add .field textarea:hover:not(:disabled),
+.manual-add [data-slot='select-trigger']:hover:not(:disabled),
+.manual-add [data-slot='combobox-trigger']:hover:not(:disabled) {
+  border-color: var(--canvas-field-hover-border);
+}
+
+.manual-add .field input:focus-visible,
+.manual-add .field textarea:focus-visible,
+.manual-add [data-slot='select-trigger']:focus-visible,
+.manual-add [data-slot='combobox-trigger']:focus-visible {
+  border-color: var(--canvas-accent);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--canvas-accent) 22%, transparent);
+}
+
+.manual-add .field input[aria-invalid='true'],
+.manual-add .field textarea[aria-invalid='true'],
+.manual-add [data-slot='select-trigger'][aria-invalid='true'],
+.manual-add [data-slot='combobox-trigger'][aria-invalid='true'] {
+  border-color: var(--canvas-danger-solid);
+}
+
+.manual-add .field input:disabled,
+.manual-add .field textarea:disabled,
+.manual-add [data-slot='select-trigger']:disabled,
+.manual-add [data-slot='combobox-trigger']:disabled {
+  background: var(--canvas-subtle);
+  color: var(--canvas-muted);
+}
+
+.manual-add .field__hint {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--canvas-muted);
+}
+
+.manual-add .field__error {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--canvas-danger-text);
+}
+
+/* ISBN: the input, «Заповнити за ISBN» and the scanner in one row; a scanner error under all three. */
+.manual-isbn__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.manual-isbn__status {
+  order: 2;
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--canvas-muted);
+}
+
+/* Not the error colour: a lookup that found nothing leaves the ISBN valid and the form savable. */
+.manual-isbn__status[data-kind='lookupFailed'] {
+  color: var(--canvas-warning-text);
+}
+
+.manual-isbn__status[data-kind='filled'] {
+  color: var(--canvas-accent);
+}
+
+/* The remove button stays by the first line of a name that wraps. */
+.manual-authors__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+/*
+ * A name grows downwards instead of scrolling out of sight: wrapped anywhere (a name may have no
+ * spaces at all), as tall as its text, never resized by hand. It starts as tall as the other fields.
+ * As specific as the shared field rule above (`.manual-add .field textarea`), so its own height wins.
+ */
+.manual-add .manual-authors__row > textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: auto;
+  min-height: 44px;
+  padding-block: 11px;
+  line-height: 20px;
+  field-sizing: content;
+  resize: none;
+  overflow-wrap: anywhere;
+}
+
+.manual-icon-button {
+  width: 44px;
+  height: 44px;
+  cursor: pointer;
+}
+
+.manual-icon-button > svg,
+.manual-link-button > svg {
+  width: 18px;
+  height: 18px;
+}
+
+.manual-link-button {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 4px;
+  border-radius: 6px;
+  color: var(--canvas-accent);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.manual-link-button:hover {
+  color: var(--canvas-accent-hover);
+  text-decoration: underline;
+}
+
+/* A radio group drawn as the canvas options (`.opt`): native radios, so the arrows move the choice. */
+.manual-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.manual-choices > legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+.manual-choice {
+  position: relative;
+  display: inline-flex;
+}
+
+.manual-choice > input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.manual-choice > span {
+  display: inline-block;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--canvas-field-border);
+  border-radius: 8px;
+  background: var(--canvas-surface);
+  font-size: 15px;
+  line-height: 42px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* The binding labels are lower case where they run in a sentence; an option starts with a capital. */
+.manual-choice > span::first-letter {
+  text-transform: uppercase;
+}
+
+.manual-choice:hover > span {
+  border-color: var(--canvas-field-hover-border);
+}
+
+.manual-choice > input:checked + span {
+  border-color: var(--canvas-accent);
+  background: var(--canvas-accent-subtle);
+  color: var(--canvas-accent-hover);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--canvas-accent);
+}
+
+.manual-choice > input:focus-visible + span {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: 2px;
+}
+
+.manual-choice > input:disabled + span {
+  opacity: 0.6;
+}
+
+.manual-add__group {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--canvas-border);
+  border-radius: 10px;
+  background: var(--canvas-subtle);
+}
+
+.manual-add__group-title {
+  margin: 0;
+}
+
+.manual-add__group-title > span {
+  font-weight: 400;
+  color: var(--canvas-muted);
+}
+
+.manual-add__extra > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--canvas-accent);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* `display: flex` drops the native marker: the chevron tells that it opens, for the eye only. */
+.manual-add__extra > summary::before {
+  content: '›' / '';
+  display: inline-block;
+  width: 12px;
+  font-size: 20px;
+  line-height: 1;
+  transition: transform 0.15s;
+}
+
+.manual-add__extra[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.manual-add__extra-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 8px;
+}
+
+/* The canvas `.btn`: «Заповнити за ISBN», the form's actions and the outcomes'. */
+.manual-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+
+.manual-button:focus-visible {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: 2px;
+}
+
+.manual-button--primary {
+  background: var(--canvas-cta-bg);
+  color: var(--canvas-on-cta);
+}
+
+.manual-button--primary:hover,
+.manual-button--primary[aria-disabled='true'] {
+  background: var(--canvas-cta-hover);
+  color: var(--canvas-on-cta);
+}
+
+.manual-button--secondary {
+  border-color: var(--canvas-field-border);
+  background: var(--canvas-surface);
+  color: var(--canvas-text);
+}
+
+.manual-button--secondary:hover {
+  border-color: var(--canvas-field-hover-border);
+  background: var(--canvas-subtle);
+  color: var(--canvas-text);
+}
+
+.manual-button[aria-busy='true'] {
+  cursor: progress;
+}
+
+.manual-button:disabled:not([aria-busy='true']) {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.manual-spin {
+  width: 18px;
+  height: 18px;
+  animation: manual-spin 0.8s linear infinite;
+}
+
+@keyframes manual-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .manual-spin {
+    animation: none;
+  }
+}
+
+.manual-add__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Above the form: the error summary, a duplicate ISBN, the server's answer. */
+.manual-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px 16px;
+  border: 1px solid;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.manual-notice p {
+  margin: 0;
+}
+
+.manual-notice .manual-button {
+  margin-top: 8px;
+}
+
+.manual-notice__title {
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.manual-notice--error {
+  border-color: color-mix(in srgb, var(--canvas-danger-text) 30%, transparent);
+  background: var(--canvas-danger-subtle);
+}
+
+.manual-notice--error .manual-notice__title {
+  color: var(--canvas-danger-text);
+}
+
+.manual-notice--warn {
+  border-color: color-mix(in srgb, var(--canvas-warning-dot) 45%, transparent);
+  background: var(--canvas-warning-subtle);
+}
+
+.manual-notice--warn .manual-notice__title {
+  color: var(--canvas-warning-text);
+}
+
+.manual-notice--summary {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  color: var(--canvas-danger-text);
+}
+
+.manual-notice--summary > svg {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+}
+
+/* Focused from script after a failed submit: visible whatever the last input was. */
+.manual-notice--summary:focus {
+  outline: 2px solid var(--canvas-danger-text);
+  outline-offset: 2px;
+}
+
+.manual-add__done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 56px 24px;
+  border: 1px solid var(--canvas-border);
+  border-radius: 12px;
+  background: var(--canvas-surface);
+  text-align: center;
+}
+
+.manual-add__done > p {
+  margin: 0;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+}
+
+.manual-add__done .manual-button {
+  margin-top: 12px;
+}
+
+.manual-add__done-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 8px;
+  border-radius: 9999px;
+  background: var(--canvas-accent-subtle);
+  color: var(--canvas-accent);
+}
+
+.manual-add__done-icon > svg {
+  width: 26px;
+  height: 26px;
+}
+
+/* «Так книжка виглядатиме»: sticks beside the form while it scrolls. */
+.manual-preview {
+  position: sticky;
+  top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.manual-preview__label {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--canvas-muted);
+}
+
+.manual-preview__card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--canvas-border);
+  border-radius: 12px;
+  background: var(--canvas-surface);
+  box-shadow: var(--canvas-card-shadow);
+}
+
+.manual-preview__cover {
+  width: 150px;
+}
+
+.manual-preview__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.manual-preview__text > p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--canvas-muted);
+}
+
+.manual-preview__text > .manual-preview__title {
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--canvas-text);
+}
+
+.manual-preview__text > .manual-preview__details {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.manual-preview__note {
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--canvas-border);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--canvas-muted);
+}
+
+/* A desktop: the form and the preview side by side (canvas `minmax(0, 1fr) 300px`). */
+@media (min-width: 64rem) {
+  .manual-add__layout {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+}
+
+/* A phone: the canvas `MobileCatalogNew` — one column all the way down. */
+@media (max-width: 30rem) {
+  .manual-add {
+    gap: 16px;
+    padding-block: 16px 40px;
+  }
+
+  .manual-add__head h1 {
+    font-size: 24px;
+    line-height: 32px;
+  }
+
+  .manual-add__card {
+    padding: 16px;
+  }
+
+  .manual-add__pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The input on its own row; «Заповнити за ISBN» takes the next one, the scanner beside it. */
+  .manual-isbn__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .manual-isbn__row > input {
+    grid-column: 1 / -1;
+  }
+
+  .manual-add__actions {
+    flex-direction: column-reverse;
+  }
+
+  .manual-add__actions > .manual-button {
+    width: 100%;
+  }
+
+  .manual-add__done {
+    padding: 32px 16px;
+  }
+
+  .manual-add__done .manual-button {
+    width: 100%;
+  }
+}

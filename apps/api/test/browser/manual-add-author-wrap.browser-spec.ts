@@ -7,6 +7,7 @@ import {
   type Browser,
   type BrowserContext,
   type BrowserContextOptions,
+  type Locator,
   type Page,
   type Request,
 } from 'playwright-core'
@@ -18,8 +19,10 @@ import { url } from '../loan.helpers'
 import { startWeb, stopWeb } from './web-server'
 
 /**
- * BS-76 review: an author's name with no spaces must wrap inside its column in the manual add form's
- * text view — whole, without an ellipsis, never under the pencil and never widening the page.
+ * The manual add form's authors (canvas «Add Book Page NR»): one always-visible field per name. A long
+ * name — even one with no spaces — must be readable whole inside its field: wrapped, the field as tall
+ * as the text, nothing scrolled out of sight, never under the remove button and never widening the page.
+ * Prefilling, editing, adding and removing rows and the keyboard all stay local: no write request.
  *
  * Geometry is the subject, so this runs in a real Chromium against the real web (`next dev`) and API
  * (`createTestApp` in this process) over the test database: no API response is stubbed. jsdom has no
@@ -36,6 +39,8 @@ const NECHUI = 'Нечуй'.repeat(10)
 /** The longest names the form accepts, one per script. */
 const LONGEST_CYRILLIC = 'Левицький'.repeat(30).slice(0, CATALOG_LIMITS.authorNameMax)
 const LONGEST_LATIN = 'NechuiLevytskyi'.repeat(20).slice(0, CATALOG_LIMITS.authorNameMax)
+/** A name with a comma in it: still one author, never split into two. */
+const TOLKIEN = 'Толкін, Дж. Р. Р.'
 
 let app: INestApplication<App>
 let browser: Browser
@@ -86,8 +91,16 @@ async function signedInState(): Promise<BrowserContextOptions['storageState']> {
 
 interface Opened {
   page: Page
-  /** Every request but a GET: saving or cancelling a field must add nothing to them. */
+  /** Every request but a GET: nothing done to the authors may add to them. */
   writes: string[]
+}
+
+/** The first author's field: «Автор»; the others are «Автор 2», «Автор 3»… */
+function authorField(page: Page, row: number): Locator {
+  return page.getByRole('textbox', {
+    name: row === 1 ? 'Автор' : `Автор ${String(row)}`,
+    exact: true,
+  })
 }
 
 async function openManualForm(
@@ -95,7 +108,7 @@ async function openManualForm(
   theme: (typeof THEMES)[number],
   authors: readonly string[] = [],
 ): Promise<Opened> {
-  // Below 1024 px — a touch device: no hover, so the pencil is always shown.
+  // Below 1024 px — a touch device, as a phone or a tablet opens the form.
   const touch = width < 1024
   const context = await browser.newContext({
     storageState,
@@ -121,7 +134,7 @@ async function openManualForm(
   ])
 
   await page.goto(`${WEB_ORIGIN}/catalog/new?${query.toString()}`)
-  await page.getByRole('group', { name: 'Автори' }).waitFor()
+  await authorField(page, 1).waitFor()
   await page.waitForLoadState('networkidle')
   // Writes made while the page loads are not this test's subject.
   writes.length = 0
@@ -131,121 +144,160 @@ async function openManualForm(
 
 interface AuthorsGeometry {
   names: string[]
-  /** Per name: how many lines it takes, and whether any glyph sits outside its box. */
+  /** Per field: how many lines its text takes, and whether any of it is out of sight. */
   lines: number[]
-  clipped: boolean[]
-  ellipsis: boolean[]
-  /** The right edge of the text, the left edge of the pencil — the text must end before it. */
-  textRight: number
-  pencilLeft: number
+  hiddenX: boolean[]
+  hiddenY: boolean[]
+  /** Per field with a remove button: the field's right edge stays left of the button. */
+  underButton: boolean[]
+  /** Fields sticking out of the «Книжка» card's content box. */
+  outsideCard: boolean[]
   pageOverflow: number
 }
 
 function authorsGeometry(page: Page): Promise<AuthorsGeometry> {
-  return page.getByRole('group', { name: 'Автори' }).evaluate((group): AuthorsGeometry => {
-    const items = [...group.querySelectorAll('li')]
-    const pencil = group.querySelector('[aria-label="Редагувати: Автори"]')
+  return page.locator('.manual-authors').evaluate((field): AuthorsGeometry => {
+    const rows = [...field.querySelectorAll('.manual-authors__row')]
+    const areas = rows.map((row) => {
+      const area = row.querySelector('textarea')
 
-    if (pencil === null) throw new Error('No pencil in the authors row')
+      if (area === null) throw new Error('An author row without its field')
 
-    const textRects = items.map((item) => {
-      const range = document.createRange()
-
-      range.selectNodeContents(item)
-
-      return range
+      return area
     })
+    const card = field.closest('.manual-add__card')
+
+    if (card === null) throw new Error('The authors outside the «Книжка» card')
+
+    const cardStyle = getComputedStyle(card)
+    const cardRect = card.getBoundingClientRect()
+    const cardLeft = cardRect.left + parseFloat(cardStyle.paddingLeft)
+    const cardRight = cardRect.right - parseFloat(cardStyle.paddingRight)
 
     return {
-      names: items.map((item) => item.textContent ?? ''),
-      lines: textRects.map(
-        (range) => new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size,
-      ),
-      clipped: items.map((item) => item.scrollWidth > item.clientWidth),
-      ellipsis: items.map((item) => getComputedStyle(item).textOverflow === 'ellipsis'),
-      textRight: Math.max(...textRects.map((range) => range.getBoundingClientRect().right)),
-      pencilLeft: pencil.getBoundingClientRect().left,
+      names: areas.map((area) => area.value),
+      lines: areas.map((area) => {
+        const style = getComputedStyle(area)
+        const text =
+          area.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
+
+        return Math.round(text / parseFloat(style.lineHeight))
+      }),
+      hiddenX: areas.map((area) => area.scrollWidth > area.clientWidth),
+      hiddenY: areas.map((area) => area.scrollHeight > area.clientHeight + 1),
+      underButton: rows.map((row, index) => {
+        const button = row.querySelector('button')
+
+        return (
+          button !== null &&
+          areas[index]!.getBoundingClientRect().right > button.getBoundingClientRect().left + 0.5
+        )
+      }),
+      outsideCard: areas.map((area) => {
+        const rect = area.getBoundingClientRect()
+
+        return rect.left < cardLeft - 0.5 || rect.right > cardRight + 0.5
+      }),
       pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     }
   })
 }
 
-function expectContained(geometry: AuthorsGeometry, names: readonly string[]): void {
-  // In the draft's order, every name whole.
+function expectReadable(geometry: AuthorsGeometry, names: readonly string[]): void {
+  const none = names.map(() => false)
+
+  // In the draft's order, one field per name, every name whole and in sight.
   expect(geometry.names).toEqual(names)
-  expect(geometry.clipped).toEqual(names.map(() => false))
-  expect(geometry.ellipsis).toEqual(names.map(() => false))
-  expect(geometry.textRight).toBeLessThanOrEqual(geometry.pencilLeft)
+  expect(geometry.hiddenX).toEqual(none)
+  expect(geometry.hiddenY).toEqual(none)
+  expect(geometry.underButton).toEqual(none)
+  expect(geometry.outsideCard).toEqual(none)
   expect(geometry.pageOverflow).toBe(0)
 }
 
-describe('BS-76: a long author name wraps in the manual form', () => {
-  const prefilled = [NECHUI, LONGEST_LATIN, 'Іван Франко', LONGEST_CYRILLIC]
+/** Whether the field (or whatever else the locator finds) holds the keyboard focus. */
+function isFocused(locator: Locator): Promise<boolean> {
+  return locator.evaluate((element) => element === document.activeElement)
+}
+
+describe('manual form: authors in their own fields, long names readable whole', () => {
+  const prefilled = [NECHUI, LONGEST_LATIN, 'Іван Франко', TOLKIEN, LONGEST_CYRILLIC]
 
   for (const theme of THEMES) {
     for (const width of WIDTHS) {
-      it(`from the URL: several names, ${String(width)} px, ${theme} theme`, async () => {
+      it(`prefilled from the URL: every name in its own field, ${String(width)} px, ${theme} theme`, async () => {
         const { page, writes } = await openManualForm(width, theme, prefilled)
         const geometry = await authorsGeometry(page)
 
-        expectContained(geometry, prefilled)
-        // The longest name cannot fit one line at any of these widths: it really wraps.
+        expectReadable(geometry, prefilled)
+        // The longest names cannot fit one line at any of these widths: they really wrap.
         expect(geometry.lines[1]).toBeGreaterThan(1)
+        expect(geometry.lines[4]).toBeGreaterThan(1)
+        // An ordinary name stays one line, as tall as the other fields.
+        expect(geometry.lines[2]).toBe(1)
         expect(writes).toEqual([])
       })
     }
   }
 
   for (const width of WIDTHS) {
-    it(`typed in the editor and confirmed locally: one name, then two, ${String(width)} px`, async () => {
-      const { page, writes } = await openManualForm(width, 'light')
+    it(`edited, added and removed locally, ${String(width)} px`, async () => {
+      const { page, writes } = await openManualForm(width, 'light', ['Іван Франко'])
+
+      // Editing a prefilled name: the field grows with it.
+      await authorField(page, 1).fill(NECHUI)
+      expectReadable(await authorsGeometry(page), [NECHUI])
+
+      // A comma is part of a name: «Толкін, Дж. Р. Р.» stays one author in one field.
+      await page.getByRole('button', { name: 'Додати автора' }).click()
+      await authorField(page, 2).fill(TOLKIEN)
+      expectReadable(await authorsGeometry(page), [NECHUI, TOLKIEN])
 
       await page.getByRole('button', { name: 'Додати автора' }).click()
-      await page.getByRole('textbox', { name: 'Автор', exact: true }).fill(NECHUI)
-      await page.getByRole('button', { name: 'Зберегти: Автори' }).click()
-      expectContained(await authorsGeometry(page), [NECHUI])
+      await authorField(page, 3).fill(LONGEST_LATIN)
+      expectReadable(await authorsGeometry(page), [NECHUI, TOLKIEN, LONGEST_LATIN])
 
-      await page.getByRole('button', { name: 'Редагувати: Автори' }).click()
-      await page.getByRole('button', { name: 'Додати автора' }).click()
-      await page.getByRole('textbox', { name: 'Автор 2' }).fill(LONGEST_LATIN)
-      await page.getByRole('button', { name: 'Зберегти: Автори' }).click()
-      expectContained(await authorsGeometry(page), [NECHUI, LONGEST_LATIN])
+      // Removing the middle row moves the next name up, whole.
+      await page.getByRole('button', { name: 'Прибрати автора 2' }).click()
+      expectReadable(await authorsGeometry(page), [NECHUI, LONGEST_LATIN])
+
+      await page.getByRole('button', { name: 'Прибрати автора 1' }).click()
+      expectReadable(await authorsGeometry(page), [LONGEST_LATIN])
+      // The last row has nothing to remove it with: the field is optional, but the row stays.
+      await expect(page.getByRole('button', { name: /^Прибрати автора/ }).count()).resolves.toBe(0)
 
       expect(writes).toEqual([])
     })
   }
 
-  it('keyboard at 320 px: Enter confirms, «Скасувати» restores, focus returns to the pencil', async () => {
-    const { page, writes } = await openManualForm(320, 'dark', [NECHUI])
-    const pencil = page.getByRole('button', { name: 'Редагувати: Автори' })
-    const first = page.getByRole('textbox', { name: 'Автор', exact: true })
+  it('keyboard at 320 px: type, add a row, remove it — focus is never lost', async () => {
+    const { page, writes } = await openManualForm(320, 'dark')
+    const first = authorField(page, 1)
+    const add = page.getByRole('button', { name: 'Додати автора' })
 
-    await pencil.focus()
-    await page.keyboard.press('Enter')
-    await expect(first.evaluate((element) => element === document.activeElement)).resolves.toBe(
-      true,
-    )
-    await page.keyboard.press('Control+A')
+    await page.getByRole('textbox', { name: 'Назва' }).focus()
+    // From the title, the next stop is the first author.
+    await page.keyboard.press('Tab')
+    await expect(isFocused(first)).resolves.toBe(true)
     await page.keyboard.type(LONGEST_CYRILLIC)
-    await page.keyboard.press('Enter')
-    await expect(pencil.evaluate((element) => element === document.activeElement)).resolves.toBe(
-      true,
-    )
-    expectContained(await authorsGeometry(page), [LONGEST_CYRILLIC])
+    expectReadable(await authorsGeometry(page), [LONGEST_CYRILLIC])
 
+    // Past the only row (no remove button yet) to «Додати автора»; Enter opens a row and moves into it.
+    await page.keyboard.press('Tab')
+    await expect(isFocused(add)).resolves.toBe(true)
     await page.keyboard.press('Enter')
-    await page.keyboard.press('Control+A')
-    await page.keyboard.type('Хтось інший')
-    // Tab from the name past «Додати автора» and ✓ to ✕.
-    for (let step = 0; step < 3; step += 1) await page.keyboard.press('Tab')
+    await expect(isFocused(authorField(page, 2))).resolves.toBe(true)
+    await page.keyboard.type(TOLKIEN)
+    expectReadable(await authorsGeometry(page), [LONGEST_CYRILLIC, TOLKIEN])
+
+    // The second row's remove button is the next stop; removing it returns focus to the row above.
+    await page.keyboard.press('Tab')
     await expect(
       page.evaluate(() => document.activeElement?.getAttribute('aria-label')),
-    ).resolves.toBe('Скасувати: Автори')
+    ).resolves.toBe('Прибрати автора 2')
     await page.keyboard.press('Enter')
-    await expect(pencil.evaluate((element) => element === document.activeElement)).resolves.toBe(
-      true,
-    )
-    expectContained(await authorsGeometry(page), [LONGEST_CYRILLIC])
+    await expect(isFocused(first)).resolves.toBe(true)
+    expectReadable(await authorsGeometry(page), [LONGEST_CYRILLIC])
 
     expect(writes).toEqual([])
   })

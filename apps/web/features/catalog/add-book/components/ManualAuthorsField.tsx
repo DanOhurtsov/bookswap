@@ -1,94 +1,114 @@
 'use client'
 
 import { CATALOG_LIMITS } from '@bookswap/shared'
-import { Trash2Icon } from 'lucide-react'
+import { PlusIcon, Trash2Icon } from 'lucide-react'
+import { useEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
 import type { ManualDraft } from '../model/use-manual-draft'
-import { MANUAL_ADD_ACTION, ManualInlineField } from './ManualInlineField'
 
 type ManualAuthorsFieldProps = {
   draft: ManualDraft
-  /** The names as text — `manualFieldDisplay(...).authors`. */
-  names: readonly string[]
+}
+
+function rowId(index: number): string {
+  return `manual-author-${String(index)}`
 }
 
 /**
- * The authors as ONE inline field (BS-76): names typed by hand, rows added and removed, and the whole
- * list confirmed or cancelled at once. «Скасувати» restores the list as it was when the editor opened.
+ * The authors: one field per name, in the order typed. Rows are added and removed here; a blank row is
+ * not an author (`buildManualTarget` drops it), so the field is optional. A comma inside a name is part
+ * of it («Толкін, Дж. Р. Р.» is one author): only a row makes another author.
+ *
+ * A name is a `<textarea>` that grows with its text (`field-sizing: content`, globals.css): a long name
+ * wraps and stays readable whole, where a one-line input would hide all but its visible part. It is
+ * still one line of data — a line break is typed or pasted as a space, and Enter submits the form as
+ * in any other field.
  */
-export function ManualAuthorsField({ draft, names }: ManualAuthorsFieldProps) {
+export function ManualAuthorsField({ draft }: ManualAuthorsFieldProps) {
   const { authors } = draft.values
+  const error = draft.errors.authors
+  // Adding or removing a row moves focus into the list: the pressed button is gone or far away.
+  const focusRow = useRef<number | undefined>(undefined)
+
+  useEffect(() => {
+    if (focusRow.current === undefined) return
+
+    document.getElementById(rowId(focusRow.current))?.focus()
+    focusRow.current = undefined
+  }, [authors.length])
+
+  function setAuthors(next: string[], focus?: number): void {
+    focusRow.current = focus
+    draft.change('authors', next)
+  }
 
   return (
-    <ManualInlineField
-      name="authors"
-      label="Автори"
-      addLabel="Додати автора"
-      display={names.length === 0 ? null : names}
-      editors={draft}
-    >
-      <div className="field">
-        <label htmlFor="manual-author-0">Автор</label>
-        {authors.map((name, index) => (
-          <div
-            key={index}
-            // One line per author: the name shrinks, «Прибрати» stays beside it.
-            className="person__actions col-start-1 flex-nowrap! [&>input]:min-w-0"
-          >
-            <input
-              id={`manual-author-${String(index)}`}
-              aria-label={index === 0 ? 'Автор' : `Автор ${String(index + 1)}`}
-              autoComplete="off"
-              value={name}
-              onChange={(event) => {
-                draft.change(
-                  'authors',
-                  authors.map((current, position) =>
-                    position === index ? event.target.value : current,
-                  ),
+    <div className="field manual-authors">
+      <label htmlFor={rowId(0)}>Автор</label>
+      {authors.map((name, index) => (
+        // The rows are positions in one controlled list typed by hand: a row's identity is its place.
+        <div key={index} className="manual-authors__row">
+          <textarea
+            id={rowId(index)}
+            aria-label={index === 0 ? 'Автор' : `Автор ${String(index + 1)}`}
+            rows={1}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="Ім’я та прізвище"
+            value={name}
+            {...(error === undefined
+              ? {}
+              : { 'aria-invalid': true, 'aria-describedby': 'manual-authors-error' })}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+
+              event.preventDefault()
+              event.currentTarget.form?.requestSubmit()
+            }}
+            onChange={(event) => {
+              const typed = event.target.value.replace(/[\r\n]+/g, ' ')
+
+              setAuthors(authors.map((current, position) => (position === index ? typed : current)))
+            }}
+          />
+          {authors.length > 1 && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="manual-icon-button"
+              aria-label={`Прибрати автора ${String(index + 1)}`}
+              title="Прибрати"
+              onClick={() => {
+                setAuthors(
+                  authors.filter((_, position) => position !== index),
+                  Math.min(index, authors.length - 2),
                 )
               }}
-            />
-            {authors.length > 1 && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="size-11 cursor-pointer"
-                aria-label={`Прибрати автора ${String(index + 1)}`}
-                title="Прибрати"
-                onClick={() => {
-                  draft.change(
-                    'authors',
-                    authors.filter((_, position) => position !== index),
-                  )
-                }}
-              >
-                <Trash2Icon aria-hidden="true" className="size-[1.1rem]" />
-              </Button>
-            )}
-          </div>
-        ))}
-        {authors.length < CATALOG_LIMITS.authorsMax && (
-          <Button
-            type="button"
-            variant="unstyled"
-            // The editor's grid keeps every row in the first column: ✓/✕ hold the second.
-            className={cn(MANUAL_ADD_ACTION, 'col-start-1')}
-            onClick={() => {
-              draft.change('authors', [...authors, ''])
-            }}
-          >
-            Додати автора
-          </Button>
-        )}
-        {draft.errors.authors !== undefined && (
-          <p className="field__error" role="alert">
-            {draft.errors.authors}
-          </p>
-        )}
-      </div>
-    </ManualInlineField>
+            >
+              <Trash2Icon aria-hidden="true" />
+            </Button>
+          )}
+        </div>
+      ))}
+      {authors.length < CATALOG_LIMITS.authorsMax && (
+        <Button
+          type="button"
+          variant="unstyled"
+          className="manual-link-button"
+          onClick={() => {
+            setAuthors([...authors, ''], authors.length)
+          }}
+        >
+          <PlusIcon aria-hidden="true" />
+          Додати автора
+        </Button>
+      )}
+      {error !== undefined && (
+        <p className="field__error" id="manual-authors-error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
   )
 }

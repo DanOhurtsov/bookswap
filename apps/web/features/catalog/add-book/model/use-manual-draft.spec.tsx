@@ -5,8 +5,8 @@ import { EMPTY_MANUAL_FORM, type ManualFormValues } from './manual-form'
 import { useManualDraft } from './use-manual-draft'
 
 /**
- * BS-76: the manual draft with inline editors. Opening changes nothing; «Скасувати» restores only its
- * own field; an editor's own «Зберегти» only validates; the general submit owns closing and revealing.
+ * The manual draft with plain fields: errors show only after the first «Додати до бібліотеки» and then
+ * follow every change; a failed submit opens «Додатково» around its own error and focuses the summary.
  */
 const INITIAL: ManualFormValues = {
   ...EMPTY_MANUAL_FORM,
@@ -18,95 +18,20 @@ function renderDraft(initial: ManualFormValues = INITIAL, presetWorkId?: string)
   return renderHook(() => useManualDraft(initial, presetWorkId))
 }
 
-it('відкриття не змінює чернетку; закриття без змін теж', () => {
-  const { result } = renderDraft()
-
-  act(() => {
-    result.current.open('title')
-  })
-
-  expect(result.current.isOpen('title')).toBe(true)
-  expect(result.current.values).toEqual(INITIAL)
-
-  act(() => {
-    result.current.cancel('title')
-  })
-
-  expect(result.current.isOpen('title')).toBe(false)
-  expect(result.current.values).toEqual(INITIAL)
-})
-
-it('«Скасувати» повертає значення саме цього редактора й не чіпає інших змін', () => {
-  const { result } = renderDraft()
-
-  act(() => {
-    result.current.open('title')
-    result.current.open('publisher')
-  })
-  act(() => {
-    result.current.change('title', 'Інша')
-    result.current.change('publisher', 'Наука')
-  })
-  act(() => {
-    result.current.cancel('title')
-  })
-
-  expect(result.current.values).toMatchObject({ title: 'Кобзар', publisher: 'Наука' })
-  expect(result.current.isOpen('publisher')).toBe(true)
-})
-
-it('«Скасувати» авторів повертає незалежну копію списку з моменту відкриття', () => {
-  const { result } = renderDraft()
-
-  act(() => {
-    result.current.open('authors')
-  })
-  act(() => {
-    // Even an in-place edit of the draft's own array cannot reach the snapshot.
-    result.current.values.authors[0] = 'Змінено на місці'
-    result.current.change('authors', [...result.current.values.authors, 'Другий'])
-  })
-  act(() => {
-    result.current.cancel('authors')
-  })
-
-  expect(result.current.values.authors).toEqual(['Тарас Шевченко'])
-})
-
-it('«Зберегти» з невалідним значенням лишає редактор відкритим і ставить помилку лише цьому полю', () => {
+it('до першої спроби додати помилок не видно, хоч поле й невалідне', () => {
   const { result } = renderDraft({ ...INITIAL, title: '' })
 
   act(() => {
-    result.current.open('year')
-  })
-  act(() => {
     result.current.change('year', '20x0')
   })
-  act(() => {
-    result.current.confirm('year')
-  })
 
-  expect(result.current.isOpen('year')).toBe(true)
-  expect(result.current.errors).toEqual({ year: 'Потрібне ціле число' })
-
-  act(() => {
-    result.current.change('year', '2020')
-  })
-  act(() => {
-    result.current.confirm('year')
-  })
-
-  expect(result.current.isOpen('year')).toBe(false)
-  expect(result.current.errors.year).toBeUndefined()
-  expect(result.current.values.year).toBe('2020')
+  expect(result.current.values.year).toBe('20x0')
+  expect(result.current.errors).toEqual({})
 })
 
-it('успішне загальне додавання повертає ціль із відкритих редакторів і закриває їх', () => {
+it('успішне додавання повертає ціль з усього введеного', () => {
   const { result } = renderDraft()
 
-  act(() => {
-    result.current.open('publisher')
-  })
   act(() => {
     result.current.change('publisher', 'Наука')
   })
@@ -117,14 +42,12 @@ it('успішне загальне додавання повертає ціль
     target = result.current.submit()
   })
 
-  expect(target).toMatchObject({ edition: { publisher: 'Наука' } })
-  expect(result.current.isOpen('publisher')).toBe(false)
+  expect(target).toMatchObject({ work: { title: 'Кобзар' }, edition: { publisher: 'Наука' } })
+  expect(result.current.errors).toEqual({})
 })
 
-it('невдале загальне додавання відкриває невалідні поля та їхні розділи', () => {
-  const { result } = renderDraft({ ...INITIAL, title: '', firstPubYear: 'x' })
-
-  expect(result.current.isSectionOpen('extra')).toBe(false)
+it('невдале додавання показує помилки й відкриває «Додатково» лише навколо його власної помилки', () => {
+  const { result } = renderDraft({ ...INITIAL, title: '' })
 
   let target: ReturnType<typeof result.current.submit>
 
@@ -133,13 +56,80 @@ it('невдале загальне додавання відкриває нев
   })
 
   expect(target).toBeUndefined()
-  expect(result.current.isOpen('title')).toBe(true)
-  expect(result.current.isOpen('firstPubYear')).toBe(true)
-  expect(result.current.isOpen('authors')).toBe(false)
-  expect(result.current.isSectionOpen('extra')).toBe(true)
-  expect(result.current.isSectionOpen('translation')).toBe(false)
-  expect(result.current.errors).toMatchObject({
-    title: 'Вкажіть назву',
-    firstPubYear: 'Потрібне ціле число',
+  expect(result.current.errors).toEqual({ title: 'Вкажіть назву' })
+  expect(result.current.isExtraOpen).toBe(false)
+
+  act(() => {
+    result.current.change('firstPubYear', 'x')
   })
+  act(() => {
+    result.current.submit()
+  })
+
+  expect(result.current.isExtraOpen).toBe(true)
+})
+
+it('після спроби помилки оновлюються під час набору: виправлене зникає, нове з’являється', () => {
+  const { result } = renderDraft({ ...INITIAL, title: '' })
+
+  act(() => {
+    result.current.submit()
+  })
+  act(() => {
+    result.current.change('title', 'Кобзар')
+  })
+
+  expect(result.current.errors).toEqual({})
+
+  act(() => {
+    result.current.change('year', '20x0')
+  })
+
+  expect(result.current.errors).toEqual({ year: 'Потрібне ціле число' })
+})
+
+it('невдале додавання переводить фокус на підсумок — і вперше, і повторно', () => {
+  const summary = document.createElement('div')
+
+  summary.tabIndex = -1
+  document.body.append(summary)
+
+  const { result } = renderDraft({ ...INITIAL, title: '' })
+
+  act(() => {
+    result.current.registerSummary(summary)
+    result.current.submit()
+  })
+
+  expect(document.activeElement).toBe(summary)
+
+  act(() => {
+    summary.blur()
+    result.current.submit()
+  })
+
+  expect(document.activeElement).toBe(summary)
+  summary.remove()
+})
+
+it('«Заповнити»: кілька полів одним кроком, решта чернетки лишається', () => {
+  const { result } = renderDraft()
+
+  act(() => {
+    result.current.fill({ publisher: 'Наука', year: '2019' })
+  })
+
+  expect(result.current.values).toEqual({ ...INITIAL, publisher: 'Наука', year: '2019' })
+})
+
+it('з наявним твором назва не потрібна', () => {
+  const { result } = renderDraft({ ...EMPTY_MANUAL_FORM }, 'work-1')
+
+  let target: ReturnType<typeof result.current.submit>
+
+  act(() => {
+    target = result.current.submit()
+  })
+
+  expect(target).toMatchObject({ work: { workId: 'work-1' } })
 })

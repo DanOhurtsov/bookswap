@@ -15,7 +15,8 @@ import { startWeb, stopWeb } from './web-server'
  * BS-133: one page geometry for the header and every page — at most 1440 CSS px wide INCLUDING the
  * gutters at any root font size, centred, the header's content edges on the page's content edges,
  * narrow forms (their width also gutters included) centred inside it, and no horizontal page scroll
- * at any width.
+ * at any width. The manual add form (canvas «Add Book Page NR») is a wide page with its own layout:
+ * the form beside the preview on a desktop, the form alone in one column on a tablet and a phone.
  *
  * Geometry is the subject, so this runs in a real Chromium against the real web (`next dev`) and API
  * (`createTestApp` in this process) over the test database. The only stand-ins: the external title
@@ -32,6 +33,18 @@ const MAX_WIDTH = 1440
 /** Outer form widths in rem: 448 px and 672 px at the default 16 px root font. */
 const NARROW_MEASURE = 28
 const MEDIUM_MEASURE = 42
+/** The manual form's layout (globals.css, `.manual-add`), in CSS px as the canvas draws it. */
+const MANUAL = {
+  /** The form and the preview together never grow past this; on a wide screen they keep left. */
+  maxWidth: 1040,
+  preview: 300,
+  columnGap: 32,
+  /** The cards' padding: 24 px, 16 px on a phone. */
+  cardPadding: 24,
+  phoneCardPadding: 16,
+  /** Side by side from this many rem of window width (`min-width: 64rem`). */
+  desktopFrom: 64,
+} as const
 /** Sub-pixel rounding between two boxes laid out from the same values. */
 const EPSILON = 0.5
 
@@ -318,6 +331,111 @@ function expectMeasuredPage(found: Geometry, theme: string, measure: number): vo
   expect(found.main.contentRight).toBeLessThanOrEqual(found.header.contentRight + EPSILON)
 }
 
+interface Rect {
+  left: number
+  right: number
+  top: number
+  width: number
+}
+
+interface ManualLayout {
+  layout: Rect
+  form: Rect
+  /** `null` when no preview is rendered at all. */
+  preview: Rect | null
+  /** Each card's left and right padding. */
+  cardPaddings: number[][]
+  /** Fields, buttons and cards that stick out of the form's column. */
+  outsideForm: string[]
+}
+
+function manualLayout(page: Page): Promise<ManualLayout> {
+  return page.evaluate((): ManualLayout => {
+    const rect = (element: Element): Rect => {
+      const { left, right, top, width } = element.getBoundingClientRect()
+
+      return { left, right, top, width }
+    }
+    const layout = document.querySelector('.manual-add__layout')
+    const form = document.querySelector('form.manual-add__form')
+    const preview = document.querySelector('aside[aria-label="Попередній перегляд"]')
+
+    if (layout === null || form === null) throw new Error('No manual form layout')
+
+    const formRect = rect(form)
+
+    return {
+      layout: rect(layout),
+      form: formRect,
+      preview: preview === null ? null : rect(preview),
+      cardPaddings: [...form.querySelectorAll('.manual-add__card')].map((card) => {
+        const style = getComputedStyle(card)
+
+        return [parseFloat(style.paddingLeft), parseFloat(style.paddingRight)]
+      }),
+      outsideForm: [...form.querySelectorAll('.manual-add__card, input, textarea, button, a')]
+        // Base UI's form inputs behind a select: visually hidden, never laid out with the page.
+        .filter((element) => element.closest('[aria-hidden="true"]') === null)
+        .filter((element) => {
+          const box = element.getBoundingClientRect()
+
+          return (
+            box.width > 0 && (box.left < formRect.left - 0.5 || box.right > formRect.right + 0.5)
+          )
+        })
+        .map((element) => (element.textContent || element.tagName).slice(0, 60)),
+    }
+  })
+}
+
+/**
+ * The manual form: a wide page (the shared container and gutters, the header's edges), the form's
+ * layout from the content's left edge, at most `MANUAL.maxWidth` wide. A desktop puts the preview
+ * beside the form; below it the form is the only column and no preview is rendered.
+ */
+function expectManualLayout(found: Geometry, manual: ManualLayout, theme: string): void {
+  expectWidePage(found, theme)
+
+  const content = found.main.contentRight - found.main.contentLeft
+  const desktop = found.viewport >= MANUAL.desktopFrom * found.rootFont
+  const phone = found.viewport <= 30 * found.rootFont
+  const padding = phone ? MANUAL.phoneCardPadding : MANUAL.cardPadding
+
+  expect(Math.abs(manual.layout.left - found.main.contentLeft)).toBeLessThan(EPSILON)
+  expect(Math.abs(manual.layout.width - Math.min(content, MANUAL.maxWidth))).toBeLessThan(EPSILON)
+  expect(Math.abs(manual.form.left - manual.layout.left)).toBeLessThan(EPSILON)
+  expect(manual.outsideForm).toEqual([])
+  expect(manual.cardPaddings.length).toBeGreaterThan(0)
+  expect(manual.cardPaddings).toEqual(manual.cardPaddings.map(() => [padding, padding]))
+
+  if (desktop) {
+    const preview = manual.preview
+
+    if (preview === null) throw new Error('No preview on a desktop')
+
+    // Side by side: the form, the gap, the preview at its width, both starting at the layout's top.
+    expect(Math.abs(preview.width - MANUAL.preview)).toBeLessThan(EPSILON)
+    expect(Math.abs(preview.left - manual.form.right - MANUAL.columnGap)).toBeLessThan(EPSILON)
+    expect(Math.abs(preview.right - manual.layout.right)).toBeLessThan(EPSILON)
+    expect(Math.abs(preview.top - manual.form.top)).toBeLessThan(EPSILON)
+  } else {
+    // One column: the form takes the layout's whole width; there is no preview to hide.
+    expect(manual.preview).toBeNull()
+    expect(Math.abs(manual.form.width - manual.layout.width)).toBeLessThan(EPSILON)
+  }
+}
+
+/** Opens the manual form and waits until its layout settles: the preview appears after hydration. */
+async function visitManual(page: Page, theme: string): Promise<void> {
+  const found = await visit(page, '/catalog/new?mode=manual', 'Додати книжку вручну')
+
+  if (found.viewport >= MANUAL.desktopFrom * found.rootFont) {
+    await page.getByRole('complementary', { name: 'Попередній перегляд' }).waitFor()
+  }
+
+  expectManualLayout(await geometry(page), await manualLayout(page), theme)
+}
+
 async function visit(page: Page, path: string, heading: string): Promise<Geometry> {
   await page.goto(`${WEB_ORIGIN}${path}`)
   await page.getByRole('heading', { level: 1, name: heading }).waitFor()
@@ -356,12 +474,8 @@ describe('BS-133: shared page container', () => {
         await page.waitForLoadState('networkidle')
         expectWidePage(await geometry(page), theme)
 
-        // Narrow: manual entry and «Уточнити дані» keep their 672 px outer width.
-        expectMeasuredPage(
-          await visit(page, '/catalog/new?mode=manual', 'Додати книжку вручну'),
-          theme,
-          MEDIUM_MEASURE,
-        )
+        // Manual entry: the canvas layout. «Уточнити дані» keeps its 672 px outer width.
+        await visitManual(page, theme)
         expectMeasuredPage(
           await visit(page, `/catalog/new?${refine.toString()}`, 'Уточнити дані'),
           theme,
@@ -394,8 +508,14 @@ describe('BS-133: shared page container', () => {
 
           expect(library.rootFont).toBe(fontSize)
           expectWidePage(library, 'light')
+          await visitManual(member, 'light')
+          // «Уточнити дані»: its rem measure grows with the font, inside the same 1440 px cap.
           expectMeasuredPage(
-            await visit(member, '/catalog/new?mode=manual', 'Додати книжку вручну'),
+            await visit(
+              member,
+              `/catalog/new?${new URLSearchParams(edition).toString()}`,
+              'Уточнити дані',
+            ),
             'light',
             MEDIUM_MEASURE,
           )

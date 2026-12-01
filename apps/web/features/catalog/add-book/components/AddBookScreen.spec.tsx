@@ -302,22 +302,9 @@ function renderScreen() {
 
 type User = ReturnType<typeof userEvent.setup>
 
-/** BS-76: a manual-form field reads as text inside a group named by the field. */
+/** A manual-form field's control, found by its label. */
 function manualField(label: string): Promise<HTMLElement> {
-  return screen.findByRole('group', { name: label })
-}
-
-/**
- * Opens a manual-form field's editor — its own action: the pencil, or «Додати …» when it is empty.
- * Named, not "the group's button": the ISBN row also holds the scanner.
- */
-async function openManualEditor(user: User, label: string): Promise<void> {
-  const field = within(await manualField(label))
-
-  await user.click(
-    field.queryByRole('button', { name: `Редагувати: ${label}` }) ??
-      field.getByRole('button', { name: /^Додати/ }),
-  )
+  return screen.findByLabelText(label)
 }
 
 describe('результати: одна картка — одне видання', () => {
@@ -1024,7 +1011,7 @@ describe('ручне додавання: одна форма (QA9)', () => {
 
     renderScreen()
 
-    expect(within(await manualField('Назва')).getByText('Нова книжка')).toBeInTheDocument()
+    expect(await manualField('Назва')).toHaveValue('Нова книжка')
 
     await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
     await screen.findByText('Книжку додано до вашої бібліотеки.')
@@ -1059,7 +1046,6 @@ describe('ручне додавання: одна форма (QA9)', () => {
     const user = userEvent.setup()
 
     renderScreen()
-    await openManualEditor(user, 'ISBN-13')
     await user.type(screen.getByLabelText('ISBN-13'), '1234567890123')
     await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
 
@@ -1071,19 +1057,12 @@ describe('ручне додавання: одна форма (QA9)', () => {
     const user = userEvent.setup()
 
     renderScreen()
-    await openManualEditor(user, 'Автори')
     await user.type(screen.getByLabelText('Автор'), 'Тарас Шевченко')
     await user.click(screen.getByRole('button', { name: 'Додати автора' }))
     await user.type(screen.getByLabelText('Автор 2'), 'Співавтор')
-    await user.click(screen.getByRole('button', { name: 'Зберегти: Автори' }))
-    await openManualEditor(user, 'Мова видання')
     await searchAndChooseOption(user, 'Мова видання', 'укр', 'українська')
-    await openManualEditor(user, 'Це переклад?')
     await user.click(screen.getByLabelText('Ні — це оригінал'))
-    await openManualEditor(user, 'ISBN-13')
     await user.type(screen.getByLabelText('ISBN-13'), '978-3-16-148410-0')
-    await user.click(screen.getByText('Додатково'))
-    await openManualEditor(user, 'Видавництво')
     await user.type(screen.getByLabelText('Видавництво'), 'Наука')
     // The editors except the authors' stay open: «Додати до бібліотеки» takes what they hold.
     await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
@@ -1105,14 +1084,9 @@ describe('ручне додавання: одна форма (QA9)', () => {
     const user = userEvent.setup()
 
     renderScreen()
-    await openManualEditor(user, 'Це переклад?')
     await user.click(screen.getByLabelText('Так — це переклад'))
-    await user.click(screen.getByText('Переклад (необов’язково)'))
-    await openManualEditor(user, 'Перекладач')
     await user.type(screen.getByLabelText('Перекладач'), 'Олена Оніщук')
-    await openManualEditor(user, 'Мова перекладу')
     await chooseOption(user, 'Мова перекладу', 'українська')
-    await openManualEditor(user, 'З якої мови перекладено')
     await searchAndChooseOption(user, 'З якої мови перекладено', 'Англ', 'англійська')
     await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
     await screen.findByText('Книжку додано до вашої бібліотеки.')
@@ -1147,7 +1121,6 @@ describe('ручне додавання: одна форма (QA9)', () => {
     const user = userEvent.setup()
 
     renderScreen()
-    await openManualEditor(user, 'ISBN-13')
     await user.type(screen.getByLabelText('ISBN-13'), MANUAL_ISBN)
     await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
 
@@ -1183,7 +1156,7 @@ describe('ручне додавання: одна форма (QA9)', () => {
     await user.click(await screen.findByRole('button', { name: 'Додати до бібліотеки' }))
 
     expect(await screen.findByText(/Не вдалося підтвердити додавання/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Редагувати: Назва' })).toBeDisabled()
+    expect(screen.getByLabelText('Назва')).toBeDisabled()
 
     await user.click(screen.getByRole('button', { name: 'Перевірити ще раз' }))
     await screen.findByText('Книжку додано до вашої бібліотеки.')
@@ -1211,12 +1184,11 @@ describe('ручне додавання: одна форма (QA9)', () => {
     const user = userEvent.setup()
 
     renderScreen()
-    await openManualEditor(user, 'Автори')
     await user.type(screen.getByLabelText('Автор'), 'Автор')
     await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
 
     expect(await screen.findByText('Відхилено сервером')).toBeInTheDocument()
-    expect(within(await manualField('Автори')).getByText('Автор')).toBeInTheDocument()
+    expect(await manualField('Автор')).toHaveValue('Автор')
 
     await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
     await screen.findByText('Книжку додано до вашої бібліотеки.')
@@ -1233,7 +1205,7 @@ describe('ручне додавання: одна форма (QA9)', () => {
     await user.click(await screen.findByRole('button', { name: 'Додати до бібліотеки' }))
     await user.click(await screen.findByRole('button', { name: 'Додати ще одну книжку' }))
 
-    expect(within(await manualField('Назва')).getByText('Нова книжка')).toBeInTheDocument()
+    expect(await manualField('Назва')).toHaveValue('Нова книжка')
 
     await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
     await waitFor(() => {
@@ -1265,7 +1237,7 @@ describe('ручне додавання: одна форма (QA9)', () => {
     renderScreen()
 
     expect(await screen.findByText('Наявний твір')).toBeInTheDocument()
-    expect(screen.queryByRole('group', { name: 'Назва' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Назва')).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
     await screen.findByText('Книжку додано до вашої бібліотеки.')
@@ -1276,7 +1248,7 @@ describe('ручне додавання: одна форма (QA9)', () => {
   })
 })
 
-describe('ручна форма: поля текстом, редактор на місці (BS-76)', () => {
+describe('ручна форма: поля, помилки й стани (Add Book Page NR)', () => {
   const ISBN = '9783161484100'
   const PREFILLED =
     'mode=manual&title=Кобзар&author=Тарас Шевченко&author=Друга Особа&isbn=9783161484100&firstPubYear=1840'
@@ -1286,480 +1258,479 @@ describe('ручна форма: поля текстом, редактор на 
     items = []
   })
 
-  /**
-   * BS-76 covers the book's data. «Ваш примірник» (BS-79) is the new copy's own setting, a plain selector
-   * outside that rule — and exactly one control there.
-   */
-  function expectNoControls(): void {
-    const copySection = screen.getByRole('region', { name: 'Ваш примірник' })
-
-    for (const role of ['textbox', 'combobox', 'radio', 'spinbutton', 'checkbox'] as const) {
-      expect(
-        screen.queryAllByRole(role).filter((element) => !copySection.contains(element)),
-      ).toHaveLength(0)
-    }
-    expect(within(copySection).getAllByRole('combobox')).toHaveLength(1)
-  }
-
-  /** The manual form alone never reads anything; only «Додати до бібліотеки» writes. */
+  /** The manual form alone never reads anything unasked; only «Додати до бібліотеки» writes. */
   function expectNoRequests(): void {
     expect(mockApiRequest).not.toHaveBeenCalled()
   }
 
-  it('порожня форма: назви полів текстом і «Додати», жодного поля вводу', async () => {
+  function lookupCalls(): string[] {
+    return mockApiRequest.mock.calls
+      .map(([path]) => String(path))
+      .filter((path) => path.startsWith('/catalog/lookup?'))
+  }
+
+  it('порожня форма: «Книжка», «Видання» і «Ваш примірник» з полями одразу; нічого не запитується', async () => {
     renderScreen()
-    await manualField('Назва')
 
-    expectNoControls()
-    // An empty field shows, in its value's place, a text action that names what it adds.
-    for (const [field, action] of [
-      ['Назва', 'Додати назву'],
-      ['Автори', 'Додати автора'],
-      ['Мова видання', 'Додати мову видання'],
-      ['ISBN-13', 'Додати ISBN'],
-    ] as const) {
-      expect(within(await manualField(field)).getByRole('button', { name: action })).toBeVisible()
-    }
-    // The scanner (mocked here) sits in the ISBN row, beside «Додати ISBN».
-    expect(
-      within(await manualField('ISBN-13')).getByRole('button', { name: 'Simulate scan' }),
-    ).toBeInTheDocument()
-    // UNKNOWN is an answer, not an empty field: it reads «Не знаю», no open radio group.
-    expect(within(await manualField('Це переклад?')).getByText('Не знаю')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Редагувати: Це переклад?' })).toBeInTheDocument()
+    const book = within(await screen.findByRole('region', { name: 'Книжка' }))
+    const edition = within(screen.getByRole('region', { name: 'Видання' }))
 
-    await userEvent.setup().click(screen.getByText('Додатково'))
-
-    for (const action of [
-      'Додати видавництво',
-      'Додати рік видання',
-      'Додати кількість сторінок',
-      'Додати палітурку',
-      'Додати посилання на обкладинку',
-      'Додати рік першого видання',
-    ]) {
-      expect(screen.getByRole('button', { name: action })).toBeVisible()
-    }
-    expectNoControls()
+    expect(book.getByLabelText('ISBN-13')).toHaveValue('')
+    expect(book.getByRole('button', { name: 'Заповнити за ISBN' })).toBeInTheDocument()
+    expect(book.getByRole('button', { name: 'Simulate scan' })).toBeInTheDocument()
+    expect(book.getByLabelText('Назва')).toBeRequired()
+    expect(book.getByLabelText('Автор')).toHaveValue('')
+    expect(edition.getByLabelText('Видавництво')).toHaveValue('')
+    expect(edition.getByLabelText('Рік видання')).toHaveValue('')
+    expect(edition.getByRole('combobox', { name: 'Мова видання' })).toBeInTheDocument()
+    expect(edition.getByRole('radio', { name: 'Не вказано' })).toBeChecked()
+    // UNKNOWN is an answer, not an empty field.
+    expect(edition.getByRole('radio', { name: 'Не знаю' })).toBeChecked()
+    expect(screen.getByRole('region', { name: 'Ваш примірник' })).toBeInTheDocument()
+    // No error is shown before the first attempt.
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expectNoRequests()
   })
 
-  it('передзаповнені з адреси назва, автори, ISBN і рік першого видання — текстом', async () => {
-    searchParams = new URLSearchParams(PREFILLED)
-    renderScreen()
-
-    expect(within(await manualField('Назва')).getByText('Кобзар')).toBeInTheDocument()
-    expect(
-      within(await manualField('Автори'))
-        .getAllByRole('listitem')
-        .map((item) => item.textContent),
-    ).toEqual(['Тарас Шевченко', 'Друга Особа'])
-    expect(within(await manualField('ISBN-13')).getByText(ISBN)).toBeInTheDocument()
-    expect(
-      within(await manualField('Рік першого видання твору')).getByText('1840'),
-    ).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Редагувати: Назва' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Редагувати: Автори' })).toBeInTheDocument()
-    expectNoControls()
-  })
-
-  it('олівець і «Додати» відкривають саме свій контрол із фокусом і нічого не міняють', async () => {
+  it('передзаповнені з адреси назва, автори, ISBN і рік першого видання — у полях', async () => {
     searchParams = new URLSearchParams(PREFILLED)
 
     const user = userEvent.setup()
 
     renderScreen()
 
-    await openManualEditor(user, 'Назва')
-    expect(screen.getByRole('textbox', { name: 'Назва' })).toHaveFocus()
-    expect(screen.getByRole('textbox', { name: 'Назва' })).toHaveValue('Кобзар')
-
-    await openManualEditor(user, 'Автори')
-    expect(screen.getByRole('textbox', { name: 'Автор' })).toHaveFocus()
-    expect(screen.getByRole('textbox', { name: 'Автор 2' })).toHaveValue('Друга Особа')
-
-    await openManualEditor(user, 'Мова видання')
-    expect(screen.getByRole('combobox', { name: 'Мова видання' })).toHaveFocus()
-
-    await openManualEditor(user, 'Це переклад?')
-    expect(screen.getByRole('radio', { name: 'Не знаю' })).toHaveFocus()
-    expect(screen.getByRole('radio', { name: 'Не знаю' })).toBeChecked()
+    expect(await manualField('Назва')).toHaveValue('Кобзар')
+    expect(screen.getByLabelText('Автор')).toHaveValue('Тарас Шевченко')
+    expect(screen.getByLabelText('Автор 2')).toHaveValue('Друга Особа')
+    expect(screen.getByLabelText('ISBN-13')).toHaveValue(ISBN)
 
     await user.click(screen.getByText('Додатково'))
-    await openManualEditor(user, 'Палітурка')
-    expect(screen.getByRole('combobox', { name: 'Палітурка' })).toHaveFocus()
 
-    await openManualEditor(user, 'Рік видання')
-    expect(screen.getByRole('textbox', { name: 'Рік видання' })).toHaveFocus()
-    expect(screen.getByRole('textbox', { name: 'Рік видання' })).toHaveValue('')
+    expect(screen.getByLabelText('Рік першого видання твору')).toHaveValue('1840')
     expectNoRequests()
   })
 
-  it('«Зберегти» біля поля повертає текст і фокус на олівець; запиту немає', async () => {
+  it('лише назва: мінімальний payload', async () => {
     const user = userEvent.setup()
 
     renderScreen()
-    await openManualEditor(user, 'Назва')
-    await user.type(screen.getByRole('textbox', { name: 'Назва' }), 'Кобзар')
-    await user.click(screen.getByRole('button', { name: 'Зберегти: Назва' }))
-
-    expect(within(await manualField('Назва')).getByText('Кобзар')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Редагувати: Назва' })).toHaveFocus()
-    expect(screen.queryByRole('textbox', { name: 'Назва' })).not.toBeInTheDocument()
-
-    // An empty optional field confirms back to its «Додати», which gets the focus back.
-    await openManualEditor(user, 'ISBN-13')
-    await user.click(screen.getByRole('button', { name: 'Зберегти: ISBN-13' }))
-
-    expect(screen.getByRole('button', { name: 'Додати ISBN' })).toHaveFocus()
-    expect(quickAddCalls()).toHaveLength(0)
-    expectNoRequests()
-  })
-
-  it('Enter в однорядковому полі підтверджує лише це поле, а не створює книжку', async () => {
-    const user = userEvent.setup()
-
-    renderScreen()
-    await openManualEditor(user, 'Назва')
-    await user.type(screen.getByRole('textbox', { name: 'Назва' }), 'Кобзар{Enter}')
-
-    expect(within(await manualField('Назва')).getByText('Кобзар')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Редагувати: Назва' })).toHaveFocus()
-
-    await openManualEditor(user, 'Автори')
-    await user.type(screen.getByRole('textbox', { name: 'Автор' }), 'Тарас Шевченко{Enter}')
-
-    expect(within(await manualField('Автори')).getByText('Тарас Шевченко')).toBeInTheDocument()
-    expect(quickAddCalls()).toHaveLength(0)
-    expectNoRequests()
-  })
-
-  it('селектор мови: відкритий редактор фокусує його; Enter у пошуку вибирає мову, не підтверджуючи поле й не додаючи книжку (BS-92)', async () => {
-    const user = userEvent.setup()
-
-    renderScreen()
-    await openManualEditor(user, 'Мова видання')
-
-    expect(screen.getByRole('combobox', { name: 'Мова видання' })).toHaveFocus()
-
-    await user.keyboard('{Enter}')
-    await screen.findByRole('combobox', { name: 'Пошук: Мова видання' })
-    await user.keyboard('  ЧЕС {Enter}')
-
-    expect(screen.getByRole('combobox', { name: 'Мова видання' })).toHaveTextContent('чеська')
-    expect(screen.getByRole('button', { name: 'Зберегти: Мова видання' })).toBeInTheDocument()
-
-    await user.keyboard('{Enter}')
-    await screen.findByRole('combobox', { name: 'Пошук: Мова видання' })
-    await user.keyboard('клінгонська{Enter}')
-
-    expect(screen.getByRole('button', { name: 'Зберегти: Мова видання' })).toBeInTheDocument()
-    expect(screen.getByRole('combobox', { name: 'Мова видання' })).toHaveTextContent('чеська')
-
-    await user.click(screen.getByRole('button', { name: 'Зберегти: Мова видання' }))
-
-    expect(within(await manualField('Мова видання')).getByText('чеська')).toBeInTheDocument()
-    expect(quickAddCalls()).toHaveLength(0)
-    expectNoRequests()
-  })
-
-  it('палітурка: «Скасувати» повертає «Не вказано», а «Зберегти» поля лише змінює чернетку (BS-92)', async () => {
-    const user = userEvent.setup()
-
-    renderScreen()
-    await user.click(screen.getByText('Додатково'))
-    await openManualEditor(user, 'Палітурка')
-    await chooseOption(user, 'Палітурка', 'тверда')
-    await user.click(screen.getByRole('button', { name: 'Скасувати: Палітурка' }))
-
-    expect(screen.getByRole('button', { name: 'Додати палітурку' })).toHaveFocus()
-
-    await openManualEditor(user, 'Палітурка')
-    await chooseOption(user, 'Палітурка', 'мʼяка')
-    await user.click(screen.getByRole('button', { name: 'Зберегти: Палітурка' }))
-
-    expect(within(await manualField('Палітурка')).getByText('мʼяка')).toBeInTheDocument()
-    expect(quickAddCalls()).toHaveLength(0)
-  })
-
-  it('«Скасувати» повертає значення до відкриття редактора, не чіпаючи інших змін; фокус — на олівець', async () => {
-    searchParams = new URLSearchParams(PREFILLED)
-
-    const user = userEvent.setup()
-
-    renderScreen()
-    await openManualEditor(user, 'Мова видання')
-    await chooseOption(user, 'Мова видання', 'українська')
-    await user.click(screen.getByRole('button', { name: 'Зберегти: Мова видання' }))
-
-    await openManualEditor(user, 'Назва')
-    await user.clear(screen.getByRole('textbox', { name: 'Назва' }))
-    await user.type(screen.getByRole('textbox', { name: 'Назва' }), 'Інша')
-    await user.click(screen.getByRole('button', { name: 'Скасувати: Назва' }))
-
-    expect(within(await manualField('Назва')).getByText('Кобзар')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Редагувати: Назва' })).toHaveFocus()
-    expect(within(await manualField('Мова видання')).getByText('українська')).toBeInTheDocument()
-
-    // An empty field cancelled after typing is empty again, its «Додати» focused.
-    await user.click(screen.getByText('Додатково'))
-    await openManualEditor(user, 'Видавництво')
-    await user.type(screen.getByRole('textbox', { name: 'Видавництво' }), 'Наука')
-    await user.click(screen.getByRole('button', { name: 'Скасувати: Видавництво' }))
-
-    expect(screen.getByRole('button', { name: 'Додати видавництво' })).toHaveFocus()
-    expect(quickAddCalls()).toHaveLength(0)
-    expectNoRequests()
-  })
-
-  it('перехід з поля нічого не зберігає й не скасовує: редактор лишається з введеним', async () => {
-    const user = userEvent.setup()
-
-    renderScreen()
-    await openManualEditor(user, 'Назва')
-    await user.type(screen.getByRole('textbox', { name: 'Назва' }), 'Кобзар')
-    await user.click(screen.getByRole('heading', { name: 'Додати книжку вручну' }))
-    await user.tab()
-
-    expect(screen.getByRole('textbox', { name: 'Назва' })).toHaveValue('Кобзар')
-  })
-
-  it('автори: «Скасувати» після зміни лише імені повертає попереднє імʼя', async () => {
-    searchParams = new URLSearchParams(PREFILLED)
-
-    const user = userEvent.setup()
-
-    renderScreen()
-    await openManualEditor(user, 'Автори')
-    await user.clear(screen.getByRole('textbox', { name: 'Автор' }))
-    await user.type(screen.getByRole('textbox', { name: 'Автор' }), 'Інше Імʼя')
-    await user.click(screen.getByRole('button', { name: 'Скасувати: Автори' }))
-
-    expect(
-      within(await manualField('Автори'))
-        .getAllByRole('listitem')
-        .map((item) => item.textContent),
-    ).toEqual(['Тарас Шевченко', 'Друга Особа'])
-    expect(screen.getByRole('button', { name: 'Редагувати: Автори' })).toHaveFocus()
-  })
-
-  it('автори: «Скасувати» після додавання й видалення рядків відновлює весь попередній список', async () => {
-    searchParams = new URLSearchParams(PREFILLED)
-
-    const user = userEvent.setup()
-
-    renderScreen()
-
-    // Twice: the second cancel proves the first one's restored list is still independent of the edits.
-    for (let round = 0; round < 2; round += 1) {
-      await openManualEditor(user, 'Автори')
-      await user.click(screen.getByRole('button', { name: 'Прибрати автора 1' }))
-      await user.click(screen.getByRole('button', { name: 'Додати автора' }))
-      await user.type(screen.getByRole('textbox', { name: 'Автор 2' }), 'Третя')
-      await user.clear(screen.getByRole('textbox', { name: 'Автор' }))
-      await user.type(screen.getByRole('textbox', { name: 'Автор' }), 'Змінена')
-      await user.click(screen.getByRole('button', { name: 'Скасувати: Автори' }))
-
-      expect(
-        within(await manualField('Автори'))
-          .getAllByRole('listitem')
-          .map((item) => item.textContent),
-      ).toEqual(['Тарас Шевченко', 'Друга Особа'])
-    }
-
+    await user.type(await manualField('Назва'), 'Кобзар')
     await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
     await screen.findByText('Книжку додано до вашої бібліотеки.')
 
-    expect(quickAddCalls()[0]).toMatchObject({
-      target: { work: { authors: [{ name: 'Тарас Шевченко' }, { name: 'Друга Особа' }] } },
-    })
-  })
-
-  it('автори: ліміт рядків чинний — після десятого «Додати автора» в редакторі немає', async () => {
-    const user = userEvent.setup()
-
-    renderScreen()
-    await openManualEditor(user, 'Автори')
-
-    for (let row = 1; row < 10; row += 1) {
-      await user.click(screen.getByRole('button', { name: 'Додати автора' }))
-    }
-
-    expect(screen.getAllByRole('textbox', { name: /^Автор/ })).toHaveLength(10)
-    expect(screen.queryByRole('button', { name: 'Додати автора' })).not.toBeInTheDocument()
-  })
-
-  it('лише назва: мінімальний payload, як і до BS-76', async () => {
-    const user = userEvent.setup()
-
-    renderScreen()
-    await openManualEditor(user, 'Назва')
-    await user.type(screen.getByRole('textbox', { name: 'Назва' }), 'Кобзар')
-    await user.click(screen.getByRole('button', { name: 'Зберегти: Назва' }))
-    await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
-    await screen.findByText('Книжку додано до вашої бібліотеки.')
-
-    const calls = quickAddCalls() as unknown as { entryMethod: string; target: unknown }[]
-
-    expect(calls).toHaveLength(1)
-    expect(calls[0]?.entryMethod).toBe('MANUAL')
-    expect(calls[0]?.target).toEqual({
+    expect(quickAddCalls()[0]?.target).toEqual({
       kind: 'MANUAL',
       work: { title: 'Кобзар' },
       edition: { textKind: 'UNKNOWN' },
     })
   })
 
-  it('загальне додавання враховує відкриті редактори й закриває їх', async () => {
-    const user = userEvent.setup()
-
-    renderScreen()
-    await openManualEditor(user, 'Назва')
-    await user.type(screen.getByRole('textbox', { name: 'Назва' }), 'Кобзар')
-    await openManualEditor(user, 'ISBN-13')
-    await user.type(screen.getByRole('textbox', { name: 'ISBN-13' }), ISBN)
-    quickAddHandler = () => new Promise(() => undefined)
-    await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
-
-    expect(await screen.findByRole('button', { name: 'Додаю…' })).toBeInTheDocument()
-    expect(quickAddCalls()).toHaveLength(1)
-    expect(quickAddCalls()[0]).toMatchObject({
-      target: { work: { title: 'Кобзар' }, edition: { isbn13: ISBN } },
-    })
-    expectNoControls()
-  })
-
-  it('невалідне значення: «Зберегти» біля поля лишає редактор відкритим з доступною помилкою й фокусом', async () => {
-    const user = userEvent.setup()
-
-    renderScreen()
-    await openManualEditor(user, 'ISBN-13')
-    await user.type(screen.getByRole('textbox', { name: 'ISBN-13' }), '1234567890123')
-    await user.click(screen.getByRole('button', { name: 'Зберегти: ISBN-13' }))
-
-    const isbn = screen.getByRole('textbox', { name: 'ISBN-13' })
-
-    expect(isbn).toHaveFocus()
-    expect(isbn).toHaveAttribute('aria-invalid', 'true')
-    expect(isbn).toHaveAccessibleDescription(expect.stringContaining('Некоректний ISBN-13'))
-    expect(screen.getByRole('alert')).toHaveTextContent(/Некоректний ISBN-13/)
-    expect(quickAddCalls()).toHaveLength(0)
-
-    // «Скасувати» drops the invalid value and its error together.
-    await user.click(screen.getByRole('button', { name: 'Скасувати: ISBN-13' }))
-
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Додати ISBN' })).toHaveFocus()
-  })
-
-  it('підтвердження необовʼязкового поля не вимагає спершу назви', async () => {
-    const user = userEvent.setup()
-
-    renderScreen()
-    await user.click(screen.getByText('Додатково'))
-    await openManualEditor(user, 'Рік видання')
-    await user.type(screen.getByRole('textbox', { name: 'Рік видання' }), '20x0')
-    await user.click(screen.getByRole('button', { name: 'Зберегти: Рік видання' }))
-
-    expect(screen.getByText('Потрібне ціле число')).toBeInTheDocument()
-
-    await user.clear(screen.getByRole('textbox', { name: 'Рік видання' }))
-    await user.type(screen.getByRole('textbox', { name: 'Рік видання' }), '2020')
-    await user.click(screen.getByRole('button', { name: 'Зберегти: Рік видання' }))
-
-    expect(within(await manualField('Рік видання')).getByText('2020')).toBeInTheDocument()
-    expect(screen.queryByText('Вкажіть назву')).not.toBeInTheDocument()
-  })
-
-  it('без назви «Додати до бібліотеки» відкриває редактор назви з помилкою й фокусом', async () => {
+  it('без назви: підсумок «Перевірте 1 поле» отримує фокус, помилка під назвою, запиту немає', async () => {
     const user = userEvent.setup()
 
     renderScreen()
     await user.click(await screen.findByRole('button', { name: 'Додати до бібліотеки' }))
 
-    const title = screen.getByRole('textbox', { name: 'Назва' })
+    const summary = await screen.findByText('Перевірте 1 поле')
 
-    expect(title).toHaveFocus()
-    expect(title).toHaveAccessibleDescription('Вкажіть назву')
+    expect(summary.closest('[role="alert"]')).toHaveFocus()
+    expect(screen.getByLabelText('Назва')).toHaveAccessibleDescription('Вкажіть назву')
+    expect(screen.getByLabelText('Назва')).toHaveAttribute('aria-invalid', 'true')
     expect(quickAddCalls()).toHaveLength(0)
   })
 
-  it('помилка в згорнутому «Додатково» відкриває розділ і поле з помилкою', async () => {
-    searchParams = new URLSearchParams('mode=manual&title=Кобзар&firstPubYear=184x')
+  it('після спроби помилки оновлюються під час набору; виправлена форма додається', async () => {
+    const user = userEvent.setup()
+
+    renderScreen()
+    await user.type(await manualField('Рік видання'), '20x0')
+    await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
+
+    expect(await screen.findByText('Перевірте 2 поля')).toBeInTheDocument()
+    expect(screen.getByText('Потрібне ціле число')).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Назва'), 'Кобзар')
+
+    expect(screen.getByText('Перевірте 1 поле')).toBeInTheDocument()
+    expect(screen.queryByText('Вкажіть назву')).not.toBeInTheDocument()
+
+    await user.clear(screen.getByLabelText('Рік видання'))
+
+    expect(screen.queryByText(/^Перевірте/)).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
+    await screen.findByText('Книжку додано до вашої бібліотеки.')
+
+    expect(quickAddCalls()).toHaveLength(1)
+  })
+
+  it('помилка в згорнутому «Додатково» відкриває розділ із полем і його помилкою', async () => {
+    searchParams = new URLSearchParams('mode=manual&title=Кобзар&coverUrl=не посилання')
 
     const user = userEvent.setup()
 
+    renderScreen()
+
+    const extra = (await screen.findByText('Додатково')).closest('details')
+
+    expect(extra).not.toHaveAttribute('open')
+
+    await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
+
+    expect(extra).toHaveAttribute('open')
+    expect(screen.getByLabelText('Обкладинка (посилання)')).toHaveAccessibleDescription(
+      'Некоректне посилання',
+    )
+    expect(quickAddCalls()).toHaveLength(0)
+  })
+
+  it('переклад: поля лише для «Так — це переклад»; почате без перекладача — помилка під полем', async () => {
+    searchParams = new URLSearchParams('mode=manual&title=Кобзар')
+
+    const user = userEvent.setup()
+
+    renderScreen()
+
+    expect(await screen.findByRole('radio', { name: 'Не знаю' })).toBeChecked()
+    expect(screen.queryByLabelText('Перекладач')).not.toBeInTheDocument()
+
+    await user.click(screen.getByLabelText('Так — це переклад'))
+    await searchAndChooseOption(user, 'З якої мови перекладено', 'Англ', 'англійська')
+    await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
+
+    // Started, the translation is checked whole: its translator and its language are missing.
+    expect(await screen.findByText('Перевірте 2 поля')).toBeInTheDocument()
+    expect(screen.getByLabelText('Перекладач')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByRole('combobox', { name: 'Мова перекладу' })).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    )
+    expect(quickAddCalls()).toHaveLength(0)
+  })
+
+  it('автори: «Додати автора» і «Прибрати»; ліміт рядків чинний', async () => {
+    const user = userEvent.setup()
+
+    renderScreen()
+    await user.type(await manualField('Автор'), 'Перша')
+    await user.click(screen.getByRole('button', { name: 'Додати автора' }))
+    // The new row takes focus; after a removal the row now in that place does.
+    expect(screen.getByLabelText('Автор 2')).toHaveFocus()
+    await user.type(screen.getByLabelText('Автор 2'), 'Друга')
+    await user.click(screen.getByRole('button', { name: 'Прибрати автора 1' }))
+
+    expect(screen.getByLabelText('Автор')).toHaveValue('Друга')
+    expect(screen.getByLabelText('Автор')).toHaveFocus()
+    expect(screen.queryByLabelText('Автор 2')).not.toBeInTheDocument()
+
+    for (let row = 1; row < 10; row += 1) {
+      await user.click(screen.getByRole('button', { name: 'Додати автора' }))
+    }
+
+    expect(screen.getByLabelText('Автор 10')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Додати автора' })).not.toBeInTheDocument()
+  })
+
+  it('автор із комою — один автор; перенос рядка стає пробілом; Enter у полі автора додає книжку', async () => {
+    const user = userEvent.setup()
+
+    renderScreen()
+    await user.type(await manualField('Назва'), 'Гобіт')
+
+    const author = screen.getByLabelText('Автор')
+
+    await user.click(author)
+    await user.paste('Толкін,\nДж. Р. Р.')
+
+    expect(author).toHaveValue('Толкін, Дж. Р. Р.')
+    expect(screen.queryByLabelText('Автор 2')).not.toBeInTheDocument()
+
+    await user.keyboard('{Enter}')
+    await screen.findByText('Книжку додано до вашої бібліотеки.')
+
+    expect(quickAddCalls()[0]?.target).toEqual({
+      kind: 'MANUAL',
+      work: { title: 'Гобіт', authors: [{ name: 'Толкін, Дж. Р. Р.' }] },
+      edition: { textKind: 'UNKNOWN' },
+    })
+  })
+
+  it('селектор мови: Enter у пошуку вибирає мову й не додає книжку (BS-92)', async () => {
+    searchParams = new URLSearchParams('mode=manual&title=Кобзар')
+
+    const user = userEvent.setup()
+
+    renderScreen()
+    screen.getByRole('combobox', { name: 'Мова видання' }).focus()
+    await screen.findByRole('combobox', { name: 'Мова видання' })
+    await user.keyboard('{Enter}')
+    await screen.findByRole('combobox', { name: 'Пошук: Мова видання' })
+    await user.keyboard('  ЧЕС {Enter}')
+
+    expect(screen.getByRole('combobox', { name: 'Мова видання' })).toHaveTextContent('чеська')
+
+    await user.keyboard('{Enter}')
+    await screen.findByRole('combobox', { name: 'Пошук: Мова видання' })
+    await user.keyboard('клінгонська{Enter}')
+
+    expect(screen.getByRole('combobox', { name: 'Мова видання' })).toHaveTextContent('чеська')
+    expect(quickAddCalls()).toHaveLength(0)
+    expectNoRequests()
+  })
+
+  it('палітурка: обрана йде в запит; «Не вказано» не надсилається', async () => {
+    searchParams = new URLSearchParams('mode=manual&title=Кобзар')
+
+    const user = userEvent.setup()
+
+    renderScreen()
+    await user.click(await screen.findByRole('radio', { name: 'тверда' }))
+    await user.click(screen.getByRole('radio', { name: 'Не вказано' }))
+    await user.click(screen.getByRole('radio', { name: 'мʼяка' }))
+    await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
+    await screen.findByText('Книжку додано до вашої бібліотеки.')
+
+    expect(quickAddCalls()[0]).toMatchObject({ target: { edition: { format: 'PAPERBACK' } } })
+  })
+
+  it('поки додавання триває: «Додаю…», поля заблоковані, повторного запиту немає', async () => {
+    searchParams = new URLSearchParams('mode=manual&title=Кобзар')
+    quickAddHandler = () => new Promise(() => undefined)
+
+    const user = userEvent.setup()
+
+    renderScreen()
+    await user.click(await screen.findByRole('button', { name: 'Додати до бібліотеки' }))
+
+    const pending = await screen.findByRole('button', { name: 'Додаю…' })
+
+    expect(pending).toHaveAttribute('aria-busy', 'true')
+    expect(pending).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByLabelText('Назва')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Заповнити за ISBN' })).toBeDisabled()
+
+    await user.click(pending)
+
+    expect(quickAddCalls()).toHaveLength(1)
+  })
+
+  it('«Скасувати» веде до того самого пошуку, що й «← До пошуку»', async () => {
+    searchParams = new URLSearchParams('mode=manual&title=кобзар&q=кобзар&page=2&pageSize=24')
+    renderScreen()
+
+    const cancel = await screen.findByRole('link', { name: 'Скасувати' })
+
+    expect(cancel).toHaveAttribute(
+      'href',
+      '/catalog/new?q=%D0%BA%D0%BE%D0%B1%D0%B7%D0%B0%D1%80&page=2&pageSize=24',
+    )
+    expect(cancel).toHaveAttribute(
+      'href',
+      screen.getByRole('link', { name: '← До пошуку' }).getAttribute('href'),
+    )
+  })
+
+  it('«Заповнити за ISBN»: наявний пошук за ISBN заповнює лише порожні поля й каже, що саме', async () => {
+    searchParams = new URLSearchParams('mode=manual&title=Моя назва')
+
+    let answer: (() => void) | undefined
+
+    lookupHandler = () =>
+      new Promise((resolve) => {
+        answer = () => {
+          resolve({
+            result: {
+              title: 'Маруся Чурай',
+              authors: ['Ліна Костенко'],
+              publisher: 'А-ба-ба-га-ла-ма-га',
+              publishedYear: 2019,
+            },
+          })
+        }
+      })
+
+    const user = userEvent.setup()
+
+    renderScreen()
+    await user.type(await manualField('ISBN-13'), '978-3-16-148410-0')
+    await user.click(screen.getByRole('button', { name: 'Заповнити за ISBN' }))
+
+    // The form is locked while the answer is on its way: nothing typed can be overwritten.
+    expect(screen.getByLabelText('Назва')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Заповнити за ISBN' })).toHaveAttribute(
+      'aria-busy',
+      'true',
+    )
+
+    await act(async () => {
+      answer?.()
+    })
+
+    expect(lookupCalls()).toEqual([`/catalog/lookup?isbn=${ISBN}`])
+    expect(screen.getByLabelText('Назва')).toBeEnabled()
+    expect(screen.getByLabelText('Назва')).toHaveValue('Моя назва')
+    expect(screen.getByLabelText('Автор')).toHaveValue('Ліна Костенко')
+    expect(screen.getByLabelText('Видавництво')).toHaveValue('А-ба-ба-га-ла-ма-га')
+    expect(screen.getByLabelText('Рік видання')).toHaveValue('2019')
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Заповнено за ISBN: автори, видавництво, рік видання. Перевірте дані.',
+    )
+    expect(quickAddCalls()).toHaveLength(0)
+
+    // Another ISBN: the answer about the old one is no longer shown.
+    await user.type(screen.getByLabelText('ISBN-13'), '1')
+
+    expect(screen.queryByText(/^Заповнено за ISBN/)).not.toBeInTheDocument()
+  })
+
+  // A valid ISBN the sources don't know, or sources that don't answer: a note under the field, not an
+  // input error — the ISBN stays valid, and the book is still added by hand with it.
+  for (const [what, error, message] of [
+    [
+      'не знайдено',
+      new ApiRequestError(404, {
+        code: 'CATALOG_LOOKUP_NOT_FOUND',
+        message: `Зовнішні провайдери не знають ISBN ${ISBN}`,
+      }),
+      'За цим ISBN у зовнішньому джерелі нічого не знайшлося. Можна заповнити форму вручну.',
+    ],
+    [
+      'сервіс недоступний',
+      new ApiRequestError(503, {
+        code: 'CATALOG_LOOKUP_PROVIDER_ERROR',
+        message: 'Upstream failed',
+      }),
+      'Зовнішній сервіс автозаповнення зараз недоступний. Можна заповнити форму вручну.',
+    ],
+  ] as const) {
+    it(`«Заповнити за ISBN»: ${what} — повідомлення під полем без aria-invalid; книжка додається вручну`, async () => {
+      lookupHandler = () => Promise.reject(error)
+
+      const user = userEvent.setup()
+
+      renderScreen()
+      await user.type(await manualField('ISBN-13'), ISBN)
+      await user.click(screen.getByRole('button', { name: 'Заповнити за ISBN' }))
+
+      const isbn = screen.getByLabelText('ISBN-13')
+
+      expect(await screen.findByRole('status')).toHaveTextContent(message)
+      expect(isbn).toHaveAccessibleDescription(expect.stringContaining(message))
+      expect(isbn).not.toHaveAttribute('aria-invalid')
+      expect(lookupCalls()).toEqual([`/catalog/lookup?isbn=${ISBN}`])
+
+      await user.type(screen.getByLabelText('Назва'), 'Кобзар')
+      await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
+      await screen.findByText('Книжку додано до вашої бібліотеки.')
+
+      expect(quickAddCalls()).toHaveLength(1)
+      expect(quickAddCalls()[0]?.target).toEqual({
+        kind: 'MANUAL',
+        work: { title: 'Кобзар' },
+        edition: { isbn13: ISBN, textKind: 'UNKNOWN' },
+      })
+    })
+  }
+
+  it('«Заповнити за ISBN» з порожнім полем: підказка без запиту й без aria-invalid; без ISBN книжка додається', async () => {
+    const user = userEvent.setup()
+
+    renderScreen()
+    await user.click(await screen.findByRole('button', { name: 'Заповнити за ISBN' }))
+
+    const isbn = screen.getByLabelText('ISBN-13')
+
+    expect(screen.getByRole('status')).toHaveTextContent('Введіть ISBN, щоб заповнити дані.')
+    expect(isbn).toHaveAccessibleDescription(
+      expect.stringContaining('Введіть ISBN, щоб заповнити дані.'),
+    )
+    expect(isbn).not.toHaveAttribute('aria-invalid')
+    expectNoRequests()
+
+    await user.type(screen.getByLabelText('Назва'), 'Кобзар')
+    await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
+    await screen.findByText('Книжку додано до вашої бібліотеки.')
+
+    expect(lookupCalls()).toEqual([])
+    expect(quickAddCalls()[0]?.target).toEqual({
+      kind: 'MANUAL',
+      work: { title: 'Кобзар' },
+      edition: { textKind: 'UNKNOWN' },
+    })
+  })
+
+  it('«Заповнити за ISBN» з некоректним ISBN-13: aria-invalid і помилка під полем, без запиту', async () => {
+    const user = userEvent.setup()
+
+    renderScreen()
+    await user.type(await manualField('ISBN-13'), '1234567890123')
+    await user.click(screen.getByRole('button', { name: 'Заповнити за ISBN' }))
+
+    const isbn = screen.getByLabelText('ISBN-13')
+
+    expect(isbn).toHaveAttribute('aria-invalid', 'true')
+    expect(isbn).toHaveAccessibleDescription(expect.stringContaining('Некоректний ISBN-13'))
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expectNoRequests()
+
+    // Fixed by hand: the input error goes with the ISBN it was about.
+    await user.clear(isbn)
+    await user.type(isbn, ISBN)
+
+    expect(isbn).not.toHaveAttribute('aria-invalid')
+  })
+
+  describe('попередній перегляд (десктоп)', () => {
+    const matchMedia = window.matchMedia
+
+    beforeEach(() => {
+      window.matchMedia = (media: string) =>
+        ({
+          matches: media === '(min-width: 64rem)',
+          media,
+          onchange: null,
+          addListener: () => undefined,
+          removeListener: () => undefined,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+          dispatchEvent: () => false,
+        }) as unknown as MediaQueryList
+    })
+
+    afterEach(() => {
+      window.matchMedia = matchMedia
+    })
+
+    it('оновлюється під час набору', async () => {
+      const user = userEvent.setup()
+
+      renderScreen()
+
+      const preview = within(
+        await screen.findByRole('complementary', { name: 'Попередній перегляд' }),
+      )
+
+      expect(preview.getByText('Назва книжки', { selector: 'p' })).toBeInTheDocument()
+      expect(preview.getByText('Видавництво, рік')).toBeInTheDocument()
+
+      await user.type(screen.getByLabelText('Назва'), 'Маруся Чурай')
+      await user.type(screen.getByLabelText('Автор'), 'Ліна Костенко')
+      await user.type(screen.getByLabelText('Видавництво'), 'Фоліо')
+      await user.type(screen.getByLabelText('Рік видання'), '2019')
+
+      expect(preview.getByText('Маруся Чурай', { selector: 'p' })).toBeInTheDocument()
+      expect(preview.getByText('Ліна Костенко', { selector: 'p' })).toBeInTheDocument()
+      expect(preview.getByText('Фоліо, 2019')).toBeInTheDocument()
+    })
+  })
+
+  it('на вузькому екрані попереднього перегляду немає', async () => {
     renderScreen()
     await manualField('Назва')
 
-    expect(screen.getByText('Додатково').closest('details')).not.toHaveAttribute('open')
-
-    await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
-
-    const year = screen.getByRole('textbox', { name: 'Рік першого видання твору' })
-
-    expect(screen.getByText('Додатково').closest('details')).toHaveAttribute('open')
-    expect(year).toBeVisible()
-    expect(year).toHaveFocus()
-    expect(year).toHaveAccessibleDescription('Потрібне ціле число')
-    expect(quickAddCalls()).toHaveLength(0)
-  })
-
-  it('помилка в згорнутому розділі перекладу відкриває розділ і поле перекладача', async () => {
-    searchParams = new URLSearchParams('mode=manual&title=Кобзар')
-
-    const user = userEvent.setup()
-
-    renderScreen()
-    await openManualEditor(user, 'Це переклад?')
-    await user.click(screen.getByRole('radio', { name: 'Так — це переклад' }))
-    await user.click(screen.getByRole('button', { name: 'Зберегти: Це переклад?' }))
-
     expect(
-      within(await manualField('Це переклад?')).getByText('Так — це переклад'),
-    ).toBeInTheDocument()
-
-    const summary = screen.getByText('Переклад (необов’язково)')
-
-    await user.click(summary)
-    await openManualEditor(user, 'З якої мови перекладено')
-    await chooseOption(user, 'З якої мови перекладено', 'англійська')
-    // The source language alone is fine for ITS editor; the missing translator is not its error.
-    await user.click(screen.getByRole('button', { name: 'Зберегти: З якої мови перекладено' }))
-
-    expect(
-      within(await manualField('З якої мови перекладено')).getByText('англійська'),
-    ).toBeInTheDocument()
-
-    await user.click(summary)
-    expect(summary.closest('details')).not.toHaveAttribute('open')
-
-    await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
-
-    const translator = screen.getByRole('textbox', { name: 'Перекладач' })
-
-    expect(summary.closest('details')).toHaveAttribute('open')
-    expect(translator).toHaveFocus()
-    expect(translator).toHaveAttribute('aria-invalid', 'true')
-    expect(quickAddCalls()).toHaveLength(0)
-  })
-
-  it('поки додавання триває: поля не відкриваються, повторного запиту немає', async () => {
-    searchParams = new URLSearchParams('mode=manual&title=Кобзар')
-    quickAddHandler = () => new Promise(() => undefined)
-
-    const user = userEvent.setup()
-
-    renderScreen()
-    await user.click(await screen.findByRole('button', { name: 'Додати до бібліотеки' }))
-    await screen.findByRole('button', { name: 'Додаю…' })
-
-    expect(screen.getByRole('button', { name: 'Редагувати: Назва' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Додати автора' })).toBeDisabled()
-
-    await user.click(screen.getByRole('button', { name: 'Додаю…' }))
-
-    expect(quickAddCalls()).toHaveLength(1)
+      screen.queryByRole('complementary', { name: 'Попередній перегляд' }),
+    ).not.toBeInTheDocument()
   })
 
   it('сканер ISBN доступний у ручній формі й лише підставляє ISBN у чернетку', async () => {
@@ -1770,7 +1741,7 @@ describe('ручна форма: поля текстом, редактор на 
     renderScreen()
     await user.click(await screen.findByRole('button', { name: 'Simulate scan' }))
 
-    expect(within(await manualField('ISBN-13')).getByText(ISBN)).toBeInTheDocument()
+    expect(await manualField('ISBN-13')).toHaveValue(ISBN)
     expect(quickAddCalls()).toHaveLength(0)
 
     await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
@@ -1802,13 +1773,9 @@ describe('ручна форма: поля текстом, редактор на 
     await screen.findByText('Наявний твір')
     await user.click(screen.getByText('Додатково'))
 
-    expect(screen.queryByRole('group', { name: 'Автори' })).not.toBeInTheDocument()
-    expect(
-      screen.queryByRole('group', { name: 'Рік першого видання твору' }),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Автор')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Рік першого видання твору')).not.toBeInTheDocument()
     expect(await manualField('Видавництво')).toBeInTheDocument()
-
-    await openManualEditor(user, 'Видавництво')
     await user.type(screen.getByRole('textbox', { name: 'Видавництво' }), 'Наука')
     await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
     await screen.findByText('Книжку додано до вашої бібліотеки.')
@@ -1899,9 +1866,7 @@ describe('«← До пошуку» повертає до того самого 
       navigate(hrefOf('Додати вручну'))
     })
 
-    expect(within(await manualField('Назва')).getByText('кобзар')).toBeInTheDocument()
-
-    await openManualEditor(user, 'Назва')
+    expect(await manualField('Назва')).toHaveValue('кобзар')
 
     const title = screen.getByLabelText('Назва')
 
@@ -1930,7 +1895,7 @@ describe('«← До пошуку» повертає до того самого 
       navigate(hrefOf('Додати вручну'))
     })
 
-    expect(within(await manualField('ISBN-13')).getByText(ISBN)).toBeInTheDocument()
+    expect(await manualField('ISBN-13')).toHaveValue(ISBN)
 
     mockApiRequest.mockClear()
     act(() => {
@@ -1969,7 +1934,7 @@ describe('«← До пошуку» повертає до того самого 
     searchParams = new URLSearchParams('mode=manual&title=кобзар&q=кобзар&page=3&pageSize=24')
     renderScreen()
 
-    expect(within(await manualField('Назва')).getByText('кобзар')).toBeInTheDocument()
+    expect(await manualField('Назва')).toHaveValue('кобзар')
     expect(hrefOf('← До пошуку')).toBe(
       `/catalog/new?${new URLSearchParams({ q: 'кобзар', page: '3', pageSize: '24' }).toString()}`,
     )
@@ -3769,16 +3734,16 @@ describe('«Уточнити дані» зовнішнього результа�
     for (const [label, value] of [
       ['Назва', 'Повна назва'],
       ['ISBN-13', '9780306406157'],
-      ['Мова видання', 'англійська'],
       ['Видавництво', 'Видавець'],
       ['Рік видання', '2019'],
       ['Сторінок', '320'],
-      ['Палітурка', 'мʼяка'],
       ['Обкладинка (посилання)', 'https://covers.example/9.jpg'],
       ['Рік першого видання твору', '1937'],
     ] as const) {
-      expect(within(await manualField(label)).getByText(value)).toBeInTheDocument()
+      expect(await manualField(label)).toHaveValue(value)
     }
+    expect(screen.getByRole('combobox', { name: 'Мова видання' })).toHaveTextContent('англійська')
+    expect(screen.getByRole('radio', { name: 'мʼяка' })).toBeChecked()
 
     await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
     await waitFor(() => {
@@ -3873,7 +3838,7 @@ describe('«Уточнити дані» зовнішнього результа�
       year: '2021',
       q: '9783161484100',
     })
-    expect(within(await manualField('Видавництво')).getByText('Видавець')).toBeInTheDocument()
+    expect(await manualField('Видавництво')).toHaveValue('Видавець')
   })
 })
 
@@ -3973,14 +3938,12 @@ describe('різні ручні форми — різні наміри (рев�
     await refine(user, 1)
 
     // B is a new intent: nothing of A's operation shows here, and its fields are open for editing.
-    expect(within(await manualField('Назва')).getByText('Книжка B')).toBeInTheDocument()
+    expect(await manualField('Назва')).toHaveValue('Книжка B')
     expect(screen.getByRole('button', { name: 'Додати до бібліотеки' })).toHaveAttribute(
       'aria-disabled',
       'false',
     )
     expect(screen.queryByText(/Не вдалося підтвердити/)).not.toBeInTheDocument()
-
-    await openManualEditor(user, 'Видавництво')
     await user.type(screen.getByRole('textbox', { name: 'Видавництво' }), 'Чернетка B')
 
     await act(async () => {
@@ -3993,7 +3956,7 @@ describe('різні ручні форми — різні наміри (рев�
     expect(push).not.toHaveBeenCalled()
     expect(screen.getByRole('heading', { name: 'Додати книжку вручну' })).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'Видавництво' })).toHaveValue('Чернетка B')
-    expect(within(await manualField('Назва')).getByText('Книжка B')).toBeInTheDocument()
+    expect(await manualField('Назва')).toHaveValue('Книжка B')
     expect(screen.queryByText('Книжку додано до вашої бібліотеки.')).not.toBeInTheDocument()
     expect(quickAddCalls()).toHaveLength(1)
   })
@@ -4235,7 +4198,7 @@ describe('зовнішній запис твору без видання (BS-114
 
     await user.click(screen.getByText('Додатково'))
 
-    expect(within(await manualField('Обкладинка (посилання)')).getByText(COVER)).toBeInTheDocument()
+    expect(await manualField('Обкладинка (посилання)')).toHaveValue(COVER)
   })
 
   it('уточнення без змін у полях твору зберігає запис: додані поля видання — лише як доповнення', async () => {
@@ -4244,10 +4207,7 @@ describe('зовнішній запис твору без видання (BS-114
     renderScreen()
     await screen.findByText('Fantastic Mr Fox')
     await refineFromDialog(user)
-    await user.click(screen.getByText('Додатково'))
-    await openManualEditor(user, 'Видавництво')
     await user.type(screen.getByLabelText('Видавництво'), 'Puffin')
-    await user.click(screen.getByRole('button', { name: 'Зберегти: Видавництво' }))
     await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
 
     await waitFor(() => {
@@ -4276,10 +4236,8 @@ describe('зовнішній запис твору без видання (BS-114
     renderScreen()
     await screen.findByText('Fantastic Mr Fox')
     await refineFromDialog(user)
-    await openManualEditor(user, 'Назва')
     await user.clear(screen.getByRole('textbox', { name: 'Назва' }))
     await user.type(screen.getByRole('textbox', { name: 'Назва' }), 'Незвичайний пан Лис')
-    await user.click(screen.getByRole('button', { name: 'Зберегти: Назва' }))
     await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
 
     await waitFor(() => {

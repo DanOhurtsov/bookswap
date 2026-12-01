@@ -229,33 +229,40 @@ describe('IncomingRequests (BS-147)', () => {
   })
 
   it('shows who asks, when, for what, until when, and what they wrote', async () => {
-    requests = [
-      request('1', 'Майстер і Маргарита', {
-        dueAt: '2026-11-15',
-        message: 'Давно хотіла перечитати — поверну вчасно!',
-      }),
-    ]
+    // A request two hours before midday is on the same local calendar day.
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(new Date(2026, 10, 10, 12).getTime())
 
-    renderSection()
+    try {
+      requests = [
+        request('1', 'Майстер і Маргарита', {
+          dueAt: '2026-11-15',
+          message: 'Давно хотіла перечитати — поверну вчасно!',
+        }),
+      ]
 
-    const article = await screen.findByRole('article', { name: 'Майстер і Маргарита' })
+      renderSection()
 
-    expect(within(article).getByText('Ірина')).toBeInTheDocument()
-    expect(within(article).getByText('2 год тому')).toHaveAttribute(
-      'dateTime',
-      requests[0]?.requestedAt,
-    )
-    expect(within(article).getByText('Новий запит')).toBeInTheDocument()
-    expect(within(article).getByRole('link', { name: 'Майстер і Маргарита' })).toHaveAttribute(
-      'href',
-      '/loans?loanId=1',
-    )
-    expect(within(article).getByText('Михайло Булгаков')).toBeInTheDocument()
-    expect(within(article).getByText('15.11.26')).toHaveAttribute('dateTime', '2026-11-15')
-    expect(within(article).getByText(/Поверне до/)).toHaveTextContent('Поверне до 15.11.26')
-    expect(
-      within(article).getByText('«Давно хотіла перечитати — поверну вчасно!»'),
-    ).toBeInTheDocument()
+      const article = await screen.findByRole('article', { name: 'Майстер і Маргарита' })
+
+      expect(within(article).getByText('Ірина')).toBeInTheDocument()
+      expect(within(article).getByText('2 год тому')).toHaveAttribute(
+        'dateTime',
+        requests[0]?.requestedAt,
+      )
+      expect(within(article).getByText('Новий запит')).toBeInTheDocument()
+      expect(within(article).getByRole('link', { name: 'Майстер і Маргарита' })).toHaveAttribute(
+        'href',
+        '/loans?loanId=1',
+      )
+      expect(within(article).getByText('Михайло Булгаков')).toBeInTheDocument()
+      expect(within(article).getByText('15.11.26')).toHaveAttribute('dateTime', '2026-11-15')
+      expect(within(article).getByText(/Поверне до/)).toHaveTextContent('Поверне до 15.11.26')
+      expect(
+        within(article).getByText('«Давно хотіла перечитати — поверну вчасно!»'),
+      ).toBeInTheDocument()
+    } finally {
+      clock.mockRestore()
+    }
   })
 
   it('says nothing of a return date the borrower did not propose, nor of a message they did not write', async () => {
