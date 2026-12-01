@@ -136,10 +136,11 @@ async function ask(
   title: string,
   hoursAgo: number,
   body: Record<string, unknown> = {},
+  now = Date.now(),
 ): Promise<Asked> {
   const created = await requestLoan(app, borrower, copyId, body).expect(201)
   const loanId = (created.body as { loan: { id: string } }).loan.id
-  const at = new Date(Date.now() - hoursAgo * HOUR_MS - 60_000)
+  const at = new Date(now - hoursAgo * HOUR_MS - 60_000)
 
   await prisma.loan.update({ where: { id: loanId }, data: { createdAt: at, requestedAt: at } })
 
@@ -173,7 +174,7 @@ function shortDate(day: string): string {
  * An owner with `count` requests on their books from two friends, one an hour, newest first. The first
  * proposes a return date and writes a message; the second has a very long title.
  */
-async function inboxOf(prefix: string, count: number): Promise<Inbox> {
+async function inboxOf(prefix: string, count: number, now = Date.now()): Promise<Inbox> {
   const owner = await registerReader(`${prefix}-o`, 'Власниця')
   const borrowers = [
     await registerReader(`${prefix}-1`, 'Ірина'),
@@ -195,16 +196,21 @@ async function inboxOf(prefix: string, count: number): Promise<Inbox> {
         ? { proposedDueAt: dayFromNow(30), message: 'Давно хотіла перечитати — поверну вчасно!' }
         : {}
 
-    asked.push(await ask(borrowers[index % 2]!, copyId, title, index + 2, body))
+    asked.push(await ask(borrowers[index % 2]!, copyId, title, index + 2, body, now))
   }
 
   return { owner, borrowers, asked }
 }
 
-async function newPage(width = 1440, theme: (typeof THEMES)[number] = 'light'): Promise<Page> {
+async function newPage(
+  width = 1440,
+  theme: (typeof THEMES)[number] = 'light',
+  now?: number,
+): Promise<Page> {
   const touch = width < 1024
   const context = await browser.newContext({
     viewport: { width, height: 900 },
+    ...(now === undefined ? {} : { timezoneId: 'UTC' }),
     ...(touch ? { isMobile: true, hasTouch: true } : {}),
   })
 
@@ -213,7 +219,11 @@ async function newPage(width = 1440, theme: (typeof THEMES)[number] = 'light'): 
     window.localStorage.setItem('bookswap-theme', value)
   }, theme)
 
-  return context.newPage()
+  const page = await context.newPage()
+
+  if (now !== undefined) await page.clock.setFixedTime(now)
+
+  return page
 }
 
 /** Logs in through the form; the app then navigates to the home page on its own. */
@@ -411,10 +421,12 @@ describe('BS-147: «Потребує вашої дії» на головній (
 
   for (const theme of THEMES) {
     it(`картки на 1440/834/390, ${theme} тема: три новіші з п’яти, лічильник, вміст картки, без горизонтального скролу`, async () => {
-      const { owner, borrowers, asked } = await inboxOf(`bs147-req-${theme}`, 5)
+      // Keep the relative label within the same calendar day, even when CI starts after midnight.
+      const now = new Date().setUTCHours(12, 0, 0, 0)
+      const { owner, borrowers, asked } = await inboxOf(`bs147-req-${theme}`, 5, now)
 
       for (const layout of LAYOUTS) {
-        const page = await newPage(layout.width, theme)
+        const page = await newPage(layout.width, theme, now)
 
         await login(page, owner.email)
         await ready(page)
@@ -444,7 +456,7 @@ describe('BS-147: «Потребує вашої дії» на головній (
         ).toBe(layout.width >= 1024)
       }
 
-      const page = await newPage(1440, theme)
+      const page = await newPage(1440, theme, now)
 
       await login(page, owner.email)
       await ready(page)
