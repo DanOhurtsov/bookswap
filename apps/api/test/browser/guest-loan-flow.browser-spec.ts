@@ -287,7 +287,9 @@ async function expectOwnerSees(
   await ownerPage.goto(`${webOrigin}/notifications`)
   await settle(ownerPage)
   await ownerPage.getByText(notification, { exact: true }).waitFor()
-  await ownerPage.getByRole('link', { name: 'Відкрити запит підтвердження' }).waitFor()
+  await ownerPage
+    .locator(`a[href="/loans/guest?confirmationId=${confirmationId}"]`, { hasText: notification })
+    .waitFor()
 }
 
 describe('Stage 10 (10i.3): браузерний потік гостьового підтвердження', () => {

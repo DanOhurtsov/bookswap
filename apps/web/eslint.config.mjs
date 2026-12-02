@@ -25,6 +25,7 @@ const KNOWN_FEATURES = [
   'features/friends-reading',
   'features/friends-new-books',
   'features/home',
+  'features/notifications',
 ]
 
 export default [

@@ -11546,3 +11546,690 @@ a.own-book-history__row:focus-visible {
     padding: 20px;
   }
 }
+
+/* --- Сповіщення (canvas «Notifications Page upd») ----------------------------- */
+/*
+ * /notifications: the heading with the unread count, «Позначити все прочитаним» and the settings
+ * button; the type chips and «Лише непрочитані»; the day groups of rows. From 64rem the desktop card
+ * «Куди надсилаємо» takes a 300 px column on the right; a tablet has no card; a phone turns
+ * «Позначити все прочитаним» into an icon, as the mobile canvas draws it in its header.
+ *
+ * Every plain <button> here is styled by its class: the legacy `button:not([data-ui='button'])` look
+ * is cleared at that rule's own weight (`:where` adds none), so the classes below decide everything.
+ */
+.notifications-page {
+  /* The canvas rows' own tones: a new row's tint, a row under the pointer and the line between rows. */
+  --ntf-unread-bg: #f5faf6;
+  --ntf-unread-hover: #eef6f0;
+  --ntf-row-hover: #fafaf8;
+  --ntf-row-line: #eeefeb;
+  --ntf-marker: #286747;
+  --ntf-chip-text: #3a433e;
+  --ntf-chip-pressed-border: #b5d3bf;
+  --ntf-disabled-text: #9ca39f;
+  --ntf-error-border: #edc4bf;
+
+  padding-block: 40px 72px;
+  color: var(--canvas-text);
+}
+
+.dark .notifications-page {
+  --ntf-unread-bg: #1e2a21;
+  --ntf-unread-hover: #22362a;
+  --ntf-row-hover: #1c211d;
+  --ntf-row-line: #323b34;
+  --ntf-chip-text: #cbd3ca;
+  --ntf-chip-pressed-border: #3e5a46;
+  --ntf-disabled-text: #7f8a82;
+  --ntf-error-border: #6a3530;
+}
+
+:where(.notifications-page) button:not([data-ui='button']) {
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
+:where(.notifications-page) button:not([data-ui='button']):disabled {
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+.notifications-page > * {
+  max-width: 1120px;
+  margin-inline: auto;
+}
+
+.notifications-page h1 {
+  margin: 0;
+  font-size: 36px;
+  line-height: 44px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.ntf-layout {
+  display: grid;
+  gap: 32px;
+  align-items: start;
+}
+
+.ntf-main {
+  min-width: 0;
+}
+
+/* --- The heading row --- */
+.ntf-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* «Назад» — only in the phone header (canvas «Mobile / Сповіщення»). */
+.notifications-page .ntf-back {
+  display: none;
+}
+
+.ntf-head__count {
+  margin: 4px 0 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--canvas-muted);
+}
+
+.ntf-head__actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* --- Buttons: the canvas `.btn` pair, `.btn-sm` and the icon square --- */
+.notifications-page .ntf-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+
+.notifications-page .ntf-button svg {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+}
+
+.notifications-page .ntf-button--primary {
+  background: var(--canvas-cta-bg);
+  color: var(--canvas-on-cta);
+}
+
+.notifications-page .ntf-button--primary:hover {
+  background: var(--canvas-cta-hover);
+  color: var(--canvas-on-cta);
+}
+
+.notifications-page .ntf-button--secondary {
+  border-color: var(--canvas-field-border);
+  background: var(--canvas-surface);
+  color: var(--canvas-text);
+}
+
+.notifications-page .ntf-button--secondary:hover:not(:disabled) {
+  border-color: var(--canvas-field-hover-border);
+  background: var(--canvas-subtle);
+  color: var(--canvas-text);
+}
+
+.notifications-page .ntf-button--secondary:disabled {
+  border-color: var(--canvas-border);
+  background: var(--canvas-subtle);
+  color: var(--ntf-disabled-text);
+}
+
+.notifications-page .ntf-button--sm {
+  height: 36px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+
+.notifications-page .ntf-button--icon {
+  width: 44px;
+  padding: 0;
+}
+
+.notifications-page .ntf-link-button {
+  min-height: 44px;
+  padding: 0 4px;
+  color: var(--canvas-accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.notifications-page .ntf-link-button:hover {
+  color: var(--canvas-accent-hover);
+  text-decoration: underline;
+}
+
+/* --- Type chips and «Лише непрочитані» --- */
+.ntf-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 20px;
+}
+
+.ntf-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.notifications-page .ntf-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--canvas-field-border);
+  border-radius: 9999px;
+  background: var(--canvas-surface);
+  color: var(--ntf-chip-text);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.notifications-page .ntf-chip:hover {
+  border-color: var(--canvas-field-hover-border);
+  color: var(--canvas-text);
+}
+
+.notifications-page .ntf-chip[aria-pressed='true'] {
+  border-color: var(--ntf-chip-pressed-border);
+  background: var(--canvas-accent-subtle);
+  color: var(--canvas-accent-hover);
+  font-weight: 600;
+}
+
+.notifications-page .ntf-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--canvas-text);
+  cursor: pointer;
+}
+
+.ntf-switch__track {
+  position: relative;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 24px;
+  border-radius: 9999px;
+  background: var(--canvas-field-border);
+  transition: background 0.15s;
+}
+
+.ntf-switch__track::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(20, 28, 24, 0.25);
+  transition: transform 0.15s;
+}
+
+.ntf-switch[aria-checked='true'] .ntf-switch__track {
+  background: var(--canvas-cta-bg);
+}
+
+.ntf-switch[aria-checked='true'] .ntf-switch__track::after {
+  transform: translateX(16px);
+}
+
+/* --- Day groups and rows --- */
+.ntf-group__label {
+  margin: 24px 0 8px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--canvas-muted);
+}
+
+.ntf-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
+  border: 1px solid var(--canvas-border);
+  border-radius: 12px;
+  background: var(--canvas-surface);
+}
+
+.ntf-list--skeleton {
+  margin-top: 20px;
+}
+
+.ntf-row {
+  /* The shared friend-request answer («Прийняти») uses the app's neutral `--primary`; in a row it
+     takes the canvas call to action, as the canvas draws it. */
+  --primary: var(--canvas-cta-bg);
+  --primary-foreground: var(--canvas-on-cta);
+
+  position: relative;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 14px;
+  padding: 16px 20px 16px 16px;
+  background: var(--canvas-surface);
+}
+
+.ntf-row + .ntf-row {
+  border-top: 1px solid var(--ntf-row-line);
+}
+
+.ntf-row:hover {
+  background: var(--ntf-row-hover);
+}
+
+.ntf-row--unread {
+  background: var(--ntf-unread-bg);
+}
+
+.ntf-row--unread:hover {
+  background: var(--ntf-unread-hover);
+}
+
+/* A new row is told by the tint, the stripe, the dot and the hidden word — not by colour alone. */
+.ntf-row--unread::before {
+  content: '';
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--ntf-marker);
+}
+
+.ntf-row__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 9999px;
+}
+
+.ntf-row__icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.ntf-row__icon[data-icon='bell'] {
+  background: var(--canvas-warning-subtle);
+  color: var(--canvas-warning-text);
+}
+
+.ntf-row__icon:is([data-icon='friend'], [data-icon='clock']) {
+  background: var(--canvas-info-subtle);
+  color: var(--canvas-info-text);
+}
+
+.ntf-row__icon[data-icon='alert'] {
+  background: var(--canvas-danger-subtle);
+  color: var(--canvas-danger-text);
+}
+
+.ntf-row__icon:is([data-icon='check'], [data-icon='return']) {
+  background: var(--canvas-accent-subtle);
+  color: var(--canvas-accent);
+}
+
+.ntf-row__icon[data-icon='cross'] {
+  background: var(--canvas-neutral-subtle);
+  color: var(--canvas-neutral-text);
+}
+
+.ntf-row__body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ntf-row__top {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.ntf-row__title {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--canvas-text);
+  text-decoration: none;
+}
+
+.notifications-page a.ntf-row__title:hover {
+  color: var(--canvas-text);
+  text-decoration: underline;
+}
+
+.ntf-row__time {
+  flex: 0 0 auto;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--canvas-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ntf-row__dot {
+  align-self: center;
+  flex: 0 0 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: var(--ntf-marker);
+}
+
+.ntf-row__text {
+  margin: 2px 0 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--canvas-muted);
+}
+
+.ntf-row__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* --- Empty, all read, filtered out, failed --- */
+.ntf-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
+  padding: 40px 24px;
+  border: 1px solid var(--canvas-border);
+  border-radius: 12px;
+  background: var(--canvas-surface);
+  text-align: center;
+}
+
+.ntf-panel--error {
+  border-color: var(--ntf-error-border);
+}
+
+.ntf-panel h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+}
+
+.ntf-panel p {
+  max-width: 420px;
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--canvas-muted);
+}
+
+.ntf-panel .ntf-button {
+  margin-top: 12px;
+}
+
+.ntf-panel__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 8px;
+  border-radius: 9999px;
+  background: var(--canvas-accent-subtle);
+  color: var(--canvas-accent);
+}
+
+.ntf-panel__icon svg {
+  width: 26px;
+  height: 26px;
+}
+
+/* --- The skeleton --- */
+.ntf-sk {
+  display: block;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--canvas-subtle) 25%,
+    var(--canvas-page) 50%,
+    var(--canvas-subtle) 75%
+  );
+  background-size: 200% 100%;
+  animation: ntf-sk 1.4s ease-in-out infinite;
+}
+
+.ntf-sk.ntf-row__icon {
+  border-radius: 9999px;
+}
+
+.ntf-row__body:has(.ntf-sk) {
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.ntf-sk--title {
+  width: 40%;
+  height: 15px;
+}
+
+.ntf-sk--text {
+  width: 75%;
+  height: 13px;
+}
+
+@keyframes ntf-sk {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ntf-sk {
+    animation: none;
+  }
+}
+
+/* --- «Куди надсилаємо»: the desktop card --- */
+.ntf-channels {
+  display: none;
+}
+
+.ntf-channels__title {
+  margin: 0;
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+.ntf-channels__list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.ntf-channels__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ntf-channels__row dd {
+  margin: 0;
+  color: var(--canvas-muted);
+  text-align: right;
+}
+
+.ntf-channels__row dd[data-tone='on'] {
+  font-weight: 600;
+  color: var(--canvas-accent);
+}
+
+.ntf-channels__placeholder {
+  height: 22px;
+}
+
+.ntf-channels__failure p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--canvas-muted);
+}
+
+@media (min-width: 64rem) {
+  .ntf-layout {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+
+  .ntf-channels {
+    position: sticky;
+    top: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 20px 24px;
+    border: 1px solid var(--canvas-border);
+    border-radius: 12px;
+    background: var(--canvas-surface);
+    box-shadow: var(--canvas-card-shadow);
+  }
+}
+
+/* --- A tablet: the canvas «Tablet / Сповіщення» --- */
+@media (max-width: 63.99rem) {
+  .notifications-page {
+    padding-block: 32px 48px;
+  }
+
+  .notifications-page h1 {
+    font-size: 32px;
+    line-height: 40px;
+  }
+}
+
+/* --- A phone: the canvas «Mobile / Сповіщення» --- */
+@media (max-width: 40rem) {
+  .notifications-page {
+    padding-block: 16px 40px;
+  }
+
+  .notifications-page h1 {
+    font-size: 24px;
+    line-height: 32px;
+  }
+
+  .ntf-head {
+    flex-wrap: nowrap;
+  }
+
+  .notifications-page .ntf-back {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin-left: -10px;
+    border-radius: 8px;
+    color: var(--canvas-text);
+    text-decoration: none;
+  }
+
+  .notifications-page .ntf-back:hover {
+    background: var(--canvas-subtle);
+    color: var(--canvas-text);
+  }
+
+  .notifications-page .ntf-back svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .ntf-head__text {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .ntf-head__actions {
+    flex: 0 0 auto;
+  }
+
+  /* The phone header draws «Позначити все прочитаним» as an icon; the words stay its name. */
+  .notifications-page .ntf-mark-all {
+    width: 44px;
+    padding: 0;
+  }
+
+  .ntf-mark-all__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .ntf-filters {
+    margin-top: 12px;
+  }
+
+  .ntf-row__text {
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .ntf-panel {
+    padding: 32px 16px;
+  }
+}
