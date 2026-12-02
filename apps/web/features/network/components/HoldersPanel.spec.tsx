@@ -3,7 +3,8 @@
 import '@testing-library/jest-dom'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { NetworkCopy, WorkHoldersResponse } from '@bookswap/shared'
+import type { Edition, NetworkCopy, WorkHoldersResponse } from '@bookswap/shared'
+import { useWorkHolders } from '../model/use-holders'
 import { HoldersPanel } from './HoldersPanel'
 
 jest.mock('@/app/lib/api', () => {
@@ -16,6 +17,11 @@ const { apiRequest, apiRequestWithRedirect } = jest.requireMock<{
   apiRequest: jest.Mock
   apiRequestWithRedirect: jest.Mock
 }>('@/app/lib/api')
+
+/**
+ * «У друзів» on the work page (canvas «Work Page upd»): the page reads the holders once and hands them
+ * in, as `Harness` does here; the panel draws one row per friend and runs the request in place.
+ */
 
 const friend = { id: 'f-1', displayName: 'Олена', handle: 'olena', avatarUrl: null }
 
@@ -64,6 +70,34 @@ const response: WorkHoldersResponse = {
   ],
 }
 
+const EDITIONS: Edition[] = [
+  {
+    id: 'e-1',
+    workId: 'w-1',
+    translationId: null,
+    textKind: 'ORIGINAL',
+    publisher: 'Meridian Czernowitz',
+    year: 2017,
+    isbn13: null,
+    pageCount: null,
+    coverUrl: null,
+    format: null,
+    lang: 'en',
+    translator: null,
+    revision: 1,
+  },
+]
+
+function Harness() {
+  const { state, reload } = useWorkHolders('w-1')
+
+  return <HoldersPanel holders={state} reload={reload} editions={EDITIONS} workTitle="Дюна" />
+}
+
+function rowOf(name: string): HTMLElement {
+  return screen.getByRole('link', { name }).closest('li.work-friend') as HTMLElement
+}
+
 beforeEach(() => {
   jest.clearAllMocks()
   apiRequestWithRedirect.mockResolvedValue({ data: response, redirected: false })
@@ -71,42 +105,57 @@ beforeEach(() => {
 })
 
 describe('HoldersPanel', () => {
-  it('groups owners by translation with the expected return date', async () => {
-    render(<HoldersPanel workId="w-1" workTitle="Дюна" />)
+  it('one row per friend: profile link, status, edition and how many friends have it', async () => {
+    render(<Harness />)
 
-    expect(await screen.findByRole('heading', { name: 'Оригінал (en)' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'uk · Ірина' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Олена' })).toHaveAttribute('href', '/u/olena')
-    expect(screen.getByText(/орієнтовно вільна 1 листопада 2026/)).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Олена' })).toHaveAttribute('href', '/u/olena')
+    expect(screen.getByRole('heading', { name: 'У друзів' })).toBeInTheDocument()
+    expect(screen.getByText('Є в 2 друзів · вільна в 1')).toBeInTheDocument()
+
+    expect(within(rowOf('Олена')).getByText('Вдома')).toBeInTheDocument()
+    expect(within(rowOf('Олена')).getByText('Meridian Czernowitz, 2017')).toBeInTheDocument()
+    expect(
+      within(rowOf('Олена')).getByRole('button', { name: 'Попросити книжку: Олена' }),
+    ).toBeEnabled()
+
+    // A lent copy: the date it is expected back, and no request.
+    expect(within(rowOf('Тарас')).getByText('Зайнята до 01.11.26')).toBeInTheDocument()
+    expect(
+      within(rowOf('Тарас')).getByRole('button', { name: 'Попросити книжку: Тарас' }),
+    ).toBeDisabled()
+
     expect(apiRequestWithRedirect).toHaveBeenCalledWith(
       '/works/w-1/holders',
       expect.objectContaining({ schema: expect.anything() }),
     )
   })
 
-  it('невідомий текст — окрема група, а не «оригінал»; мова може бути невідомою', async () => {
+  it('невідоме видання названо текстом групи; невідомий текст не видається за «оригінал»', async () => {
     apiRequestWithRedirect.mockResolvedValue({
       data: {
         workId: 'w-1',
         groups: [
-          { ...response.groups[0], translationId: null },
           {
             translationId: null,
             textKind: 'UNKNOWN',
             language: null,
             translator: null,
-            owners: response.groups[0]?.owners ?? [],
+            owners: [
+              {
+                owner: friend,
+                relation: 'FRIEND',
+                availableCopies: 1,
+                copies: [copyOf('c-9', { editionId: 'e-404' })],
+              },
+            ],
           },
         ],
       },
       redirected: false,
     })
-    render(<HoldersPanel workId="w-1" workTitle="Дюна" />)
+    render(<Harness />)
 
-    expect(await screen.findByRole('heading', { name: 'Оригінал (en)' })).toBeInTheDocument()
-    expect(
-      screen.getByRole('heading', { name: 'Оригінал чи переклад — невідомо' }),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('Оригінал чи переклад — невідомо')).toBeInTheDocument()
   })
 
   it('empty state points to inviting friends', async () => {
@@ -114,9 +163,9 @@ describe('HoldersPanel', () => {
       data: { workId: 'w-1', groups: [] },
       redirected: false,
     })
-    render(<HoldersPanel workId="w-1" workTitle="Дюна" />)
+    render(<Harness />)
 
-    expect(await screen.findByText(/У ваших друзів цієї книжки немає/)).toBeInTheDocument()
+    expect(await screen.findByText('Поки немає в жодного друга')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Запросити друзів' })).toHaveAttribute(
       'href',
       '/friends',
@@ -125,17 +174,17 @@ describe('HoldersPanel', () => {
 
   it('shows an error with retry', async () => {
     apiRequestWithRedirect.mockRejectedValueOnce(new Error('x'))
-    render(<HoldersPanel workId="w-1" workTitle="Дюна" />)
+    render(<Harness />)
 
     expect(await screen.findByRole('alert')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
-    expect(await screen.findByRole('heading', { name: 'Оригінал (en)' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Олена' })).toBeInTheDocument()
   })
 
   it('requests a copy in place and refetches so canRequest can flip; the outcome outlives the refetch', async () => {
     apiRequest.mockResolvedValue({ loan: { id: 'loan-new' } })
-    render(<HoldersPanel workId="w-1" workTitle="Дюна" />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Попросити' }))
+    render(<Harness />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Попросити книжку: Олена' }))
 
     // jsdom has no `matchMedia`: the narrow layout, the phone's sheet over the panel, naming the work.
     const sheet = screen.getByRole('dialog', { name: 'Попросити книжку' })
@@ -180,8 +229,32 @@ describe('HoldersPanel', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
-    expect(screen.queryByRole('button', { name: 'Попросити' })).not.toBeInTheDocument()
-    expect(screen.getByText('Зараз попросити не можна.')).toBeInTheDocument()
-    expect(screen.getByText('Вдома, вільна')).toHaveFocus()
+    // The re-read list only says «cannot be asked for»; this row knows it was this request.
+    expect(
+      screen.queryByRole('button', { name: 'Попросити книжку: Олена' }),
+    ).not.toBeInTheDocument()
+    expect(within(rowOf('Олена')).getByText('Запит надіслано')).toBeInTheDocument()
+    expect(within(rowOf('Олена')).getByText('Вдома')).toHaveFocus()
+  })
+
+  it('a friend’s copy at home that cannot be asked for says so beside the locked button', async () => {
+    apiRequestWithRedirect.mockResolvedValue({
+      data: {
+        workId: 'w-1',
+        groups: [
+          {
+            ...response.groups[0],
+            owners: [
+              { ...response.groups[0]?.owners[0], copies: [copyOf('c-1', { canRequest: false })] },
+            ],
+          },
+        ],
+      },
+      redirected: false,
+    })
+    render(<Harness />)
+
+    expect(await screen.findByText('Зараз попросити не можна')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Попросити книжку: Олена' })).toBeDisabled()
   })
 })

@@ -15,6 +15,7 @@ import { readingStatsQueryKey } from '../model/use-reading-stats'
 import { HomeReadingStats } from './HomeReadingStats'
 import { ReadingStatusPanel } from './ReadingStatusPanel'
 import { ShelfReadingStatus } from './ShelfReadingStatus'
+import { WorkReadingStatus } from './WorkReadingStatus'
 
 /**
  * BS-145: the home page's counts follow every confirmed status save, mounted or not, and never show
@@ -611,5 +612,59 @@ describe('home counts across an account change (BS-145)', () => {
     expect(frames.length).toBeGreaterThan(1)
     expect(frames.filter((frame) => frame.includes('5'))).toEqual([])
     expect(client?.getQueryData(readingStatsQueryKey('user-a'))).toBeUndefined()
+  })
+})
+
+/** The work page's segments and the shelf card's select of the same work, side by side. */
+function WorkPageAndShelf() {
+  const { state } = useSession()
+
+  if (state.status !== 'authenticated') return null
+
+  return (
+    <>
+      {/* Keyed by viewer, as `WorkDetail` keys it. */}
+      <WorkReadingStatus key={state.user.id} userId={state.user.id} workId="w-1" />
+      <ShelfReadingStatus workId="w-1" title="Кобзар" />
+    </>
+  )
+}
+
+describe('a confirmed save from the work page (canvas «Work Page upd»)', () => {
+  it('reaches the shelf card and the home counts without a reload', async () => {
+    const user = userEvent.setup()
+
+    renderApp({ Control: WorkPageAndShelf })
+    await expectCounts(0, 1, 1)
+    await expectStatus(SHELF, 'Читаю')
+
+    const group = await screen.findByRole('radiogroup', { name: PANEL })
+
+    expect(within(group).getByRole('radio', { name: 'Читаю' })).toBeChecked()
+
+    await user.click(within(group).getByRole('radio', { name: 'Прочитано' }))
+
+    expect(await screen.findByText('Збережено: «Прочитано».')).toBeInTheDocument()
+    await expectStatus(SHELF, 'Прочитано')
+    await expectCounts(0, 0, 2)
+    expect(requests(STATUS_PATH, 'PUT')).toHaveLength(1)
+  })
+
+  it('a change on the shelf card shows on the work page', async () => {
+    const user = userEvent.setup()
+
+    renderApp({ Control: WorkPageAndShelf })
+    await expectStatus(SHELF, 'Читаю')
+
+    await chooseOption(user, SHELF, 'Не читав')
+
+    await waitFor(() => {
+      expect(
+        within(screen.getByRole('radiogroup', { name: PANEL })).getByRole('radio', {
+          name: 'Не читав',
+        }),
+      ).toBeChecked()
+    })
+    await expectCounts(1, 0, 1)
   })
 })

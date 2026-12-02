@@ -38,10 +38,14 @@ function lastOf<T>(items: readonly T[]): T {
  */
 
 // Holders have their own component tests; here the work's own fetch sequence is the subject.
-jest.mock('@/features/network/index.client', () => ({ HoldersPanel: () => null }))
+// The page reads the holders itself (`useWorkHolders`) to count friends per edition; never answered here.
+jest.mock('@/features/network/index.client', () => ({
+  HoldersPanel: () => null,
+  useWorkHolders: () => ({ state: { status: 'loading' }, reload: jest.fn() }),
+}))
 // The reading-status panel has its own specs (page.reading-status.spec.tsx); its GET would shift
 // the `mockImplementationOnce` order these tests rely on.
-jest.mock('@/features/reading-status/index.client', () => ({ ReadingStatusPanel: () => null }))
+jest.mock('@/features/reading-status/index.client', () => ({ WorkReadingStatus: () => null }))
 
 jest.mock('@/app/lib/api', () => {
   const actual = jest.requireActual<typeof import('@/app/lib/api')>('@/app/lib/api')
@@ -123,7 +127,7 @@ it('редагування назви: зберегти → нова назва 
 
   expect(await screen.findByRole('heading', { name: 'Кобзар' })).toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: 'Виправити метадані твору' }))
+  await user.click(screen.getByRole('button', { name: 'Виправити дані твору' }))
 
   await openEditor(user, 'Назва твору')
 
@@ -168,7 +172,7 @@ it('порожня назва: валідація зупиняє сабміт, P
 
   expect(await screen.findByRole('heading', { name: 'Кобзар' })).toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: 'Виправити метадані твору' }))
+  await user.click(screen.getByRole('button', { name: 'Виправити дані твору' }))
   await openEditor(user, 'Назва твору')
   await user.clear(screen.getByLabelText('Назва твору'))
   await user.click(screen.getByRole('button', { name: 'Зберегти' }))
@@ -189,7 +193,7 @@ it('403: сервер лишається остаточною межею пра�
 
   expect(await screen.findByRole('heading', { name: 'Кобзар' })).toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: 'Виправити метадані твору' }))
+  await user.click(screen.getByRole('button', { name: 'Виправити дані твору' }))
 
   mockApiRequest.mockImplementationOnce(() =>
     Promise.reject(
@@ -216,7 +220,7 @@ it('409 CATALOG_REVISION_CONFLICT: показує свіжі дані, не вт
 
   expect(await screen.findByRole('heading', { name: 'Кобзар' })).toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: 'Виправити метадані твору' }))
+  await user.click(screen.getByRole('button', { name: 'Виправити дані твору' }))
 
   await openEditor(user, 'Назва твору')
 
@@ -270,7 +274,7 @@ it('помилка refresh після успішного PATCH не вигляд
 
   expect(await screen.findByRole('heading', { name: 'Кобзар' })).toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: 'Виправити метадані твору' }))
+  await user.click(screen.getByRole('button', { name: 'Виправити дані твору' }))
 
   await openEditor(user, 'Назва твору')
 
@@ -315,7 +319,7 @@ it('PATCH успішний, GET ще летить: закриття форми �
 
   expect(await screen.findByRole('heading', { name: 'Кобзар' })).toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: 'Виправити метадані твору' }))
+  await user.click(screen.getByRole('button', { name: 'Виправити дані твору' }))
 
   await openEditor(user, 'Назва твору')
 
@@ -354,7 +358,7 @@ it('PATCH успішний, GET провалився: закриття форм�
 
   expect(await screen.findByRole('heading', { name: 'Кобзар' })).toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: 'Виправити метадані твору' }))
+  await user.click(screen.getByRole('button', { name: 'Виправити дані твору' }))
 
   await openEditor(user, 'Назва твору')
 
@@ -391,7 +395,7 @@ it('два послідовні збереження без закриття ф�
 
   expect(await screen.findByRole('heading', { name: 'Кобзар' })).toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: 'Виправити метадані твору' }))
+  await user.click(screen.getByRole('button', { name: 'Виправити дані твору' }))
 
   await openEditor(user, 'Назва твору')
 
@@ -446,7 +450,7 @@ it('подвійний клік «Зберегти» під час pending: ли
 
   expect(await screen.findByRole('heading', { name: 'Кобзар' })).toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: 'Виправити метадані твору' }))
+  await user.click(screen.getByRole('button', { name: 'Виправити дані твору' }))
 
   await openEditor(user, 'Назва твору')
 
@@ -503,7 +507,7 @@ it('створити автора → зберегти → змінити лиш
 
   expect(await screen.findByRole('heading', { name: 'Кобзар' })).toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: 'Виправити метадані твору' }))
+  await user.click(screen.getByRole('button', { name: 'Виправити дані твору' }))
   await openEditor(user, 'Автори')
   await user.click(screen.getByRole('button', { name: 'Додати ще автора' }))
 
@@ -587,7 +591,7 @@ it('новий автор із латиницею → зберегти → зм�
 
   expect(await screen.findByRole('heading', { name: 'Кобзар' })).toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: 'Виправити метадані твору' }))
+  await user.click(screen.getByRole('button', { name: 'Виправити дані твору' }))
   await openEditor(user, 'Автори')
   await user.click(screen.getByRole('button', { name: 'Додати ще автора' }))
   await user.type(lastOf(screen.getAllByLabelText('Імʼя')), 'Новий Автор')
@@ -647,7 +651,7 @@ it('WORK_MERGED: переадресовує на canonicalWorkId зі справ
 
   expect(await screen.findByRole('heading', { name: 'Кобзар' })).toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: 'Виправити метадані твору' }))
+  await user.click(screen.getByRole('button', { name: 'Виправити дані твору' }))
 
   mockApiRequest.mockImplementationOnce(() =>
     Promise.reject(
@@ -681,7 +685,7 @@ it('пошук автора: мережева помилка показує erro
 
   expect(await screen.findByRole('heading', { name: 'Кобзар' })).toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: 'Виправити метадані твору' }))
+  await user.click(screen.getByRole('button', { name: 'Виправити дані твору' }))
   await openEditor(user, 'Автори')
   await user.click(screen.getByRole('button', { name: 'Додати ще автора' }))
 
@@ -735,7 +739,7 @@ it('вибір наявного автора з пошуку: PATCH несе aut
 
   expect(await screen.findByRole('heading', { name: 'Кобзар' })).toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: 'Виправити метадані твору' }))
+  await user.click(screen.getByRole('button', { name: 'Виправити дані твору' }))
   await openEditor(user, 'Автори')
   await user.click(screen.getByRole('button', { name: 'Додати ще автора' }))
 
@@ -807,7 +811,7 @@ it('pending PATCH реально змінює заголовок ще до ві�
 
   expect(await screen.findByRole('heading', { name: 'Кобзар' })).toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: 'Виправити метадані твору' }))
+  await user.click(screen.getByRole('button', { name: 'Виправити дані твору' }))
 
   await openEditor(user, 'Назва твору')
 
@@ -855,7 +859,7 @@ it('A з підтвердженим overlay → перехід на B з МЕН�
 
   expect(await screen.findByRole('heading', { name: 'Книга А' })).toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: 'Виправити метадані твору' }))
+  await user.click(screen.getByRole('button', { name: 'Виправити дані твору' }))
 
   await openEditor(user, 'Назва твору')
 
@@ -906,7 +910,7 @@ it('перехід A → B під час PATCH для A: пізня відпов
 
   expect(await screen.findByRole('heading', { name: 'Книга А' })).toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: 'Виправити метадані твору' }))
+  await user.click(screen.getByRole('button', { name: 'Виправити дані твору' }))
 
   await openEditor(user, 'Назва твору')
 
@@ -962,7 +966,7 @@ it(
 
     expect(await screen.findByRole('heading', { name: 'Кобзар' })).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Виправити метадані твору' }))
+    await user.click(screen.getByRole('button', { name: 'Виправити дані твору' }))
 
     await openEditor(user, 'Назва твору')
 
@@ -988,7 +992,7 @@ it(
     })
 
     await user.click(screen.getByRole('button', { name: 'Закрити' }))
-    await user.click(screen.getByRole('button', { name: 'Виправити метадані твору' }))
+    await user.click(screen.getByRole('button', { name: 'Виправити дані твору' }))
 
     // Reopened form — the SECOND save must not have been silently pinned
     // back to revision 2 by the stale `confirmed` from the first save.
@@ -1031,7 +1035,7 @@ it('BS-76: редактор, відкритий під час pending PATCH, з�
 
   expect(await screen.findByRole('heading', { name: 'Кобзар' })).toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: 'Виправити метадані твору' }))
+  await user.click(screen.getByRole('button', { name: 'Виправити дані твору' }))
   await openEditor(user, 'Назва твору')
   await user.clear(screen.getByLabelText('Назва твору'))
   await user.type(screen.getByLabelText('Назва твору'), 'Перша правка')

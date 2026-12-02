@@ -10559,3 +10559,1009 @@ a.own-book-history__row:focus-visible {
     flex: 1 1 340px;
   }
 }
+
+/* --- Сторінка твору (canvas «Work Page upd») -------------------------------- */
+/*
+ * /works/[id]: «← Каталог / назва», the header (cover, title, authors, «Додати собі», «У вішліст»),
+ * then the sections. A narrow screen stacks them in the canvas order — «Мій статус читання»,
+ * «У друзів», «Про книжку», «Видання», «Оригінал і переклади», «Хто брав цю книжку»; from 64rem the
+ * status, friends and history take a 400 px column on the right, as the desktop canvas draws it.
+ *
+ * Every plain <button> here is styled by its class, prefixed by `.work-page` (or the dialog's class):
+ * that outweighs the legacy `button:not([data-ui='button'])` look without clearing it page-wide.
+ */
+.work-page {
+  --work-max-width: 1120px;
+
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-block: 24px 72px;
+  color: var(--canvas-text);
+}
+
+.work-page > * {
+  width: 100%;
+  max-width: var(--work-max-width);
+  margin-inline: auto;
+}
+
+/* --- «← Каталог / назва» --- */
+.work-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.work-page .work-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-left: -4px;
+  padding: 0 10px 0 4px;
+  border-radius: 8px;
+  color: var(--canvas-accent);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.work-page .work-back:hover {
+  background: var(--canvas-subtle);
+  color: var(--canvas-accent-hover);
+}
+
+.work-crumbs__sep {
+  color: var(--canvas-field-hover-border);
+}
+
+.work-crumbs__current {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--canvas-muted);
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --- Buttons: the canvas `.btn` pair and the text link --- */
+:is(.work-page, .work-dialog) .work-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+
+:is(.work-page, .work-dialog) .work-button--primary {
+  background: var(--canvas-cta-bg);
+  color: var(--canvas-on-cta);
+}
+
+:is(.work-page, .work-dialog) .work-button--primary:hover {
+  background: var(--canvas-cta-hover);
+  color: var(--canvas-on-cta);
+}
+
+:is(.work-page, .work-dialog) .work-button--secondary {
+  border-color: var(--canvas-field-border);
+  background: var(--canvas-surface);
+  color: var(--canvas-text);
+}
+
+:is(.work-page, .work-dialog) .work-button--secondary:hover {
+  border-color: var(--canvas-field-hover-border);
+  background: var(--canvas-subtle);
+  color: var(--canvas-text);
+}
+
+:is(.work-page, .work-dialog) .work-button:disabled {
+  border-color: var(--canvas-border);
+  background: var(--canvas-subtle);
+  color: var(--canvas-muted);
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+.work-page .work-link-button {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--canvas-accent);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.work-page .work-link-button:hover {
+  color: var(--canvas-accent-hover);
+  text-decoration: underline;
+}
+
+/* --- The header --- */
+.work-head {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  grid-template-areas:
+    'cover text'
+    'cover actions';
+  grid-template-rows: auto 1fr;
+  column-gap: 32px;
+  row-gap: 12px;
+  align-items: start;
+}
+
+.work-head__cover {
+  grid-area: cover;
+  width: 180px;
+}
+
+/* The drawn cover at header size: the canvas's 17 px caps, not the shelf's 11 px. */
+.work-head__cover .shelf-cover--drawn {
+  padding: 16px 12px 14px 18px;
+}
+
+.work-head__cover .shelf-cover__title {
+  font-size: 17px;
+  line-height: 21px;
+}
+
+.work-head__cover .shelf-cover__author {
+  font-size: 11px;
+  line-height: 13px;
+}
+
+.work-head__text {
+  grid-area: text;
+  min-width: 0;
+}
+
+.work-head h1 {
+  margin: 0;
+  font-size: 36px;
+  line-height: 44px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.work-head__authors {
+  margin: 4px 0 0;
+  font-size: 18px;
+  line-height: 26px;
+}
+
+.work-head__authors .book__meta {
+  color: var(--canvas-text);
+  opacity: 0.85;
+}
+
+.work-head__meta {
+  margin: 6px 0 0;
+  color: var(--canvas-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.work-head__actions {
+  display: flex;
+  grid-area: actions;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.work-head__added {
+  flex-basis: 100%;
+  order: 1;
+  margin: 0;
+  color: var(--canvas-accent);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.wishlist-toggle {
+  display: contents;
+}
+
+.wishlist-toggle > .alert {
+  flex-basis: 100%;
+  order: 2;
+  margin: 0;
+}
+
+.work-page .wishlist-toggle__button[aria-pressed='true'] {
+  border-color: #e9bfd3;
+  background: #fbeaf2;
+  color: #7a2f55;
+}
+
+.dark .work-page .wishlist-toggle__button[aria-pressed='true'] {
+  border-color: #6b3a52;
+  background: #3a2230;
+  color: #f2b8d3;
+}
+
+/* --- The sections --- */
+.work-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.work-layout__side,
+.work-layout__main,
+.work-layout__after {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+@media (min-width: 64rem) {
+  .work-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 400px;
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      'main side'
+      'main after';
+    gap: 20px 24px;
+    align-items: start;
+  }
+
+  .work-layout__side {
+    grid-area: side;
+  }
+
+  .work-layout__main {
+    grid-area: main;
+  }
+
+  .work-layout__after {
+    grid-area: after;
+  }
+}
+
+.work-card,
+.work-page .reading-status-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 20px 24px;
+  border: 1px solid var(--canvas-border);
+  border-radius: 12px;
+  background: var(--canvas-surface);
+  box-shadow: var(--canvas-card-shadow);
+}
+
+.work-card__head,
+.reading-status-panel__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.work-card h2,
+.work-page .reading-status-panel h2 {
+  margin: 0;
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+.work-card__count {
+  color: var(--canvas-muted);
+  font-size: 13px;
+  line-height: 18px;
+  text-align: right;
+}
+
+.work-card__muted,
+.work-card__empty p {
+  margin: 4px 0 0;
+  color: var(--canvas-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.work-card__empty {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 16px;
+  border-radius: 10px;
+  background: var(--canvas-subtle);
+}
+
+.work-card__empty .work-link-button {
+  margin-left: -4px;
+}
+
+.work-card__empty .work-card__empty-title {
+  margin: 0;
+  color: var(--canvas-text);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.work-card__failure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 8px;
+}
+
+.work-card .status,
+.work-page .reading-status-panel .status {
+  padding: 0;
+  border: 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.work-card__form {
+  margin-top: 8px;
+}
+
+.work-about__text {
+  margin: 4px 0 0;
+  color: var(--canvas-text);
+  font-size: 15px;
+  line-height: 23px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* An edition, the original or a translation: what it is on the left, friends on the right. */
+.work-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.work-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--canvas-border);
+}
+
+.work-row:first-child {
+  border-top: 0;
+}
+
+.work-row__text {
+  display: flex;
+  flex: 1 1 16rem;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.work-row__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.work-row__line {
+  color: var(--canvas-muted);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.work-row__original {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--canvas-accent-subtle);
+  color: var(--canvas-accent-hover);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.work-row__friends {
+  flex: 0 0 auto;
+  color: var(--canvas-muted);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+.work-row__friends[data-has-friends='true'] {
+  color: var(--canvas-accent);
+}
+
+.work-page .work-row__edit {
+  flex-basis: 100%;
+  min-height: 36px;
+  font-size: 14px;
+}
+
+.work-row__form {
+  flex-basis: 100%;
+}
+
+/* --- «У друзів» --- */
+.work-friends__list,
+.work-friend__copies {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.work-friends__list {
+  margin-top: 4px;
+}
+
+.work-friend {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  column-gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--canvas-border);
+}
+
+.work-friend:first-child {
+  border-top: 0;
+}
+
+.work-friend__avatar {
+  width: 40px;
+  height: 40px;
+}
+
+.work-friend__avatar [data-slot='avatar-fallback'] {
+  font-size: 14px;
+}
+
+.work-friend__body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.work-page .work-friend__name {
+  align-self: flex-start;
+  color: var(--canvas-text);
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.work-page .work-friend__name:hover {
+  color: var(--canvas-text);
+  text-decoration: underline;
+}
+
+.work-friend__copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.work-friend__copy + .work-friend__copy {
+  margin-top: 8px;
+}
+
+.work-friend__facts {
+  display: flex;
+  flex: 1 1 8rem;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.work-friend__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--canvas-text);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.work-friend__status::before {
+  content: '';
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: var(--canvas-accent);
+}
+
+.work-friend__status[data-tone='busy']::before {
+  background: #4a7bb0;
+}
+
+.work-friend__status[data-tone='off']::before {
+  background: var(--canvas-neutral-dot);
+}
+
+.work-friend__status:focus-visible {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: 2px;
+}
+
+.work-friend__edition {
+  color: var(--canvas-muted);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.work-friend__action {
+  flex: 0 0 auto;
+}
+
+.work-friend__unavailable {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.work-friend__hint {
+  color: var(--canvas-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.work-friend__sent {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--canvas-accent-subtle);
+  color: var(--canvas-accent-hover);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.dark .work-friend__sent {
+  color: var(--canvas-accent);
+}
+
+.work-friend__form {
+  flex-basis: 100%;
+}
+
+/* --- «Мій статус читання» (`WorkReadingStatus`): the own-book page keeps its select panel --- */
+.reading-status-panel__head {
+  margin-bottom: 8px;
+}
+
+.reading-status-panel__note {
+  color: var(--bookswap-accent);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.reading-status-panel__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-top: 12px;
+}
+
+.reading-status-panel__foot .form__aside {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.reading-status-panel__tag {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 9999px;
+  background: var(--canvas-info-subtle, var(--muted));
+  color: var(--canvas-info-text, var(--fg));
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.reading-status-panel__failure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+/* The segments (canvas `.seg`): the app's tokens, which a canvas page maps to the canvas palette. */
+.reading-segments {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--muted);
+}
+
+.reading-segments__option {
+  position: relative;
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 8px;
+  border-radius: 7px;
+  color: var(--fg);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.reading-segments__option > input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.reading-segments__option:hover {
+  background: color-mix(in srgb, var(--background) 65%, transparent);
+}
+
+.reading-segments__option:has(input:checked) {
+  background: var(--background);
+  color: var(--bookswap-accent);
+  font-weight: 600;
+  box-shadow:
+    0 1px 2px rgba(20, 28, 24, 0.08),
+    0 0 0 1px var(--line);
+}
+
+.reading-segments__option:has(input:focus-visible) {
+  outline: 2px solid var(--bookswap-accent);
+  outline-offset: 2px;
+}
+
+.reading-segments[aria-busy='true'] .reading-segments__option {
+  cursor: progress;
+}
+
+/* --- Loading and a work that would not open --- */
+.work-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.work-skeleton__head {
+  display: flex;
+  gap: 32px;
+}
+
+.work-skeleton__cover {
+  flex: 0 0 auto;
+  width: 180px;
+  height: 270px;
+}
+
+.work-skeleton__lines {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 6px;
+}
+
+.work-sk {
+  display: block;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--canvas-subtle) 25%,
+    var(--canvas-page) 50%,
+    var(--canvas-subtle) 75%
+  );
+  background-size: 200% 100%;
+  animation: work-sk 1.4s ease-in-out infinite;
+}
+
+@keyframes work-sk {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .work-sk {
+    animation: none;
+  }
+}
+
+.work-skeleton__title {
+  width: 60%;
+  height: 32px;
+}
+
+.work-skeleton__author {
+  width: 40%;
+  height: 18px;
+}
+
+.work-skeleton__meta {
+  width: 30%;
+  height: 14px;
+}
+
+.work-skeleton__card {
+  height: 160px;
+  border-radius: 12px;
+}
+
+.work-skeleton__card--tall {
+  height: 220px;
+}
+
+.work-missing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 56px 24px;
+  border: 1px solid var(--canvas-border);
+  border-radius: 12px;
+  background: var(--canvas-surface);
+  text-align: center;
+}
+
+.work-missing h1 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 30px;
+  font-weight: 600;
+}
+
+.work-missing > p,
+.work-missing .alert {
+  max-width: 440px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--canvas-muted);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.work-missing .work-button {
+  margin-top: 12px;
+}
+
+/* --- «Додати собі» --- */
+.work-dialog {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  gap: 14px;
+  padding: 28px;
+  border-radius: 12px;
+  background: var(--canvas-surface, var(--background));
+  color: var(--canvas-text, var(--fg));
+  font-size: 15px;
+}
+
+@media (min-width: 40rem) {
+  .work-dialog {
+    max-width: 560px;
+  }
+}
+
+.work-dialog__title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+}
+
+.work-dialog__description {
+  margin: -8px 0 0;
+  color: var(--canvas-muted, var(--bookswap-muted));
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.work-dialog__form {
+  gap: 14px;
+}
+
+.work-dialog__edition {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.work-dialog__edition > span {
+  color: var(--canvas-muted, var(--bookswap-muted));
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.work-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* --- A tablet: one column, a smaller cover and title --- */
+@media (max-width: 63.99rem) {
+  .work-head {
+    grid-template-columns: 150px minmax(0, 1fr);
+  }
+
+  .work-head__cover,
+  .work-skeleton__cover {
+    width: 150px;
+  }
+
+  .work-skeleton__cover {
+    height: 225px;
+  }
+
+  .work-head h1 {
+    font-size: 30px;
+    line-height: 38px;
+  }
+}
+
+/* --- A phone: the canvas «Mobile / Сторінка твору» --- */
+@media (max-width: 40rem) {
+  .work-page {
+    gap: 16px;
+    padding-block: 16px 40px;
+  }
+
+  .work-crumbs__sep,
+  .work-crumbs__current {
+    display: none;
+  }
+
+  .work-head {
+    grid-template-columns: 104px minmax(0, 1fr);
+    grid-template-areas:
+      'cover text'
+      'actions actions';
+    grid-template-rows: auto auto;
+    column-gap: 16px;
+    row-gap: 16px;
+  }
+
+  .work-head__cover,
+  .work-skeleton__cover {
+    width: 104px;
+  }
+
+  .work-skeleton__cover {
+    height: 156px;
+  }
+
+  .work-skeleton__head {
+    gap: 16px;
+  }
+
+  .work-head__cover .shelf-cover--drawn {
+    padding: 10px 7px 8px 11px;
+  }
+
+  .work-head__cover .shelf-cover__title {
+    font-size: 11px;
+    line-height: 13px;
+  }
+
+  .work-head__cover .shelf-cover__author {
+    font-size: 8px;
+    line-height: 10px;
+  }
+
+  .work-head h1 {
+    font-size: 24px;
+    line-height: 30px;
+  }
+
+  .work-head__authors {
+    font-size: 16px;
+    line-height: 22px;
+  }
+
+  /* The two actions share the width (canvas: «кнопки ділять ширину порівну»). */
+  .work-head__actions > .work-button,
+  .work-head__actions .wishlist-toggle__button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0 12px;
+  }
+
+  .work-layout,
+  .work-layout__side,
+  .work-layout__main,
+  .work-layout__after {
+    gap: 16px;
+  }
+
+  .work-card,
+  .work-page .reading-status-panel {
+    padding: 16px;
+  }
+
+  .work-missing {
+    padding: 32px 16px;
+  }
+
+  .reading-segments__option {
+    padding: 0 4px;
+    font-size: 13px;
+  }
+
+  .work-page .work-friend__action.work-button,
+  .work-friend__unavailable .work-button {
+    padding: 0 14px;
+  }
+
+  .work-dialog {
+    padding: 20px;
+  }
+}

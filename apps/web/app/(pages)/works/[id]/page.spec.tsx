@@ -22,10 +22,14 @@ import WorkPage from './page'
  */
 
 // Holders have their own component tests; here the work's own fetch sequence is the subject.
-jest.mock('@/features/network/index.client', () => ({ HoldersPanel: () => null }))
+// The page reads the holders itself (`useWorkHolders`) to count friends per edition; never answered here.
+jest.mock('@/features/network/index.client', () => ({
+  HoldersPanel: () => null,
+  useWorkHolders: () => ({ state: { status: 'loading' }, reload: jest.fn() }),
+}))
 // The reading-status panel has its own specs (page.reading-status.spec.tsx); its GET would shift
 // the `mockImplementationOnce` order these tests rely on.
-jest.mock('@/features/reading-status/index.client', () => ({ ReadingStatusPanel: () => null }))
+jest.mock('@/features/reading-status/index.client', () => ({ WorkReadingStatus: () => null }))
 
 jest.mock('@/app/lib/api', () => {
   const actual = jest.requireActual<typeof import('@/app/lib/api')>('@/app/lib/api')
@@ -138,7 +142,8 @@ describe('Сторінка твору: додавання перекладу ч�
 
     expect(editions).not.toBeNull()
     expect(
-      within(editions as HTMLElement).getByRole('link', { name: 'Додати переклад або видання' }),
+      // Canvas «Work Page upd»: the same link, worded «Немає вашого видання? Додати».
+      within(editions as HTMLElement).getByRole('link', { name: 'Немає вашого видання? Додати' }),
     ).toHaveAttribute('href', '/catalog/new?workId=work-new')
   })
 })

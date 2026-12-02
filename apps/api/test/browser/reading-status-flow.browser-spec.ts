@@ -102,8 +102,9 @@ async function login(page: Page, email: string): Promise<void> {
   await page.waitForURL((address) => !address.pathname.startsWith('/login'))
 }
 
+/** The work page's own status: three radios in a group (canvas «Work Page upd»; BS-140 had a select). */
 function statusControl(page: Page): Locator {
-  return page.getByRole('combobox', { name: 'Мій статус читання' })
+  return page.getByRole('radiogroup', { name: 'Мій статус читання' })
 }
 
 async function openWork(page: Page, workId: string): Promise<void> {
@@ -113,16 +114,20 @@ async function openWork(page: Page, workId: string): Promise<void> {
 }
 
 async function setStatus(page: Page, label: 'Читаю' | 'Прочитано'): Promise<void> {
-  await statusControl(page).click()
-  await page.getByRole('option', { name: label }).click()
+  await statusControl(page).getByRole('radio', { name: label, exact: true }).click()
   await page.getByText(`Збережено: «${label}».`).waitFor()
 }
 
 async function expectShown(page: Page, label: string): Promise<void> {
-  await page
-    .getByRole('combobox', { name: 'Мій статус читання' })
-    .filter({ hasText: label })
+  await statusControl(page)
+    .getByRole('radio', { name: label, exact: true, checked: true })
     .waitFor()
+}
+
+/** BS-140: with no record the status is not set — no option is chosen, not «Не читав». */
+async function expectUnset(page: Page): Promise<void> {
+  await statusControl(page).getByRole('radio').first().waitFor()
+  expect(await statusControl(page).getByRole('radio', { checked: true }).count()).toBe(0)
 }
 
 function statsSection(page: Page): Locator {
@@ -160,13 +165,13 @@ describe('Stage 10 (10j.2): браузерний шлях особистого �
     await login(page, reader.email)
     await openWork(page, shelf.workId)
 
-    // Q16: розділ передач перейменовано; блок власників лишився.
+    // Q16: розділ передач перейменовано; блок власників лишився — тепер «У друзів».
     await page.getByRole('heading', { name: 'Хто брав цю книжку' }).waitFor()
-    await page.getByRole('heading', { name: 'Хто має цю книжку?' }).waitFor()
+    await page.getByRole('heading', { name: 'У друзів', exact: true }).waitFor()
     expect(await page.getByText('Хто з друзів це читав').count()).toBe(0)
 
     // BS-140: без запису статус не встановлено — не «Не читав».
-    await expectShown(page, 'Вказати статус читання')
+    await expectUnset(page)
     await page.getByText('Була позичена').waitFor()
 
     await setStatus(page, 'Прочитано')
@@ -241,7 +246,7 @@ describe('Stage 10 (10j.2): браузерний шлях особистого �
 
     await login(ownerPage, ownerEmail.email)
     await openWork(ownerPage, shelf.workId)
-    await expectShown(ownerPage, 'Вказати статус читання')
+    await expectUnset(ownerPage)
 
     const history = ownerPage.locator('section').filter({
       has: ownerPage.getByRole('heading', { name: 'Хто брав цю книжку' }),

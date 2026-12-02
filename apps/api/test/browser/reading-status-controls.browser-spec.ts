@@ -309,8 +309,12 @@ describe('BS-140: статус читання на полиці та на сто
     await expectText(cardControls(page, library.a.title).nth(0), 'Прочитано')
     await expectText(cardControls(page, library.a.title).nth(1), 'Прочитано')
 
+    // The work page shows the same status as three radios in a group (canvas «Work Page upd»).
     await page.goto(`${WEB_ORIGIN}/works/${library.a.workId}`)
-    await expectText(pagePanel(page), 'Прочитано')
+    await page
+      .getByRole('radiogroup', { name: 'Мій статус читання', exact: true })
+      .getByRole('radio', { name: 'Прочитано', exact: true, checked: true })
+      .waitFor()
 
     const rows = await prisma.workReadingStatus.findMany({
       where: { userId: library.owner.id },
