@@ -48,7 +48,7 @@ describe('the / route stays routing-only', () => {
   })
 
   it('holds no stats UI or state of its own', () => {
-    expect(source).not.toMatch(/useState|useQuery|Не читав|Прочитано/)
+    expect(source).not.toMatch(/useState|useQuery|Не прочитано|Прочитано/)
   })
 
   it('no longer shows the DEV health block (BS-147)', () => {

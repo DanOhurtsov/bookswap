@@ -32,7 +32,7 @@ jest.mock('next/navigation', () => ({
 jest.mock('@/app/lib/use-session', () => ({ useSession: jest.fn() }))
 
 jest.mock('@/features/reading-status/index.client', () => ({
-  ReadingStatusPanel: () => null,
+  ReadingStatusCard: () => null,
 }))
 
 const { apiRequest } = jest.requireMock<{ apiRequest: jest.Mock }>('@/app/lib/api')

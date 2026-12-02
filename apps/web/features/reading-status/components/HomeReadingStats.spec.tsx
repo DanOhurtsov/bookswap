@@ -51,7 +51,8 @@ function section(): HTMLElement {
 
 /** The count shown beside a status label. */
 function countOf(label: string): string | null | undefined {
-  return within(section()).getByText(label, { selector: 'dt' }).nextElementSibling?.textContent
+  return within(section()).getByText(label, { selector: 'dt', exact: true }).nextElementSibling
+    ?.textContent
 }
 
 function renderStats(initial: ReadingStatsSnapshot, client = createTestQueryClient()) {
@@ -70,7 +71,7 @@ describe('HomeReadingStats (BS-145)', () => {
     renderStats({ status: 'error' })
 
     await waitFor(() => {
-      expect(countOf('Не читав')).toBe('3')
+      expect(countOf('Не прочитано')).toBe('3')
     })
     expect(countOf('Читаю')).toBe('0')
     expect(countOf('Прочитано')).toBe('5')
@@ -101,7 +102,7 @@ describe('HomeReadingStats (BS-145)', () => {
     const alert = await screen.findByRole('alert')
 
     expect(alert).toHaveTextContent('Не вдалося завантажити статистику читання. Сервер недоступний')
-    expect(within(section()).queryByText('Не читав')).not.toBeInTheDocument()
+    expect(within(section()).queryByText('Не прочитано', { exact: true })).not.toBeInTheDocument()
     expect(within(section()).queryByText('0')).not.toBeInTheDocument()
     expect(statsRequests()).toHaveLength(1)
 
@@ -125,7 +126,7 @@ describe('HomeReadingStats (BS-145)', () => {
       'href',
       '/library',
     )
-    expect(within(section()).queryByText('Не читав')).not.toBeInTheDocument()
+    expect(within(section()).queryByText('Не прочитано', { exact: true })).not.toBeInTheDocument()
   })
 
   it('a guest sees no block and sends no request', () => {

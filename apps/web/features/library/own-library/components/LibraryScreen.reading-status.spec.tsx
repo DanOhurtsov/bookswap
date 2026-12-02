@@ -6,7 +6,7 @@ import '@testing-library/jest-dom'
 import type { BorrowedLibraryResponse, LibraryResponse, ReadingStatus } from '@bookswap/shared'
 import { ApiRequestError } from '@/app/lib/api'
 import { createTestQueryClient, withQueryClient } from '@/app/lib/test-query-client'
-import { ReadingStatusPanel } from '@/features/reading-status/index.client'
+import { ReadingStatusCard } from '@/features/reading-status/index.client'
 import { LibraryScreen } from './LibraryScreen'
 import { setAddress, watchHistory } from '../own-library.test-helpers'
 
@@ -408,14 +408,14 @@ describe('статус читання на картках власної пол�
     ])
   })
 
-  it('картки й панель сторінки книги — одне джерело: зміна на панелі одразу на картках', async () => {
+  it('картки й картка сторінки книги — одне джерело: зміна на картці книги одразу на картках', async () => {
     const client = createTestQueryClient()
 
     render(
       withQueryClient(
         <>
           <LibraryScreen />
-          <ReadingStatusPanel workId="work-1" />
+          <ReadingStatusCard workId="work-1" />
         </>,
         client,
       ),
@@ -425,7 +425,12 @@ describe('статус читання на картках власної пол�
       expect(controls('Шантарам')[0]).toHaveTextContent('Вказати статус читання')
     })
 
-    await chooseOn(screen.getByRole('combobox', { name: 'Мій статус читання' }), 'Прочитано')
+    await userEvent.click(
+      within(await screen.findByRole('radiogroup', { name: 'Мій статус читання' })).getByRole(
+        'radio',
+        { name: 'Прочитано' },
+      ),
+    )
 
     await waitFor(() => {
       for (const trigger of controls('Шантарам')) expect(trigger).toHaveTextContent('Прочитано')

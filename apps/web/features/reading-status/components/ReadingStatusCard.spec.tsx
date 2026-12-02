@@ -1,19 +1,17 @@
 /** @jest-environment jsdom */
 
 import '@testing-library/jest-dom'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReadingStatus } from '@bookswap/shared'
 import { ApiRequestError } from '@/app/lib/api'
 import { withQueryClient } from '@/app/lib/test-query-client'
-import { chooseOption } from '@/components/Form/test-choose-option'
-import { ReadingStatusPanel } from './ReadingStatusPanel'
+import { ReadingStatusCard } from './ReadingStatusCard'
 
 /**
- * RS14 (10j.2), BS-140: the viewer's own status control on the work and own-book pages. `apiRequest`
- * is replaced by a tiny in-memory server, so "re-reading" means a fresh GET that returns what the
- * last PUT stored. BS-140 replaced the three `aria-pressed` buttons with one select; the checks of
- * saving, failure, retry and privacy are the same ones.
+ * RS14 (10j.2), BS-140: the viewer's own status card on the work and own-book pages — three radios in
+ * a group (canvas «Work Page upd»). `apiRequest` is replaced by a tiny in-memory server, so
+ * "re-reading" means a fresh GET that returns what the last PUT stored.
  */
 
 jest.mock('@/app/lib/api', () => {
@@ -22,11 +20,10 @@ jest.mock('@/app/lib/api', () => {
   return { ...actual, apiRequest: jest.fn() }
 })
 
-jest.mock('@/app/lib/use-session', () => ({
-  useSession: () => ({ state: { status: 'authenticated', user: { id: 'me' } } }),
-}))
+jest.mock('@/app/lib/use-session', () => ({ useSession: jest.fn() }))
 
 const { apiRequest } = jest.requireMock<{ apiRequest: jest.Mock }>('@/app/lib/api')
+const { useSession } = jest.requireMock<{ useSession: jest.Mock }>('@/app/lib/use-session')
 
 const FIELD = 'Мій статус читання'
 
@@ -62,8 +59,19 @@ function serve(): void {
   })
 }
 
-function field(): HTMLElement {
-  return screen.getByRole('combobox', { name: FIELD })
+function group(): HTMLElement {
+  return screen.getByRole('radiogroup', { name: FIELD })
+}
+
+/** The chosen segment's label, or `null` when none is chosen. */
+function chosen(): string | null {
+  return (
+    within(group()).queryByRole('radio', { checked: true })?.closest('label')?.textContent ?? null
+  )
+}
+
+async function choose(user: ReturnType<typeof userEvent.setup>, label: string): Promise<void> {
+  await user.click(within(group()).getByRole('radio', { name: label }))
 }
 
 function puts(): unknown[] {
@@ -73,7 +81,7 @@ function puts(): unknown[] {
 }
 
 function renderPanel(): ReturnType<typeof render> {
-  return render(withQueryClient(<ReadingStatusPanel workId="w-1" />))
+  return render(withQueryClient(<ReadingStatusCard workId="w-1" />))
 }
 
 beforeEach(() => {
@@ -81,37 +89,38 @@ beforeEach(() => {
   apiRequest.mockReset()
   stored = null
   wasBorrowed = false
+  useSession.mockReturnValue({ state: { status: 'authenticated', user: { id: 'me' } } })
   serve()
 })
 
-describe('ReadingStatusPanel (RS14, BS-140)', () => {
-  it('without a row shows loading, then «Вказати статус читання» — not «Не читав» — and no tag', async () => {
+describe('ReadingStatusCard (RS14, BS-140; canvas «Work Page upd»)', () => {
+  it('without a row shows loading, then no chosen segment — not «Не прочитано» — and no tag', async () => {
     renderPanel()
 
     expect(screen.getByText('Завантажую статус…')).toBeInTheDocument()
-    expect(await screen.findByRole('combobox', { name: FIELD })).toHaveTextContent(
-      'Вказати статус читання',
-    )
-    expect(field()).not.toHaveTextContent('Не читав')
+    expect(await screen.findByRole('radiogroup', { name: FIELD })).toBeInTheDocument()
+    expect(chosen()).toBeNull()
     expect(screen.queryByText('Була позичена')).not.toBeInTheDocument()
     expect(screen.getByText('Статус бачите лише ви.')).toBeInTheDocument()
   })
 
-  it('an explicit NOT_READ shows «Не читав»', async () => {
+  it('an explicit NOT_READ shows «Не прочитано»', async () => {
     stored = 'NOT_READ'
     renderPanel()
 
-    expect(await screen.findByRole('combobox', { name: FIELD })).toHaveTextContent('Не читав')
+    await screen.findByRole('radiogroup', { name: FIELD })
+    expect(chosen()).toBe('Не прочитано')
   })
 
-  it('choosing «Не читав» with nothing set sends it (BS-140: it creates the record)', async () => {
+  it('choosing «Не прочитано» with nothing set sends it (BS-140: it creates the record)', async () => {
     const user = userEvent.setup()
 
     renderPanel()
-    await chooseOption(user, FIELD, 'Не читав')
+    await screen.findByRole('radiogroup', { name: FIELD })
+    await choose(user, 'Не прочитано')
 
-    expect(await screen.findByText('Збережено: «Не читав».')).toBeInTheDocument()
-    expect(field()).toHaveTextContent('Не читав')
+    expect(await screen.findByText('Збережено: «Не прочитано».')).toBeInTheDocument()
+    expect(chosen()).toBe('Не прочитано')
     expect(apiRequest).toHaveBeenLastCalledWith('/me/reading-statuses/w-1', {
       method: 'PUT',
       body: { status: 'NOT_READ' },
@@ -123,16 +132,18 @@ describe('ReadingStatusPanel (RS14, BS-140)', () => {
     const user = userEvent.setup()
     const { unmount } = renderPanel()
 
+    await screen.findByRole('radiogroup', { name: FIELD })
+
     for (const [label, status] of [
       ['Читаю', 'READING'],
       ['Прочитано', 'READ'],
-      ['Не читав', 'NOT_READ'],
+      ['Не прочитано', 'NOT_READ'],
       ['Прочитано', 'READ'],
     ] as const) {
-      await chooseOption(user, FIELD, label)
+      await choose(user, label)
 
       expect(await screen.findByText(`Збережено: «${label}».`)).toBeInTheDocument()
-      expect(field()).toHaveTextContent(label)
+      expect(chosen()).toBe(label)
       expect(apiRequest).toHaveBeenLastCalledWith('/me/reading-statuses/w-1', {
         method: 'PUT',
         body: { status },
@@ -145,7 +156,7 @@ describe('ReadingStatusPanel (RS14, BS-140)', () => {
     renderPanel()
 
     await waitFor(() => {
-      expect(field()).toHaveTextContent('Прочитано')
+      expect(chosen()).toBe('Прочитано')
     })
     expect(apiRequest).toHaveBeenLastCalledWith('/me/reading-statuses/w-1', {
       schema: expect.anything() as unknown,
@@ -157,44 +168,77 @@ describe('ReadingStatusPanel (RS14, BS-140)', () => {
 
     stored = 'READING'
     renderPanel()
-    await chooseOption(user, FIELD, 'Читаю')
+    await screen.findByRole('radiogroup', { name: FIELD })
+    await waitFor(() => {
+      expect(chosen()).toBe('Читаю')
+    })
+    await choose(user, 'Читаю')
 
     expect(puts()).toHaveLength(0)
   })
 
-  // Choosing with Enter needs `PointerEvent`, which jsdom lacks: that step is checked in a real browser
-  // (`reading-status-controls.browser-spec.ts`). Here: focus, open, close, and nothing sent.
-  it('is reachable from the keyboard: Tab focuses it, ArrowDown opens the list, Escape returns focus', async () => {
+  it('is one Tab stop in the domain order; arrow keys move along it and choose', async () => {
     const user = userEvent.setup()
 
     renderPanel()
-    await screen.findByRole('combobox', { name: FIELD })
+    await screen.findByRole('radiogroup', { name: FIELD })
+
+    expect(
+      within(group())
+        .getAllByRole('radio')
+        .map((radio) => radio.closest('label')?.textContent),
+    ).toEqual(['Не прочитано', 'Читаю', 'Прочитано'])
 
     await user.tab()
-    expect(field()).toHaveFocus()
-
-    await user.keyboard('{ArrowDown}')
-    expect(await screen.findByRole('listbox')).toBeInTheDocument()
-    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
-      'Не читав',
-      'Читаю',
-      'Прочитано',
-    ])
-
-    await user.keyboard('{Escape}')
-    await waitFor(() => {
-      expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
-    })
-    expect(field()).toHaveFocus()
+    expect(within(group()).getByRole('radio', { name: 'Не прочитано' })).toHaveFocus()
     expect(puts()).toHaveLength(0)
+
+    await user.keyboard('{ArrowRight}')
+
+    expect(await screen.findByText('Збережено: «Читаю».')).toBeInTheDocument()
+    expect(within(group()).getByRole('radio', { name: 'Читаю' })).toHaveFocus()
   })
 
-  it('locks the control while a save is in flight', async () => {
+  it('is a radiogroup named by the visible heading; each option is a radio with its checked state', async () => {
+    stored = 'READING'
+    renderPanel()
+
+    const heading = screen.getByRole('heading', { level: 2, name: FIELD })
+
+    await waitFor(() => {
+      expect(chosen()).toBe('Читаю')
+    })
+    expect(group()).toHaveAttribute('aria-labelledby', heading.id)
+    expect(within(group()).getByRole('radio', { name: 'Не прочитано' })).not.toBeChecked()
+    expect(within(group()).getByRole('radio', { name: 'Читаю' })).toBeChecked()
+    expect(within(group()).getByRole('radio', { name: 'Прочитано' })).not.toBeChecked()
+  })
+
+  it('ArrowLeft moves back along the group and saves the status it lands on', async () => {
+    const user = userEvent.setup()
+
+    stored = 'READ'
+    renderPanel()
+    await waitFor(() => {
+      expect(chosen()).toBe('Прочитано')
+    })
+
+    await user.tab()
+    expect(within(group()).getByRole('radio', { name: 'Прочитано' })).toHaveFocus()
+
+    await user.keyboard('{ArrowLeft}')
+
+    expect(await screen.findByText('Збережено: «Читаю».')).toBeInTheDocument()
+    expect(within(group()).getByRole('radio', { name: 'Читаю' })).toHaveFocus()
+    expect(stored).toBe('READING')
+  })
+
+  it('while a save is in flight the group is busy, keeps the focus and ignores another choice', async () => {
     const user = userEvent.setup()
     let finish: (value: unknown) => void = () => undefined
 
     renderPanel()
-    await screen.findByRole('combobox', { name: FIELD })
+    await screen.findByRole('radiogroup', { name: FIELD })
 
     apiRequest.mockImplementationOnce(
       () =>
@@ -202,15 +246,20 @@ describe('ReadingStatusPanel (RS14, BS-140)', () => {
           finish = resolve
         }),
     )
-    await chooseOption(user, FIELD, 'Читаю')
+    await choose(user, 'Читаю')
 
     expect(screen.getByText('Зберігаю…')).toBeInTheDocument()
-    expect(field()).toHaveAttribute('data-disabled')
+    expect(group()).toHaveAttribute('aria-busy', 'true')
+    expect(within(group()).getByRole('radio', { name: 'Читаю' })).toHaveFocus()
+
+    await choose(user, 'Прочитано')
+    expect(puts()).toHaveLength(1)
+    expect(chosen()).toBe('Читаю')
 
     finish({ workId: 'w-1', status: 'READING' })
 
     expect(await screen.findByText('Збережено: «Читаю».')).toBeInTheDocument()
-    expect(field()).not.toHaveAttribute('data-disabled')
+    expect(group()).not.toHaveAttribute('aria-busy')
   })
 
   it('a failed save keeps the confirmed status and a retry re-sends the attempted one', async () => {
@@ -218,13 +267,13 @@ describe('ReadingStatusPanel (RS14, BS-140)', () => {
 
     stored = 'NOT_READ'
     renderPanel()
-    await screen.findByRole('combobox', { name: FIELD })
+    await screen.findByRole('radiogroup', { name: FIELD })
 
     apiRequest.mockRejectedValueOnce(apiError('Сервер недоступний'))
-    await chooseOption(user, FIELD, 'Прочитано')
+    await choose(user, 'Прочитано')
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Сервер недоступний')
-    expect(field()).toHaveTextContent('Не читав')
+    expect(chosen()).toBe('Не прочитано')
 
     await user.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
 
@@ -241,14 +290,12 @@ describe('ReadingStatusPanel (RS14, BS-140)', () => {
     renderPanel()
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Немає звʼязку')
-    expect(screen.queryByRole('combobox', { name: FIELD })).not.toBeInTheDocument()
-    expect(screen.queryByText('Вказати статус читання')).not.toBeInTheDocument()
+    expect(screen.queryByRole('radiogroup', { name: FIELD })).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
 
-    expect(await screen.findByRole('combobox', { name: FIELD })).toHaveTextContent(
-      'Вказати статус читання',
-    )
+    expect(await screen.findByRole('radiogroup', { name: FIELD })).toBeInTheDocument()
+    expect(chosen()).toBeNull()
   })
 
   it('shows the «Була позичена» tag from wasBorrowed, independent of the status', async () => {
@@ -259,17 +306,27 @@ describe('ReadingStatusPanel (RS14, BS-140)', () => {
 
     expect(await screen.findByText('Була позичена')).toBeInTheDocument()
 
-    await chooseOption(user, FIELD, 'Читаю')
+    await choose(user, 'Читаю')
     await screen.findByText('Збережено: «Читаю».')
 
     expect(screen.getByText('Була позичена')).toBeInTheDocument()
+  })
+
+  it('a guest gets no card and no request', () => {
+    useSession.mockReturnValue({ state: { status: 'guest' } })
+    renderPanel()
+
+    expect(screen.queryByRole('heading', { name: FIELD })).not.toBeInTheDocument()
+    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument()
+    expect(apiRequest).not.toHaveBeenCalled()
   })
 
   it('asks only the viewer-scoped /me route — no user id is ever sent (R-8)', async () => {
     const user = userEvent.setup()
 
     renderPanel()
-    await chooseOption(user, FIELD, 'Читаю')
+    await screen.findByRole('radiogroup', { name: FIELD })
+    await choose(user, 'Читаю')
     await screen.findByText('Збережено: «Читаю».')
 
     for (const [path, options] of apiRequest.mock.calls as [string, RequestOptions?][]) {

@@ -231,18 +231,23 @@ async function showAs(page: Page, layout: 'Сіткою' | 'Списком'): Pr
   )
 }
 
-function pagePanel(page: Page): Locator {
-  return page.getByRole('combobox', { name: 'Мій статус читання', exact: true })
+/** The own-book page's card: the work page's three radios in a group, not a select. */
+function pageCard(page: Page): Locator {
+  return page.getByRole('radiogroup', { name: 'Мій статус читання', exact: true })
 }
 
+/**
+ * The control shows exactly this text. A string `hasText` would be a case-insensitive substring, and
+ * «Прочитано» is inside «Не прочитано».
+ */
 async function expectText(control: Locator, text: string): Promise<void> {
-  await control.filter({ hasText: text }).waitFor()
+  await control.filter({ hasText: new RegExp(`^\\s*${text}\\s*$`) }).waitFor()
 }
 
 async function choose(page: Page, control: Locator, option: string): Promise<void> {
   await control.click()
   // The list that is open now: the one closed by the previous choice can linger in the DOM a moment.
-  await page.getByRole('listbox').getByRole('option', { name: option }).click()
+  await page.getByRole('listbox').getByRole('option', { name: option, exact: true }).click()
 }
 
 async function screenshot(page: Page, name: string): Promise<void> {
@@ -288,11 +293,24 @@ describe('BS-140: статус читання на полиці та на сто
       .getByRole('link', { name: new RegExp(`^${library.a.title} ×2`) })
       .click()
     await page.waitForURL(`${WEB_ORIGIN}/library/${library.a.firstCopyId}`)
-    await expectText(pagePanel(page), 'Читаю')
+
+    const reading = pageCard(page).getByRole('radio', { name: 'Читаю', exact: true })
+
+    await reading.and(page.getByRole('radio', { checked: true })).waitFor()
     expect(statusRequests.slice(before).filter((sent) => sent.startsWith('GET'))).toEqual([])
 
-    await choose(page, pagePanel(page), 'Прочитано')
+    // Every option is a target of at least 44 px: the radio covers its whole segment.
+    for (const option of await pageCard(page).getByRole('radio').all()) {
+      expect((await option.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+    }
+
+    // The arrow keys move along the group and choose, as on the work page.
+    await reading.focus()
+    await page.keyboard.press('ArrowRight')
     await page.getByText('Збережено: «Прочитано».').waitFor()
+    await pageCard(page)
+      .getByRole('radio', { name: 'Прочитано', exact: true, checked: true })
+      .waitFor()
 
     // Повернення без перезавантаження: обидві картки твору вже знають.
     await page
@@ -390,9 +408,9 @@ describe('BS-140: статус читання на полиці та на сто
     )
 
     // І навпаки: картка A зберігає за вже відомим канонічним ID, без 409.
-    await choose(page, aControls.nth(1), 'Не читав')
-    await expectText(bControl, 'Не читав')
-    await expectText(aControls.nth(0), 'Не читав')
+    await choose(page, aControls.nth(1), 'Не прочитано')
+    await expectText(bControl, 'Не прочитано')
+    await expectText(aControls.nth(0), 'Не прочитано')
     expect(await shelfCards(page).getByRole('alert').count()).toBe(0)
     expect(new URL(page.url()).pathname).toBe('/library')
 
@@ -492,7 +510,7 @@ describe('BS-140: статус читання на полиці та на сто
     await page.keyboard.press('ArrowDown')
     await page.getByRole('listbox').waitFor()
 
-    const target = page.getByRole('option', { name: 'Прочитано' })
+    const target = page.getByRole('option', { name: 'Прочитано', exact: true })
 
     for (let step = 0; step < 4; step += 1) {
       if ((await target.getAttribute('data-highlighted')) !== null) break
@@ -563,11 +581,11 @@ describe('BS-140: статус читання на полиці та на сто
       expect(box!.x).toBeGreaterThanOrEqual(0)
       expect(box!.x + box!.width).toBeLessThanOrEqual(375)
 
-      await page.getByRole('option', { name: 'Не читав' }).tap()
-      await expectText(trigger, 'Не читав')
+      await page.getByRole('option', { name: 'Не прочитано', exact: true }).tap()
+      await expectText(trigger, 'Не прочитано')
       expect(new URL(page.url()).pathname).toBe('/library')
 
-      // BS-140, рішення 4: явний «Не читав» без попереднього запису — це запис.
+      // BS-140, рішення 4: явний «Не прочитано» без попереднього запису — це запис.
       const row = await prisma.workReadingStatus.findUnique({
         where: { userId_workId: { userId: library.owner.id, workId: library.b.workId } },
         select: { status: true },

@@ -65,7 +65,7 @@ export const LOAN_STATUS_LABELS: Readonly<Record<LoanStatus, string>> = {
 
 /** Stage 10 (10j, R-1): особистий статус читання — думка користувача, а не факт позики. */
 export const READING_STATUS_LABELS: Readonly<Record<ReadingStatus, string>> = {
-  NOT_READ: 'Не читав',
+  NOT_READ: 'Не прочитано',
   READING: 'Читаю',
   READ: 'Прочитано',
 }

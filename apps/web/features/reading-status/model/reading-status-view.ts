@@ -12,7 +12,7 @@ export type ReadingStatusView =
   | { kind: 'error'; message: string }
   | {
       kind: 'ready'
-      /** `null` — nothing was ever set: the control shows its placeholder, not «Не читав». */
+      /** `null` — nothing was ever set: the control shows its placeholder, not «Не прочитано». */
       current: ReadingStatus | null
       wasBorrowed: boolean
       /** A save of this work in flight from ANY control of it: all of them wait until it settles. */
