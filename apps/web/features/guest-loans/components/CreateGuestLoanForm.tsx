@@ -17,6 +17,13 @@ interface CreateGuestLoanFormProps {
   /** Позику створено: батько перечитує полицю/список. */
   onCreated: () => Promise<void>
   onCancel: () => void
+  /** Whether a POST is in flight, for a container that must not close meanwhile (the copy's page). */
+  onPendingChange?: (pending: boolean) => void
+  /**
+   * The confirmation request exists: the copy is already out, though the form stays open to lead to the
+   * guest's link. `onCreated` waits for «Закрити»; this one lets a container reread the copy at once.
+   */
+  onConfirmationRequested?: () => void
 }
 
 /** Сьогоднішня дата UTC — та сама, що рахує сервер, тож `max` не розходиться з перевіркою. */
@@ -31,7 +38,13 @@ const todayUtc = (): string => new Date().toISOString().slice(0, 10)
  * дані показується тут, а не лише на сторінці контактів, бо саме тут вводиться дата фактичної
  * передачі разом із чужим (навіть якщо приватним) псевдонімом.
  */
-export function CreateGuestLoanForm({ copyId, onCreated, onCancel }: CreateGuestLoanFormProps) {
+export function CreateGuestLoanForm({
+  copyId,
+  onCreated,
+  onCancel,
+  onPendingChange,
+  onConfirmationRequested,
+}: CreateGuestLoanFormProps) {
   const { state } = useContacts()
   const [externalBorrowerId, setExternalBorrowerId] = useState('')
   const [handedAt, setHandedAt] = useState('')
@@ -41,6 +54,11 @@ export function CreateGuestLoanForm({ copyId, onCreated, onCancel }: CreateGuest
   const [pending, setPending] = useState(false)
   /** Створений запит підтвердження: форма лишається, щоб вести власника до видачі посилання. */
   const [requestedId, setRequestedId] = useState<string>()
+
+  function changePending(next: boolean): void {
+    setPending(next)
+    onPendingChange?.(next)
+  }
 
   async function submit(mode: 'manual' | 'confirmation'): Promise<void> {
     const result = validate(createGuestLoanRequestSchema, {
@@ -57,7 +75,7 @@ export function CreateGuestLoanForm({ copyId, onCreated, onCancel }: CreateGuest
 
     setErrors({})
     setFailure(undefined)
-    setPending(true)
+    changePending(true)
 
     try {
       if (mode === 'manual') {
@@ -67,11 +85,12 @@ export function CreateGuestLoanForm({ copyId, onCreated, onCancel }: CreateGuest
         const created = await createGuestConfirmation(result.data)
 
         setRequestedId(created.confirmation.id)
-        setPending(false)
+        changePending(false)
+        onConfirmationRequested?.()
       }
     } catch (error) {
       setFailure(error instanceof ApiRequestError ? error : new Error(describeError(error)))
-      setPending(false)
+      changePending(false)
     }
   }
 
