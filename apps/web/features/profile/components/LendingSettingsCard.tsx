@@ -58,7 +58,8 @@ export function LendingSettingsCard({ settings }: { settings: ProfileSettingsCon
         />
       </div>
 
-      <div className="border-t border-(--line) pt-3">
+      {/* Canvas: one row — the label on the left, a compact select on the right. */}
+      <div className="profile-term border-t border-(--line) pt-3">
         <SelectField
           id="profile-loan-term"
           label="Термін за замовчуванням"

@@ -15,14 +15,14 @@ const ICONS = {
 } as const
 
 /**
- * The canvas board «ActivityRow» colours, made of the theme's tokens so they hold in the dark theme
- * too. The text carries the meaning on its own.
+ * The canvas board «ActivityRow» colours, as the canvas palette's tokens: the same pairs in the light
+ * and the dark boards. The text carries the meaning on its own.
  */
 const TONE: Record<ActivityTone, string> = {
-  action: 'bg-[color-mix(in_oklch,var(--warn),transparent_86%)] text-(--warn)',
-  positive: 'bg-[color-mix(in_oklch,var(--ok),transparent_86%)] text-(--ok)',
-  out: 'bg-[color-mix(in_oklch,#4a7bb0,transparent_86%)] text-[#4a7bb0]',
-  neutral: 'bg-[color-mix(in_oklch,var(--bookswap-muted),transparent_88%)] text-(--bookswap-muted)',
+  action: 'bg-(--canvas-warning-subtle) text-(--canvas-warning-text)',
+  positive: 'bg-(--canvas-accent-subtle) text-(--canvas-accent)',
+  out: 'bg-(--canvas-info-subtle) text-(--canvas-info-text)',
+  neutral: 'bg-(--canvas-subtle) text-(--canvas-muted)',
 }
 
 /** «Остання активність»: the latest five steps, each a link to where it happened. */

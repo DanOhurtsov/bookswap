@@ -4,21 +4,24 @@ import type { PlaceTone, ProfileBookCard } from '../model/profile-view'
 import { EmptySection, SeeAllLink } from './ProfileParts'
 import { ShelfCover } from '@/components/ShelfCover'
 
-/** The dot repeats the text's meaning in colour; the text alone already says it. */
+/**
+ * The dot repeats the text's meaning in colour; the text alone already says it. The canvas board
+ * «OwnBookCard» colours, as the palette's tokens: the dark theme keeps them legible.
+ */
 const DOT: Record<PlaceTone, string> = {
-  home: 'bg-(--ok)',
-  requested: 'bg-(--warn)',
+  home: 'bg-(--canvas-accent)',
+  requested: 'bg-(--canvas-warning-dot)',
   out: 'bg-[#4a7bb0]',
-  overdue: 'bg-(--error)',
-  muted: 'bg-(--bookswap-muted)',
+  overdue: 'bg-(--canvas-danger-solid)',
+  muted: 'bg-(--canvas-neutral-dot)',
 }
 
 const TEXT: Record<PlaceTone, string> = {
-  home: 'text-(--ok)',
-  requested: 'text-(--warn)',
-  out: 'text-(--bookswap-muted)',
-  overdue: 'text-(--error)',
-  muted: 'text-(--bookswap-muted)',
+  home: 'text-(--canvas-accent)',
+  requested: 'text-(--canvas-warning-text)',
+  out: 'text-(--canvas-muted)',
+  overdue: 'text-(--canvas-danger-text)',
+  muted: 'text-(--canvas-muted)',
 }
 
 /**
