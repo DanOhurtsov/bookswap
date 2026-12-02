@@ -9019,3 +9019,556 @@ span.shelf-copy__name {
     width: 100%;
   }
 }
+
+/* --- Вхід і реєстрація (canvas «Auth Page upd») ------------------------------ */
+/*
+ * `/login`, `/register`, `/verify-email`, `/forgot-password`, `/reset-password` (`AuthShell`). No app
+ * header on these routes. A phone: the logo, then the form on the page. From 40rem (a tablet): the
+ * logo centred above a 480px card. From 64rem (a desktop): the brand panel beside a 400px form column.
+ * Colours are the canvas palette: `.canvas-theme` on the <main> switches it on, dark theme included.
+ */
+.auth-screen {
+  display: grid;
+  min-height: 100dvh;
+  background: var(--canvas-page);
+  color: var(--canvas-text);
+}
+
+.auth-brand {
+  display: none;
+}
+
+.auth-main {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 20px 24px 34px;
+}
+
+.auth-main__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  margin-bottom: 28px;
+}
+
+.auth-card {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+  min-width: 0;
+}
+
+.auth-main__copy {
+  display: none;
+}
+
+@media (min-width: 40rem) {
+  .auth-main {
+    align-items: center;
+    padding: 72px 24px 48px;
+  }
+
+  .auth-main__bar {
+    justify-content: center;
+    margin-bottom: 0;
+  }
+
+  .auth-main__theme {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+  }
+
+  .auth-card {
+    max-width: 480px;
+    margin-top: 40px;
+    padding: 40px;
+    border: 1px solid var(--canvas-border);
+    border-radius: 12px;
+    background: var(--canvas-surface);
+    box-shadow: var(--canvas-card-shadow);
+  }
+
+  .auth-main__copy {
+    display: block;
+    margin: auto 0 0;
+    padding-top: 32px;
+    font-size: 14px;
+    color: var(--canvas-muted);
+  }
+}
+
+@media (min-width: 64rem) {
+  .auth-screen {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .auth-brand {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 40px;
+    min-width: 0;
+    padding: 48px 64px;
+    overflow: hidden;
+    background: var(--canvas-cta-bg);
+    color: #ffffff;
+  }
+
+  .auth-main {
+    justify-content: center;
+    padding: 48px 32px;
+  }
+
+  .auth-main__bar {
+    min-height: 0;
+  }
+
+  .auth-main__logo,
+  .auth-main__copy {
+    display: none;
+  }
+
+  .auth-card {
+    max-width: 400px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+}
+
+/* The shared logo, white on the green panel: its tile takes the text colour, the book the panel's. */
+.auth-brand__logo {
+  --bookswap-accent: #ffffff;
+  --fg: #ffffff;
+  --bg: var(--canvas-cta-bg);
+}
+
+.auth-brand__covers {
+  position: relative;
+  width: 500px;
+  max-width: 100%;
+  height: 260px;
+  margin-bottom: 40px;
+}
+
+.auth-brand__cover {
+  position: absolute;
+  width: 140px;
+  height: 210px;
+  padding: 14px 10px 12px 16px;
+  border-radius: 4px 8px 8px 4px;
+  box-shadow:
+    inset 5px 0 0 rgba(0, 0, 0, 0.16),
+    0 18px 40px rgba(0, 0, 0, 0.28);
+  font-size: 14px;
+  line-height: 17px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.auth-brand__cover:nth-child(1) {
+  left: 0;
+  top: 0;
+  transform: rotate(-8deg);
+  background: #4f6b3a;
+  color: #f3efe2;
+}
+
+.auth-brand__cover:nth-child(2) {
+  left: 120px;
+  top: 30px;
+  transform: rotate(4deg);
+  background: #2c5683;
+  color: #eaf1fa;
+}
+
+.auth-brand__cover:nth-child(3) {
+  left: 240px;
+  top: 6px;
+  transform: rotate(-3deg);
+  background: #d9a35a;
+  color: #3a2410;
+}
+
+.auth-brand__cover:nth-child(4) {
+  left: 360px;
+  top: 40px;
+  transform: rotate(7deg);
+  background: #c9923f;
+  color: #2b1c08;
+}
+
+.auth-brand__title {
+  max-width: 460px;
+  margin: 0;
+  font-size: 34px;
+  line-height: 42px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.auth-brand__text {
+  max-width: 440px;
+  margin: 12px 0 0;
+  font-size: 17px;
+  line-height: 26px;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.auth-brand__copy {
+  margin: 0;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.auth-header h1 {
+  margin: 0;
+  font-size: 30px;
+  line-height: 38px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.auth-header p {
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--canvas-muted);
+}
+
+.auth-form,
+.auth-form__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  margin: 0;
+}
+
+.auth-form__fields {
+  padding: 0;
+  border: 0;
+}
+
+/* The canvas field: label above, the control, then the hint and the error under it. */
+.auth-card .field {
+  gap: 6px;
+  min-width: 0;
+}
+
+.auth-card .field > label {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--canvas-text);
+}
+
+.auth-card .field > .field__hint {
+  order: 1;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--canvas-muted);
+}
+
+.auth-card .field > .field__error {
+  order: 2;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--canvas-danger-text);
+}
+
+.auth-card .field input {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--canvas-field-border);
+  border-radius: 8px;
+  background: var(--canvas-surface);
+  color: var(--canvas-text);
+  font: inherit;
+  font-size: 15px;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.auth-card .field input::placeholder {
+  color: var(--canvas-muted);
+}
+
+.auth-card .field input:hover:not(:disabled) {
+  border-color: var(--canvas-field-hover-border);
+}
+
+.auth-card .field input:focus-visible {
+  border-color: var(--canvas-accent);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--canvas-accent) 22%, transparent);
+}
+
+.auth-card .field input[aria-invalid='true'] {
+  border-color: var(--canvas-danger-solid);
+}
+
+/* The canvas's dark invalid field: the light red of the error text, the solid one is lost on dark. */
+.dark .auth-card .field input[aria-invalid='true'] {
+  border-color: var(--canvas-danger-text);
+}
+
+.auth-card .field input:disabled {
+  background: var(--canvas-subtle);
+  color: var(--canvas-muted);
+}
+
+.auth-password {
+  position: relative;
+}
+
+.auth-card .auth-password input {
+  padding-right: 52px;
+}
+
+.auth-card button.auth-password__toggle {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--canvas-muted);
+  cursor: pointer;
+}
+
+.auth-card button.auth-password__toggle:hover {
+  background: var(--canvas-subtle);
+  color: var(--canvas-text);
+}
+
+.auth-password__toggle svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* «Забули пароль?» follows the password field in the DOM and sits on its label's row. */
+.auth-form__password {
+  position: relative;
+  min-width: 0;
+}
+
+.auth-card .auth-form__forgot {
+  position: absolute;
+  top: -4px;
+  right: 0;
+  min-height: 28px;
+  font-size: 14px;
+}
+
+.auth-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 4px;
+  border-radius: 6px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--canvas-accent);
+  text-decoration: none;
+}
+
+.auth-link:hover {
+  color: var(--canvas-accent-hover);
+  text-decoration: underline;
+}
+
+.auth-link svg {
+  width: 20px;
+  height: 20px;
+}
+
+.auth-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 16px;
+  margin: 0;
+  font-size: 15px;
+  color: var(--canvas-muted);
+}
+
+.auth-card .auth-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 48px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+
+.auth-card .auth-button--primary {
+  background: var(--canvas-cta-bg);
+  color: var(--canvas-on-cta);
+}
+
+.auth-card .auth-button--primary:hover {
+  background: var(--canvas-cta-hover);
+  color: var(--canvas-on-cta);
+}
+
+.auth-card .auth-button--secondary {
+  height: 44px;
+  border-color: var(--canvas-field-border);
+  background: var(--canvas-surface);
+  color: var(--canvas-text);
+  font-size: 15px;
+}
+
+.auth-card .auth-button--secondary:hover {
+  border-color: var(--canvas-field-hover-border);
+  background: var(--canvas-subtle);
+}
+
+/* While the request runs: the hover colour and a spinner, never the faded «unavailable» look. */
+.auth-card .auth-button--primary:disabled {
+  background: var(--canvas-cta-hover);
+  opacity: 1;
+  cursor: progress;
+}
+
+.auth-card .auth-button--secondary:disabled {
+  background: var(--canvas-subtle);
+  opacity: 1;
+  cursor: progress;
+}
+
+.auth-spin {
+  width: 18px;
+  height: 18px;
+  animation: auth-spin 0.8s linear infinite;
+}
+
+@keyframes auth-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-spin {
+    animation: none;
+  }
+}
+
+/* The server's answer, above the fields. */
+.auth-card .alert--error {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--canvas-danger-text) 30%, transparent);
+  border-radius: 10px;
+  background: var(--canvas-danger-subtle);
+  color: var(--canvas-danger-text);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+.auth-result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.auth-result__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 6px;
+  border-radius: 9999px;
+  background: var(--canvas-accent-subtle);
+  color: var(--canvas-accent);
+}
+
+.auth-result__icon--error {
+  background: var(--canvas-danger-subtle);
+  color: var(--canvas-danger-text);
+}
+
+.auth-result__icon svg {
+  width: 30px;
+  height: 30px;
+}
+
+.auth-result h1 {
+  margin: 0;
+  font-size: 26px;
+  line-height: 34px;
+  font-weight: 700;
+}
+
+/* Focus lands here only from script, after the form it replaced: a ring would mark nothing to do. */
+.auth-result h1:focus {
+  outline: none;
+}
+
+.auth-result > p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+
+.auth-result > .auth-button--primary,
+.auth-result > .auth-form {
+  margin-top: 8px;
+}
+
+.auth-result > .auth-form,
+.auth-result > .alert {
+  width: 100%;
+  text-align: left;
+}
+
+.auth-result > .auth-result__note {
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--canvas-muted);
+}
+
+.auth-result__status {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--canvas-accent);
+}

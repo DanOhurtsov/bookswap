@@ -231,8 +231,8 @@ async function login(page: Page, email: string): Promise<void> {
   if (new URL(page.url()).pathname !== '/login') await page.goto(`${WEB_ORIGIN}/login`)
 
   await page.waitForLoadState('networkidle')
-  await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Пароль').fill(VALID_PASSWORD)
+  await page.getByLabel('Електронна пошта').fill(email)
+  await page.getByLabel('Пароль', { exact: true }).fill(VALID_PASSWORD)
   await page.getByRole('button', { name: 'Увійти' }).click()
   await page.waitForURL(`${WEB_ORIGIN}/`)
 }

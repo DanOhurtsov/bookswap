@@ -69,20 +69,20 @@ async function renderForm(): Promise<UserEvent> {
 
   expect(await screen.findByText('Гість')).toBeInTheDocument()
 
-  await user.type(screen.getByLabelText('Імʼя'), 'Нова Людина')
+  await user.type(screen.getByLabelText('Імʼя та прізвище'), 'Нова Людина')
   await user.type(screen.getByLabelText('Пароль'), PASSWORD)
 
   return user
 }
 
 async function submitWithEmail(user: UserEvent, email: string): Promise<void> {
-  await user.clear(screen.getByLabelText('Email'))
-  await user.type(screen.getByLabelText('Email'), email)
+  await user.clear(screen.getByLabelText('Електронна пошта'))
+  await user.type(screen.getByLabelText('Електронна пошта'), email)
   await user.click(screen.getByRole('button', { name: 'Створити акаунт' }))
 }
 
 function expectRefusalAtEmail(): void {
-  const field = screen.getByLabelText('Email')
+  const field = screen.getByLabelText('Електронна пошта')
   const alert = screen.getByRole('alert')
 
   expect(alert).toHaveTextContent(REFUSAL)
@@ -98,8 +98,8 @@ function expectOneNavigationTo(target: string): void {
 }
 
 function expectStillOnTheForm(email: string): void {
-  expect(screen.getByLabelText('Email')).toHaveValue(email)
-  expect(screen.getByLabelText('Імʼя')).toHaveValue('Нова Людина')
+  expect(screen.getByLabelText('Електронна пошта')).toHaveValue(email)
+  expect(screen.getByLabelText('Імʼя та прізвище')).toHaveValue('Нова Людина')
   expect(screen.getByLabelText('Пароль')).toHaveValue(PASSWORD)
   expect(screen.getByText('Гість')).toBeInTheDocument()
   expect(mockPush).not.toHaveBeenCalled()
@@ -193,11 +193,11 @@ it('заблокований домен не ховає помилок інши�
     </SessionProvider>,
   )
 
-  await user.type(await screen.findByLabelText('Email'), 'user@example.ru')
+  await user.type(await screen.findByLabelText('Електронна пошта'), 'user@example.ru')
   await user.click(screen.getByRole('button', { name: 'Створити акаунт' }))
 
-  expect(screen.getByLabelText('Email')).toHaveAccessibleDescription(REFUSAL)
-  expect(screen.getByLabelText('Імʼя')).toHaveAttribute('aria-invalid', 'true')
+  expect(screen.getByLabelText('Електронна пошта')).toHaveAccessibleDescription(REFUSAL)
+  expect(screen.getByLabelText('Імʼя та прізвище')).toHaveAttribute('aria-invalid', 'true')
   expect(registerCalls()).toHaveLength(0)
 })
 

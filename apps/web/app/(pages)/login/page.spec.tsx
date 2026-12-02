@@ -76,8 +76,8 @@ async function renderForm(returnTo?: string): Promise<UserEvent> {
 }
 
 async function signIn(user: UserEvent, password: string): Promise<void> {
-  await user.clear(screen.getByLabelText('Email'))
-  await user.type(screen.getByLabelText('Email'), 'a@example.com')
+  await user.clear(screen.getByLabelText('Електронна пошта'))
+  await user.type(screen.getByLabelText('Електронна пошта'), 'a@example.com')
   await user.clear(screen.getByLabelText('Пароль'))
   await user.type(screen.getByLabelText('Пароль'), password)
   await user.click(screen.getByRole('button', { name: 'Увійти' }))
@@ -188,6 +188,6 @@ it('sends someone already signed in straight to the page, without the form', asy
   await waitFor(() => {
     expectOneNavigationTo(TARGET)
   })
-  expect(screen.queryByLabelText('Email')).not.toBeInTheDocument()
+  expect(screen.queryByLabelText('Електронна пошта')).not.toBeInTheDocument()
   expect(loginCalls()).toHaveLength(0)
 })

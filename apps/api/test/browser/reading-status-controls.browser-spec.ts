@@ -152,8 +152,8 @@ async function signedInPage(owner: Owner, { width, theme }: OpenOptions): Promis
 
   await page.goto(`${WEB_ORIGIN}/login`)
   await page.waitForLoadState('networkidle')
-  await page.getByLabel('Email').fill(owner.email)
-  await page.getByLabel('Пароль').fill(VALID_PASSWORD)
+  await page.getByLabel('Електронна пошта').fill(owner.email)
+  await page.getByLabel('Пароль', { exact: true }).fill(VALID_PASSWORD)
   await page.getByRole('button', { name: 'Увійти' }).click()
   await page.waitForURL((address) => !address.pathname.startsWith('/login'))
 
