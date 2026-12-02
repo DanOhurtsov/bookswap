@@ -447,7 +447,12 @@ describe('ProfileScreen: акаунт', () => {
       expect(sessionUser().showHolderNames).toBe(false)
     })
 
-    await chooseOption(user, 'Видимість бібліотеки за замовчуванням', 'Приватна — тільки я')
+    const visibility = within(account).getByRole('group', {
+      name: 'Видимість бібліотеки за замовчуванням',
+    })
+
+    expect(within(visibility).getByRole('radio', { name: 'Для друзів' })).toBeChecked()
+    await user.click(within(visibility).getByRole('radio', { name: 'Приватна — тільки я' }))
     await waitFor(() => {
       expect(sessionUser().libraryVisibility).toBe('PRIVATE')
     })
@@ -460,7 +465,7 @@ describe('ProfileScreen: акаунт', () => {
     stored = { ...saved, emailVerified: false }
     renderProfile()
 
-    expect(await screen.findByText('Адресу ще не підтверджено.')).toBeInTheDocument()
+    expect(await screen.findByText('Адресу ще не підтверджено')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Надіслати лист ще раз' }))
 
@@ -476,7 +481,7 @@ describe('ProfileScreen: акаунт', () => {
 
     await screen.findByRole('region', { name: 'Акаунт' })
 
-    expect(screen.queryByText('Адресу ще не підтверджено.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Адресу ще не підтверджено')).not.toBeInTheDocument()
   })
 })
 

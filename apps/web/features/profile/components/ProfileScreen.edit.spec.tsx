@@ -33,10 +33,31 @@ jest.mock('@/app/lib/api', () => {
 })
 
 const mockReplace = jest.fn()
+const mockPush = jest.fn()
 
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: mockReplace }),
+  useRouter: () => ({ replace: mockReplace, push: mockPush }),
 }))
+
+/**
+ * The viewport, as `matchMedia` tells it. The form in the card (tablet and desktop) unless a test
+ * asks for a phone: there the form is a screen of its own (sub-stage H).
+ */
+let isWide = true
+
+window.matchMedia = (media: string) =>
+  ({
+    get matches() {
+      return isWide
+    },
+    media,
+    onchange: null,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    dispatchEvent: () => false,
+  }) as unknown as MediaQueryList
 
 const { apiRequest } = jest.requireMock<{ apiRequest: jest.Mock }>('@/app/lib/api')
 
@@ -210,7 +231,7 @@ async function renderEdit() {
     ),
   )
 
-  await screen.findByRole('heading', { level: 1, name: 'Редагування профілю' })
+  await screen.findByRole('heading', { level: 1, name: 'Редагувати профіль' })
 
   return user
 }
@@ -220,6 +241,7 @@ const handleField = () => screen.getByRole('textbox', { name: 'Нік' })
 
 beforeEach(() => {
   jest.clearAllMocks()
+  isWide = true
   previewCount = 0
   window.history.replaceState(null, '', '/profile/edit')
   stored = saved
@@ -515,6 +537,96 @@ describe('/profile/edit: скасування', () => {
     await user.click(within(question).getByRole('button', { name: 'Скасувати зміни' }))
 
     // The dialog closes asynchronously; waiting for it keeps its updates inside the test.
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    })
+    expect(mockReplace).toHaveBeenCalledWith('/profile')
+    expect(patches()).toEqual([])
+  })
+})
+
+describe('/profile/edit: вихід посиланням', () => {
+  it('зі змінами посилання на іншу сторінку питає «Вийти без збереження?» у плашці', async () => {
+    const user = await renderEdit()
+
+    await user.type(screen.getByRole('textbox', { name: 'Місто (необов’язково)' }), '-Дольни')
+    await user.click(await screen.findByRole('link', { name: 'Налаштування сповіщень' }))
+
+    const question = screen.getByRole('alertdialog', { name: 'Вийти без збереження?' })
+
+    expect(mockPush).not.toHaveBeenCalled()
+    await user.click(within(question).getByRole('button', { name: 'Вийти без збереження' }))
+
+    expect(mockPush).toHaveBeenCalledWith('/notifications/settings')
+    expect(mockReplace).not.toHaveBeenCalled()
+    expect(patches()).toEqual([])
+  })
+
+  it('без змін посилання веде одразу, без питання', async () => {
+    const user = await renderEdit()
+
+    await user.click(await screen.findByRole('link', { name: 'Налаштування сповіщень' }))
+
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+})
+
+describe('/profile/edit: телефон (підетап H)', () => {
+  beforeEach(() => {
+    isWide = false
+  })
+
+  it('окремий екран: «Скасувати» і «Зберегти» в шапці, підпис про видимість, без решти профілю', async () => {
+    const user = await renderEdit()
+
+    expect(screen.getAllByRole('button', { name: 'Скасувати' })).toHaveLength(1)
+    expect(saveButton()).toBeDisabled()
+    expect(
+      screen.getByText(
+        'Ім’я, нік і фото бачать ваші друзі та друзі друзів, якщо ви відкрили їм бібліотеку.',
+      ),
+    ).toBeInTheDocument()
+
+    await user.type(screen.getByRole('textbox', { name: 'Місто (необов’язково)' }), '-Дольни')
+    await user.click(saveButton())
+
+    await waitFor(() => {
+      expect(mockReplace).toHaveBeenCalledWith('/profile')
+    })
+    expect(patches()).toEqual([{ city: 'Вроцлав-Дольни' }])
+  })
+
+  it('«Скасувати» зі змінами — нижній аркуш «Скасувати зміни?»; фокус повертається на «Скасувати»', async () => {
+    const user = await renderEdit()
+
+    await user.type(screen.getByRole('textbox', { name: 'Ім’я' }), ' К')
+    await user.click(screen.getByRole('button', { name: 'Скасувати' }))
+
+    const sheet = screen.getByRole('alertdialog', { name: 'Скасувати зміни?' })
+
+    expect(sheet).toHaveAccessibleDescription('Внесені зміни не збережуться.')
+
+    const keep = within(sheet).getByRole('button', { name: 'Продовжити редагування' })
+
+    await waitFor(() => {
+      expect(keep).toHaveFocus()
+    })
+    await user.click(keep)
+
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Скасувати' })).toHaveFocus()
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Скасувати' }))
+    await user.click(
+      within(screen.getByRole('alertdialog', { name: 'Скасувати зміни?' })).getByRole('button', {
+        name: 'Скасувати зміни',
+      }),
+    )
+
     await waitFor(() => {
       expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     })
