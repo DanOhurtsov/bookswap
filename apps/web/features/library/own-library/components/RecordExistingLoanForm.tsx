@@ -15,6 +15,8 @@ interface RecordExistingLoanFormProps {
   /** Запис створено: батько перечитує полицю. */
   onRecorded: () => Promise<void>
   onCancel: () => void
+  /** Whether the POST is in flight, for a container that must not close meanwhile (the copy's page). */
+  onPendingChange?: (pending: boolean) => void
 }
 
 /** Сьогоднішня дата UTC — та сама, що рахує сервер, тож `max` не розходиться з перевіркою. */
@@ -31,6 +33,7 @@ export function RecordExistingLoanForm({
   copyId,
   onRecorded,
   onCancel,
+  onPendingChange,
 }: RecordExistingLoanFormProps) {
   const { state } = useFriends()
   const [borrowerId, setBorrowerId] = useState('')
@@ -39,6 +42,11 @@ export function RecordExistingLoanForm({
   const [errors, setErrors] = useState<FieldErrors>({})
   const [failure, setFailure] = useState<unknown>()
   const [pending, setPending] = useState(false)
+
+  function changePending(next: boolean): void {
+    setPending(next)
+    onPendingChange?.(next)
+  }
 
   async function submit(): Promise<void> {
     const result = validate(createRecordedLoanRequestSchema, {
@@ -55,7 +63,7 @@ export function RecordExistingLoanForm({
 
     setErrors({})
     setFailure(undefined)
-    setPending(true)
+    changePending(true)
 
     try {
       await apiRequest('/loans/recorded', {
@@ -66,7 +74,7 @@ export function RecordExistingLoanForm({
       await onRecorded()
     } catch (error) {
       setFailure(error instanceof ApiRequestError ? error : new Error(describeError(error)))
-      setPending(false)
+      changePending(false)
     }
   }
 

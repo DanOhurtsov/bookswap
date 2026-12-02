@@ -9572,3 +9572,990 @@ span.shelf-copy__name {
   font-weight: 500;
   color: var(--canvas-accent);
 }
+
+/* --- Книжка в бібліотеці: сторінка власного примірника `/library/[entryId]` ---- */
+/*
+ * Canvas «Книжка в бібліотеці»: the trail, the header card, then the copy's state with its next step,
+ * the switch, the reading status, the facts, the note and the loan history. A phone has one column;
+ * a tablet puts the state and the switch across the page over two columns; a desktop has a main
+ * column (≈760 px) and a side one (340 px).
+ *
+ * Every <button> here carries `data-ui="button"`, so the legacy `button:not([data-ui])` look stays
+ * out; the dialogs render in a portal, so their rules are not prefixed by `.own-book`.
+ */
+.own-book {
+  --own-book-max-width: 1120px;
+
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-block: 16px 40px;
+  color: var(--canvas-text);
+}
+
+.own-book > :not(dialog) {
+  width: 100%;
+  max-width: var(--own-book-max-width);
+  margin-inline: auto;
+}
+
+.own-book > .alert {
+  margin-block: 0;
+}
+
+.own-book-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--canvas-border);
+  border-radius: 12px;
+  background: var(--canvas-surface);
+  box-shadow: var(--canvas-card-shadow);
+}
+
+.own-book-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.own-book-card__title {
+  margin: 0;
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+.own-book-card__aside {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--canvas-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.own-book-card__aside > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.own-book-card__aside a {
+  color: var(--canvas-accent);
+  font-weight: 600;
+}
+
+.own-book-error {
+  margin: 0;
+  color: var(--canvas-danger-text);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* The trail: «‹ Моя бібліотека» everywhere, «/ Назва» only where the header does not already fill the line. */
+.own-book-trail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.own-book-trail__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-left: -4px;
+  padding: 0 10px 0 4px;
+  border-radius: 8px;
+  color: var(--canvas-accent);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.own-book-trail__back:hover {
+  background: var(--canvas-subtle);
+  color: var(--canvas-accent-hover);
+}
+
+.own-book-trail__back > svg {
+  width: 20px;
+  height: 20px;
+}
+
+.own-book-trail__here {
+  display: none;
+  gap: 6px;
+  min-width: 0;
+  color: var(--canvas-muted);
+  font-size: 15px;
+}
+
+.own-book-trail__here > [aria-hidden='true'] {
+  color: var(--canvas-field-hover-border);
+}
+
+/* Buttons: the canvas `.btn` (44 px, 15 px semibold), secondary by default, for a link and a button alike. */
+.own-book-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--canvas-field-border);
+  border-radius: 8px;
+  background: var(--canvas-surface);
+  color: var(--canvas-text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+
+.own-book-button:hover {
+  border-color: var(--canvas-field-hover-border);
+  background: var(--canvas-subtle);
+  color: var(--canvas-text);
+}
+
+.own-book-button:focus-visible,
+.own-book-text-button:focus-visible,
+.own-book-icon-button:focus-visible {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: 2px;
+}
+
+.own-book-button:disabled {
+  border-color: var(--canvas-border);
+  background: var(--canvas-subtle);
+  color: var(--canvas-muted);
+  cursor: not-allowed;
+}
+
+.own-book-button > svg {
+  width: 18px;
+  height: 18px;
+}
+
+.own-book-button--primary {
+  border-color: transparent;
+  background: var(--canvas-cta-bg);
+  color: var(--canvas-on-cta);
+}
+
+.own-book-button--primary:hover {
+  border-color: transparent;
+  background: var(--canvas-cta-hover);
+  color: var(--canvas-on-cta);
+}
+
+.own-book-button--primary:disabled {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--canvas-cta-bg) 28%, var(--canvas-surface));
+  color: var(--canvas-surface);
+}
+
+/* The one at work keeps its colour: the label says it is busy. */
+.own-book-button--primary[aria-busy='true'] {
+  background: var(--canvas-cta-hover);
+  color: var(--canvas-on-cta);
+  cursor: progress;
+}
+
+.own-book-button--icon {
+  width: 44px;
+  padding: 0;
+}
+
+.own-book-text-button {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--canvas-accent);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.own-book-text-button:hover {
+  color: var(--canvas-accent-hover);
+  text-decoration: underline;
+}
+
+.own-book-icon-button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--canvas-text);
+  cursor: pointer;
+}
+
+.own-book-icon-button:hover {
+  background: var(--canvas-subtle);
+}
+
+.own-book-icon-button > svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* The badge: the canvas `.badge` in the shelf's status hues. */
+.own-book-badge {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--canvas-neutral-subtle);
+  color: var(--canvas-neutral-text);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+}
+
+.own-book-badge::before {
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: currentColor;
+  content: '';
+}
+
+.own-book-badge--hold {
+  background: var(--canvas-accent-subtle);
+  color: var(--canvas-accent);
+}
+
+.own-book-badge--wait {
+  background: var(--canvas-warning-subtle);
+  color: var(--canvas-warning-text);
+}
+
+.own-book-badge--wait::before {
+  background: var(--canvas-warning-dot);
+}
+
+.own-book-badge--agreed {
+  background: var(--canvas-info-subtle);
+  color: var(--canvas-info-text);
+}
+
+.own-book-badge--over {
+  background: var(--canvas-danger-subtle);
+  color: var(--canvas-danger-text);
+}
+
+.own-book-badge--done::before {
+  background: var(--canvas-neutral-dot);
+}
+
+/* The header card. A phone: the cover beside the text, the buttons across the card under both. */
+.own-book-hero {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  grid-template-areas:
+    'cover text'
+    'actions actions';
+  gap: 16px;
+}
+
+.own-book-hero__cover {
+  grid-area: cover;
+  width: 88px;
+}
+
+.own-book-hero__text {
+  grid-area: text;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.own-book-hero__title {
+  margin: 0;
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.own-book-hero__author {
+  margin: 2px 0 0;
+  color: var(--canvas-muted);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.own-book-hero__edition {
+  margin: 6px 0 0;
+  color: var(--canvas-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.own-book-hero__work {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  margin-top: 4px;
+  color: var(--canvas-accent);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.own-book-hero__work:hover {
+  color: var(--canvas-accent-hover);
+}
+
+.own-book-hero__actions {
+  grid-area: actions;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.own-book-hero__edit {
+  flex: 1 1 auto;
+}
+
+/* The copy's state: the badge's hue, a step stronger at the border (canvas `.panel`). */
+.own-book-panel {
+  --own-book-panel-bg: var(--canvas-subtle);
+  --own-book-panel-fg: var(--canvas-neutral-text);
+
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--own-book-panel-fg) 22%, var(--own-book-panel-bg));
+  border-radius: 12px;
+  background: var(--own-book-panel-bg);
+}
+
+.own-book-panel[data-tone='hold'] {
+  --own-book-panel-bg: color-mix(in srgb, var(--canvas-accent-subtle) 55%, var(--canvas-surface));
+  --own-book-panel-fg: var(--canvas-accent);
+}
+
+.own-book-panel[data-tone='wait'] {
+  --own-book-panel-bg: color-mix(in srgb, var(--canvas-warning-subtle) 60%, var(--canvas-surface));
+  --own-book-panel-fg: var(--canvas-warning-text);
+}
+
+.own-book-panel[data-tone='agreed'] {
+  --own-book-panel-bg: color-mix(in srgb, var(--canvas-info-subtle) 60%, var(--canvas-surface));
+  --own-book-panel-fg: var(--canvas-info-text);
+}
+
+.own-book-panel[data-tone='over'] {
+  --own-book-panel-bg: color-mix(in srgb, var(--canvas-danger-subtle) 60%, var(--canvas-surface));
+  --own-book-panel-fg: var(--canvas-danger-text);
+}
+
+.own-book-panel__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.own-book-panel__icon {
+  display: inline-flex;
+  flex: 0 0 36px;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  background: var(--canvas-surface);
+  color: var(--own-book-panel-fg);
+}
+
+.own-book-panel__icon > svg {
+  width: 20px;
+  height: 20px;
+}
+
+.own-book-panel__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.own-book-panel__text > h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 600;
+}
+
+.own-book-panel__text > p {
+  margin: 0;
+  color: color-mix(in srgb, var(--canvas-text) 82%, var(--canvas-muted));
+  font-size: 15px;
+  line-height: 22px;
+}
+
+/* A phone: one button per line, as wide as the panel. */
+.own-book-panel__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The switch card: the shared `SwitchRow`, its label in the canvas size. */
+.own-book-availability {
+  gap: 8px;
+  padding-block: 8px;
+}
+
+.own-book-availability [data-slot='switch-row'] > span:first-child > span:first-child {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.own-book-availability [data-slot='switch-row'] > span:first-child > span:last-child {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.own-book-availability > .own-book-error {
+  padding-bottom: 8px;
+}
+
+/* The reading-status panel is the shared one; here it only loses its own spacing and heading size. */
+.own-book-reading > .friends-section {
+  margin: 0;
+}
+
+.own-book-reading > .friends-section > h2 {
+  margin-bottom: 12px;
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+.own-book-reading .form__aside {
+  margin-bottom: 0;
+  color: var(--canvas-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.own-book-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+  margin: 0;
+}
+
+.own-book-facts dt {
+  color: var(--canvas-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.own-book-facts dd {
+  margin: 2px 0 0;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.own-book-note {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--canvas-subtle);
+  font-size: 15px;
+  line-height: 22px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.own-book-note--empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+  padding-block: 0;
+}
+
+.own-book-note--empty > p {
+  margin: 0;
+  color: var(--canvas-muted);
+}
+
+/* The loan history: one row per loan, a link to the friend's page; a guest's row is not a link. */
+.own-book-history__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.own-book-history__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  margin: 0 -8px;
+  padding: 8px;
+  border-radius: 10px;
+  color: var(--canvas-text);
+  text-decoration: none;
+}
+
+a.own-book-history__row:hover {
+  background: var(--canvas-subtle);
+  color: var(--canvas-text);
+}
+
+a.own-book-history__row:focus-visible {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: 0;
+}
+
+.own-book-history__avatar,
+.own-book-history__guest {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+}
+
+.own-book-history__guest {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: var(--canvas-neutral-subtle);
+  color: var(--canvas-neutral-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.own-book-history__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.own-book-history__who {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.own-book-history__period,
+.own-book-history__note {
+  color: var(--canvas-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.own-book-history__note[data-tone='now'] {
+  color: var(--canvas-info-text);
+}
+
+.own-book-history__note[data-tone='over'] {
+  color: var(--canvas-danger-text);
+}
+
+.own-book-history__empty {
+  margin: 0;
+  color: var(--canvas-muted);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.own-book-history__loading,
+.own-book-history__failure {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.own-book-loading {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.own-book-missing {
+  align-items: flex-start;
+  gap: 16px;
+  padding: 24px;
+}
+
+.own-book-missing > h1 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 28px;
+}
+
+.own-book-missing .alert {
+  margin: 0;
+}
+
+.own-book-missing__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Layout. A phone: the two columns dissolve, and `order` lays their cards out in the canvas order. */
+.own-book-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.own-book-layout__main,
+.own-book-layout__side {
+  display: contents;
+}
+
+.own-book-layout__panel {
+  order: 1;
+}
+
+.own-book-layout__availability {
+  order: 2;
+}
+
+.own-book-layout__reading {
+  order: 3;
+}
+
+.own-book-layout__facts {
+  order: 4;
+}
+
+.own-book-layout__note {
+  order: 5;
+}
+
+.own-book-layout__history {
+  order: 6;
+}
+
+/* The form dialog: a sheet from the bottom on a phone, a centred 520 px card from a tablet up. */
+.own-book-dialog {
+  top: auto;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  max-width: 100%;
+  max-height: 92dvh;
+  overflow-y: auto;
+  gap: 16px;
+  padding: 20px 16px 32px;
+  border-radius: 16px 16px 0 0;
+  background: var(--canvas-surface);
+  color: var(--canvas-text);
+  font-size: 15px;
+  /* The base dialog centres itself with the `translate` property, not `transform`. */
+  translate: none;
+}
+
+.own-book-dialog__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.own-book-dialog__title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+}
+
+.own-book-dialog__actions {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.own-book-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.own-book-form .alert {
+  margin: 0;
+}
+
+.own-book-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.own-book-choices > legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.own-book-choices__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.own-book-choices__hint {
+  margin: 0;
+  color: var(--canvas-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* A pill is a native radio: the dot is hidden, the label carries the state and the focus ring. */
+.own-book-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--canvas-field-border);
+  border-radius: 8px;
+  background: var(--canvas-surface);
+  color: var(--canvas-text);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.own-book-pill:hover {
+  border-color: var(--canvas-field-hover-border);
+}
+
+.own-book-pill > input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.own-book-pill:has(input:checked) {
+  border-color: var(--canvas-accent);
+  background: var(--canvas-accent-subtle);
+  box-shadow: inset 0 0 0 1px var(--canvas-accent);
+  font-weight: 600;
+}
+
+.own-book-pill:has(input:focus-visible) {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: 2px;
+}
+
+@media (min-width: 48rem) {
+  .own-book {
+    gap: 20px;
+    padding-block: 16px 48px;
+  }
+
+  .own-book-card {
+    padding: 20px 24px;
+  }
+
+  .own-book-availability {
+    padding-block: 10px;
+  }
+
+  .own-book-trail__here {
+    display: inline-flex;
+  }
+
+  /* A tablet: the cover beside everything, the buttons under the text. */
+  .own-book-hero {
+    grid-template-columns: 104px minmax(0, 1fr);
+    grid-template-areas:
+      'cover text'
+      'cover actions';
+    grid-template-rows: auto 1fr;
+    column-gap: 24px;
+    row-gap: 12px;
+    padding: 20px;
+  }
+
+  .own-book-hero__cover {
+    width: 104px;
+  }
+
+  .own-book-hero__title {
+    font-size: 28px;
+    line-height: 36px;
+  }
+
+  .own-book-hero__author {
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  .own-book-hero__edition {
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .own-book-hero__actions {
+    align-self: start;
+  }
+
+  .own-book-hero__edit {
+    flex: 0 0 auto;
+  }
+
+  .own-book-panel {
+    padding: 20px 24px;
+  }
+
+  .own-book-panel__actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  /*
+   * A tablet: the state and the switch across the page, then the reading status, the facts and the
+   * note on the left beside the history. The last left row is flexible, so a long history grows it
+   * instead of opening gaps between the left cards.
+   */
+  .own-book-layout {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto auto auto auto 1fr;
+    grid-template-areas:
+      'panel panel'
+      'availability availability'
+      'reading history'
+      'facts history'
+      'note history';
+    gap: 20px;
+    align-items: start;
+  }
+
+  .own-book-layout__panel {
+    grid-area: panel;
+  }
+
+  .own-book-layout__availability {
+    grid-area: availability;
+  }
+
+  .own-book-layout__reading {
+    grid-area: reading;
+  }
+
+  .own-book-layout__facts {
+    grid-area: facts;
+  }
+
+  .own-book-layout__note {
+    grid-area: note;
+  }
+
+  .own-book-layout__history {
+    grid-area: history;
+  }
+
+  .own-book-dialog {
+    top: 50%;
+    bottom: auto;
+    left: 50%;
+    max-width: 520px;
+    padding: 24px 28px 28px;
+    border-radius: 12px;
+    box-shadow: 0 24px 64px rgba(20, 28, 24, 0.24);
+    translate: -50% -50%;
+  }
+
+  .own-book-dialog__actions {
+    flex-direction: row;
+    justify-content: flex-end;
+  }
+}
+
+@media (min-width: 64rem) {
+  .own-book {
+    padding-block: 24px 72px;
+  }
+
+  .own-book-hero {
+    grid-template-columns: 120px minmax(0, 1fr);
+    padding: 24px;
+  }
+
+  .own-book-hero__cover {
+    width: 120px;
+  }
+
+  .own-book-hero__title {
+    font-size: 32px;
+    line-height: 40px;
+  }
+
+  /* A desktop: two real columns, each its own stack. */
+  .own-book-layout {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+  }
+
+  .own-book-layout__main,
+  .own-book-layout__side {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+  }
+
+  .own-book-layout__main {
+    flex: 999 1 560px;
+  }
+
+  .own-book-layout__side {
+    flex: 1 1 340px;
+  }
+}
