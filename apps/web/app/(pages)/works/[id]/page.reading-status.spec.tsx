@@ -210,7 +210,9 @@ describe('Work page: own reading status and «Хто брав цю книжку�
 
     // The history API is untouched: same path, no reading fields on it (R-8).
     expect(apiRequest).toHaveBeenCalledWith('/works/w-1/history', expect.anything())
-    expect(within(historySection).queryByText(/Прочитано|Читаю|Не читав|Була позичена/)).toBeNull()
+    expect(
+      within(historySection).queryByText(/Прочитано|Читаю|Не прочитано|Була позичена/),
+    ).toBeNull()
   })
 
   it('shows exactly one status control — the viewer’s own — with the tag, and saves a change', async () => {
@@ -220,7 +222,7 @@ describe('Work page: own reading status and «Хто брав цю книжку�
 
     expect(await screen.findByRole('radiogroup', { name: FIELD })).toBeInTheDocument()
     await waitFor(() => {
-      expect(shownStatus(FIELD)).toBe('Не читав')
+      expect(shownStatus(FIELD)).toBe('Не прочитано')
     })
     expect(screen.getAllByRole('radiogroup', { name: FIELD })).toHaveLength(1)
     expect(within(section('Мій статус читання')).getByText('Була позичена')).toBeInTheDocument()
@@ -327,7 +329,7 @@ describe('Work page: own reading status and «Хто брав цю книжку�
 
     await screen.findByRole('radiogroup', { name: FIELD })
     await waitFor(() => {
-      expect(shownStatus(FIELD)).toBe('Не читав')
+      expect(shownStatus(FIELD)).toBe('Не прочитано')
     })
     expect(screen.queryByText(/Збережено/)).toBeNull()
     expect(within(section('Мій статус читання')).queryByText('Була позичена')).toBeNull()

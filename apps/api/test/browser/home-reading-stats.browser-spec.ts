@@ -24,7 +24,7 @@ import { startWeb, stopWeb } from './web-server'
  * (`next dev`) і API (`createTestApp` у цьому процесі) поверх тестової БД, справжній Chromium, лише
  * синтетичні акаунти. Нічого не підставлено: ні API, ні зовнішніх джерел.
  *
- * Шлях: порожня головна → бібліотека (клавіатурою) → перший «Не читав» на картці → головна → сторінка
+ * Шлях: порожня головна → бібліотека (клавіатурою) → перший «Не прочитано» на картці → головна → сторінка
  * власної книги → «Прочитано» → головна, усе без перезавантаження; далі повторне відкриття. Окремо: стара
  * адреса `/reading-list`, гість, зміна акаунта в одній вкладці, мобільна ширина у світлій і темній темах,
  * і гонка: перехід на головну, чию статистику сервер прочитав до збереження статусу. Єдине втручання —
@@ -147,7 +147,7 @@ async function expectCounts(
   page: Page,
   counts: { NOT_READ: number; READING: number; READ: number },
 ): Promise<void> {
-  const labels = { NOT_READ: 'Не читав', READING: 'Читаю', READ: 'Прочитано' } as const
+  const labels = { NOT_READ: 'Не прочитано', READING: 'Читаю', READ: 'Прочитано' } as const
 
   for (const [status, label] of Object.entries(labels) as [keyof typeof labels, string][]) {
     await statsSection(page)
@@ -178,7 +178,15 @@ async function expectSameWindow(page: Page): Promise<void> {
 
 async function choose(page: Page, control: Locator, option: string): Promise<void> {
   await control.click()
-  await page.getByRole('listbox').getByRole('option', { name: option }).click()
+  await page.getByRole('listbox').getByRole('option', { name: option, exact: true }).click()
+}
+
+/**
+ * The control shows exactly this text. A string `hasText` would be a case-insensitive substring, and
+ * «Прочитано» is inside «Не прочитано».
+ */
+async function expectText(control: Locator, text: string): Promise<void> {
+  await control.filter({ hasText: new RegExp(`^\\s*${text}\\s*$`) }).waitFor()
 }
 
 async function screenshot(page: Page, name: string): Promise<void> {
@@ -189,7 +197,7 @@ async function screenshot(page: Page, name: string): Promise<void> {
 }
 
 describe('BS-145: статистика читання на головній (браузер)', () => {
-  it('порожня головна → бібліотека → «Не читав» → головна → власна книга → «Прочитано» → головна без перезавантаження', async () => {
+  it('порожня головна → бібліотека → «Не прочитано» → головна → власна книга → «Прочитано» → головна без перезавантаження', async () => {
     const reader = await registerReader('bs145-flow')
     const shelf = await createShelfCopy(app, reader)
     const title = await titleOf(shelf.workId)
@@ -228,13 +236,13 @@ describe('BS-145: статистика читання на головній (б�
     await page.keyboard.press('Enter')
     await page.waitForURL(`${WEB_ORIGIN}/library`)
 
-    // Перший явний «Не читав» на картці полиці.
+    // Перший явний «Не прочитано» на картці полиці.
     const card = page.getByRole('combobox', { name: `Мій статус читання: «${title}»` })
 
     await card.waitFor()
     await page.waitForLoadState('networkidle')
-    await choose(page, card, 'Не читав')
-    await card.filter({ hasText: 'Не читав' }).waitFor()
+    await choose(page, card, 'Не прочитано')
+    await expectText(card, 'Не прочитано')
 
     await follow(page, 'Головна', '/')
     await expectCounts(page, { NOT_READ: 1, READING: 0, READ: 0 })
@@ -248,10 +256,11 @@ describe('BS-145: статистика читання на головній (б�
       .click()
     await page.waitForURL(`${WEB_ORIGIN}/library/${shelf.copyId}`)
 
-    const panel = page.getByRole('combobox', { name: 'Мій статус читання', exact: true })
+    // The own-book page's card: three radios in a group, as on the work page.
+    const group = page.getByRole('radiogroup', { name: 'Мій статус читання', exact: true })
 
-    await panel.filter({ hasText: 'Не читав' }).waitFor()
-    await choose(page, panel, 'Прочитано')
+    await group.getByRole('radio', { name: 'Не прочитано', exact: true, checked: true }).waitFor()
+    await group.getByRole('radio', { name: 'Прочитано', exact: true }).click()
     await page.getByText('Збережено: «Прочитано».').waitFor()
 
     await follow(page, 'Головна', '/')
@@ -453,7 +462,7 @@ describe('BS-145: статистика читання на головній (б�
 
       await choose(page, card, 'Прочитано')
       await saved
-      await card.filter({ hasText: 'Прочитано' }).waitFor()
+      await expectText(card, 'Прочитано')
       expect(new URL(page.url()).pathname).toBe('/library')
       expect(statsRequests).toEqual([])
 

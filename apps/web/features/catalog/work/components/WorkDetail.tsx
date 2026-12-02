@@ -18,7 +18,7 @@ import {
   friendsByText,
   useWorkHolders,
 } from '@/features/network/index.client'
-import { WorkReadingStatus } from '@/features/reading-status/index.client'
+import { ReadingStatusCard } from '@/features/reading-status/index.client'
 import { foldedDescription, isLongDescription, workMetaLine } from '../model/work-view'
 import { AddCopy } from './AddCopy'
 import { WorkEditions } from './WorkEditions'
@@ -90,12 +90,8 @@ export function WorkDetail({ detail, routeWorkId, user, wishlist, reload }: Work
 
       <div className="work-layout">
         <div className="work-layout__side">
-          {/*
-            Keyed by viewer AND canonical work: a different signed-in user or a merge redirect is a
-            different private resource, so the old status (and any save still in flight) is dropped
-            in the same render instead of lingering until a new GET lands.
-          */}
-          <WorkReadingStatus key={`${user.id}:${work.id}`} userId={user.id} workId={work.id} />
+          {/* The canonical work: the card keys itself by viewer and work (a merge redirect included). */}
+          <ReadingStatusCard workId={work.id} />
           <HoldersPanel
             holders={holders.state}
             reload={holders.reload}

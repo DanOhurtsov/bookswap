@@ -124,7 +124,7 @@ async function expectShown(page: Page, label: string): Promise<void> {
     .waitFor()
 }
 
-/** BS-140: with no record the status is not set — no option is chosen, not «Не читав». */
+/** BS-140: with no record the status is not set — no option is chosen, not «Не прочитано». */
 async function expectUnset(page: Page): Promise<void> {
   await statusControl(page).getByRole('radio').first().waitFor()
   expect(await statusControl(page).getByRole('radio', { checked: true }).count()).toBe(0)
@@ -170,7 +170,7 @@ describe('Stage 10 (10j.2): браузерний шлях особистого �
     await page.getByRole('heading', { name: 'У друзів', exact: true }).waitFor()
     expect(await page.getByText('Хто з друзів це читав').count()).toBe(0)
 
-    // BS-140: без запису статус не встановлено — не «Не читав».
+    // BS-140: без запису статус не встановлено — не «Не прочитано».
     await expectUnset(page)
     await page.getByText('Була позичена').waitFor()
 
@@ -204,7 +204,7 @@ describe('Stage 10 (10j.2): браузерний шлях особистого �
     await goHome(page)
     await expectCount(page, 'Прочитано', 1)
     await expectCount(page, 'Читаю', 0)
-    await expectCount(page, 'Не читав', 0)
+    await expectCount(page, 'Не прочитано', 0)
 
     // Зміна статусу на сторінці твору — і повернення на головну без перезавантаження: маркер у вікні
     // переживає лише клієнтську навігацію.

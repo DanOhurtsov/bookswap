@@ -11,7 +11,7 @@ import { Providers } from '@/app/lib/query-client'
 import { SessionProvider, useSession } from '@/app/lib/use-session'
 import { chooseOption } from '@/components/Form/test-choose-option'
 import { readingStatusQueryKey } from '../model/use-reading-status'
-import { ReadingStatusPanel } from './ReadingStatusPanel'
+import { ReadingStatusCard } from './ReadingStatusCard'
 import { ShelfReadingStatus } from './ShelfReadingStatus'
 
 /**
@@ -141,22 +141,56 @@ function SessionControls() {
   )
 }
 
-const CONTROLS: [string, ComponentType, string][] = [
-  ['ReadingStatusPanel', () => <ReadingStatusPanel workId="w-1" />, 'Мій статус читання'],
-  [
-    'ShelfReadingStatus',
-    () => <ShelfReadingStatus workId="w-1" title="Кобзар" />,
-    'Мій статус читання: «Кобзар»',
-  ],
+/** One status control, read and driven the way a person would. */
+interface StatusControl {
+  name: string
+  Control: ComponentType
+  /** The control, `null` while it is not on screen. */
+  query: () => HTMLElement | null
+  /** The status it shows. */
+  shown: () => string
+  choose: (user: ReturnType<typeof userEvent.setup>, label: string) => Promise<void>
+  /** It takes another choice: not locked by a save in flight. */
+  expectIdle: () => void
+}
+
+const CARD = 'Мій статус читання'
+const SHELF = 'Мій статус читання: «Кобзар»'
+
+const CONTROLS: StatusControl[] = [
+  {
+    name: 'ReadingStatusCard',
+    Control: () => <ReadingStatusCard workId="w-1" />,
+    query: () => screen.queryByRole('radiogroup', { name: CARD }),
+    shown: () =>
+      screen.queryByRole('radio', { checked: true })?.closest('label')?.textContent ?? '',
+    choose: (user, label) => user.click(screen.getByRole('radio', { name: label })),
+    expectIdle: () => {
+      expect(screen.getByRole('radiogroup', { name: CARD })).not.toHaveAttribute('aria-busy')
+    },
+  },
+  {
+    name: 'ShelfReadingStatus',
+    Control: () => <ShelfReadingStatus workId="w-1" title="Кобзар" />,
+    query: () => screen.queryByRole('combobox', { name: SHELF }),
+    shown: () => screen.queryByRole('combobox', { name: SHELF })?.textContent ?? '',
+    choose: (user, label) => chooseOption(user, SHELF, label),
+    expectIdle: () => {
+      expect(screen.getByRole('combobox', { name: SHELF })).toBeEnabled()
+    },
+  },
 ]
 
 /** Every committed DOM state, so «not even one frame» can be checked after the fact. */
-function recordFrames(container: HTMLElement): { who: string; status: string }[] {
+function recordFrames(
+  container: HTMLElement,
+  control: StatusControl,
+): { who: string; status: string }[] {
   const frames: { who: string; status: string }[] = []
   const observer = new MutationObserver(() => {
     frames.push({
       who: container.querySelector('[data-testid="who"]')?.textContent ?? '',
-      status: container.querySelector('[role="combobox"]')?.textContent ?? '',
+      status: control.shown(),
     })
   })
 
@@ -176,9 +210,9 @@ function renderApp(Control: ComponentType) {
   )
 }
 
-async function expectStatus(field: string, text: string): Promise<void> {
+async function expectStatus(control: StatusControl, text: string): Promise<void> {
   await waitFor(() => {
-    expect(screen.getByRole('combobox', { name: field })).toHaveTextContent(text)
+    expect(control.shown()).toBe(text)
   })
 }
 
@@ -195,19 +229,21 @@ beforeEach(() => {
   serve()
 })
 
-describe.each(CONTROLS)('%s across an account change (BS-140)', (_name, Control, field) => {
+describe.each(CONTROLS)('$name across an account change (BS-140)', (control) => {
+  const { Control } = control
+
   it('A → B through session.reload(): the mounted control loads B’s status, never showing A’s', async () => {
     const user = userEvent.setup()
     const { container } = renderApp(Control)
 
-    await expectStatus(field, 'Читаю')
+    await expectStatus(control, 'Читаю')
 
-    const frames = recordFrames(container)
+    const frames = recordFrames(container, control)
 
     signedIn = 'user-b'
     await user.click(screen.getByRole('button', { name: 'reload' }))
 
-    await expectStatus(field, 'Прочитано')
+    await expectStatus(control, 'Прочитано')
     expect(screen.getByTestId('who')).toHaveTextContent('user-b')
     expect(
       frames.filter((frame) => frame.who === 'user-b' && frame.status.includes('Читаю')),
@@ -218,25 +254,25 @@ describe.each(CONTROLS)('%s across an account change (BS-140)', (_name, Control,
     const user = userEvent.setup()
 
     renderApp(Control)
-    await expectStatus(field, 'Читаю')
+    await expectStatus(control, 'Читаю')
 
     signedIn = null
     await user.click(screen.getByRole('button', { name: 'logout' }))
     await waitFor(() => {
-      expect(screen.queryByRole('combobox', { name: field })).not.toBeInTheDocument()
+      expect(control.query()).not.toBeInTheDocument()
     })
 
     signedIn = 'user-b'
     await user.click(screen.getByRole('button', { name: 'login-b' }))
 
-    await expectStatus(field, 'Прочитано')
+    await expectStatus(control, 'Прочитано')
   })
 
   it('A’s read that lands after the switch neither shows for B nor comes back into the cache', async () => {
     const user = userEvent.setup()
 
     renderApp(Control)
-    await expectStatus(field, 'Читаю')
+    await expectStatus(control, 'Читаю')
 
     // A asks again (the retry of a failed refresh would do the same) and the answer is held back.
     holdNext = true
@@ -249,14 +285,14 @@ describe.each(CONTROLS)('%s across an account change (BS-140)', (_name, Control,
 
     signedIn = 'user-b'
     await user.click(screen.getByRole('button', { name: 'reload' }))
-    await expectStatus(field, 'Прочитано')
+    await expectStatus(control, 'Прочитано')
 
     await act(async () => {
       held[0]?.release()
       await Promise.resolve()
     })
 
-    await expectStatus(field, 'Прочитано')
+    await expectStatus(control, 'Прочитано')
     expect(client?.getQueryData(readingStatusQueryKey('user-a', 'w-1'))).toBeUndefined()
   })
 
@@ -264,25 +300,25 @@ describe.each(CONTROLS)('%s across an account change (BS-140)', (_name, Control,
     const user = userEvent.setup()
 
     renderApp(Control)
-    await expectStatus(field, 'Читаю')
+    await expectStatus(control, 'Читаю')
 
     holdNext = true
-    await chooseOption(user, field, 'Не читав')
+    await control.choose(user, 'Не прочитано')
     await waitFor(() => {
       expect(held).toEqual([expect.objectContaining({ method: 'PUT' })])
     })
 
     signedIn = 'user-b'
     await user.click(screen.getByRole('button', { name: 'reload' }))
-    await expectStatus(field, 'Прочитано')
+    await expectStatus(control, 'Прочитано')
 
     await act(async () => {
       held[0]?.release()
       await Promise.resolve()
     })
 
-    await expectStatus(field, 'Прочитано')
-    expect(screen.getByRole('combobox', { name: field })).toBeEnabled()
+    await expectStatus(control, 'Прочитано')
+    control.expectIdle()
     expect(screen.queryByText(/Збережено/)).not.toBeInTheDocument()
     expect(screen.queryByText('Зберігаю…')).not.toBeInTheDocument()
     expect(client?.getQueryData(readingStatusQueryKey('user-a', 'w-1'))).toBeUndefined()

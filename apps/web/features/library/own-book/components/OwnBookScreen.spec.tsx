@@ -35,7 +35,7 @@ jest.mock('next/navigation', () => ({
 jest.mock('@/app/lib/use-session', () => ({ useSession: jest.fn() }))
 
 jest.mock('@/features/reading-status/index.client', () => ({
-  ReadingStatusPanel: ({ workId }: { workId: string }) => <p>Панель статусу читання: {workId}</p>,
+  ReadingStatusCard: ({ workId }: { workId: string }) => <p>Картка статусу читання: {workId}</p>,
 }))
 
 // The handover form is the shelf's, with its own specs; here only how the page opens and hears it.
@@ -151,8 +151,8 @@ describe('OwnBookScreen: the owner’s page of one copy', () => {
     expect(screen.getByText('Добрий стан')).toBeInTheDocument()
     expect(screen.getByText('з автографом')).toBeInTheDocument()
     expect(screen.getByText('Бачите лише ви')).toBeInTheDocument()
-    // The status belongs to the work (one for every copy), so the panel is given the work's id.
-    expect(screen.getByText('Панель статусу читання: work-1')).toBeInTheDocument()
+    // The status belongs to the work (one for every copy), so the card is given the work's id.
+    expect(screen.getByText('Картка статусу читання: work-1')).toBeInTheDocument()
     expect(apiRequest).toHaveBeenCalledWith(GET_PATH, expect.anything())
   })
 

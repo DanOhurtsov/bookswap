@@ -22,7 +22,7 @@ describe('toReadingStatsView (BS-145)', () => {
     expect(toReadingStatsView(input({ data: counts(0, 2, 0) }))).toEqual({
       kind: 'ready',
       items: [
-        { status: 'NOT_READ', label: 'Не читав', count: 0 },
+        { status: 'NOT_READ', label: 'Не прочитано', count: 0 },
         { status: 'READING', label: 'Читаю', count: 2 },
         { status: 'READ', label: 'Прочитано', count: 0 },
       ],

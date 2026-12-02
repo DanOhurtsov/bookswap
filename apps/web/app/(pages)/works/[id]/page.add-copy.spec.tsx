@@ -21,7 +21,7 @@ jest.mock('@/features/network/index.client', () => ({
   HoldersPanel: () => null,
   useWorkHolders: () => ({ state: { status: 'loading' }, reload: jest.fn() }),
 }))
-jest.mock('@/features/reading-status/index.client', () => ({ WorkReadingStatus: () => null }))
+jest.mock('@/features/reading-status/index.client', () => ({ ReadingStatusCard: () => null }))
 
 jest.mock('@/app/lib/api', () => {
   const actual = jest.requireActual<typeof import('@/app/lib/api')>('@/app/lib/api')

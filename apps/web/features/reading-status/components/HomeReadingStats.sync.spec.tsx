@@ -13,9 +13,8 @@ import { chooseOption } from '@/components/Form/test-choose-option'
 import type { ReadingStatsSnapshot } from '../model/reading-stats-view'
 import { readingStatsQueryKey } from '../model/use-reading-stats'
 import { HomeReadingStats } from './HomeReadingStats'
-import { ReadingStatusPanel } from './ReadingStatusPanel'
+import { ReadingStatusCard } from './ReadingStatusCard'
 import { ShelfReadingStatus } from './ShelfReadingStatus'
-import { WorkReadingStatus } from './WorkReadingStatus'
 
 /**
  * BS-145: the home page's counts follow every confirmed status save, mounted or not, and never show
@@ -188,17 +187,46 @@ function Harness({ initial, Control, isAway }: HarnessProps) {
   )
 }
 
-const PANEL = 'Мій статус читання'
+const CARD = 'Мій статус читання'
 const SHELF = 'Мій статус читання: «Кобзар»'
 
-const CONTROLS: [string, ComponentType, string][] = [
-  ['ReadingStatusPanel', () => <ReadingStatusPanel workId="w-1" />, PANEL],
-  ['ShelfReadingStatus', () => <ShelfReadingStatus workId="w-1" title="Кобзар" />, SHELF],
-]
+/** One status control, read and driven the way a person would. */
+interface StatusControl {
+  name: string
+  Control: ComponentType
+  /** The control, `null` while it is not on screen. */
+  query: () => HTMLElement | null
+  /** The status it shows. */
+  shown: () => string
+  choose: (user: ReturnType<typeof userEvent.setup>, label: string) => Promise<void>
+}
+
+/** The book pages' card: `''` — on screen, nothing chosen. */
+const CARD_CONTROL: StatusControl = {
+  name: 'ReadingStatusCard',
+  Control: () => <ReadingStatusCard workId="w-1" />,
+  query: () => screen.queryByRole('radiogroup', { name: CARD }),
+  shown: () =>
+    CARD_CONTROL.query()?.querySelector('input:checked')?.closest('label')?.textContent ?? '',
+  choose: (user, label) =>
+    user.click(
+      within(screen.getByRole('radiogroup', { name: CARD })).getByRole('radio', { name: label }),
+    ),
+}
+
+const SHELF_CONTROL: StatusControl = {
+  name: 'ShelfReadingStatus',
+  Control: () => <ShelfReadingStatus workId="w-1" title="Кобзар" />,
+  query: () => screen.queryByRole('combobox', { name: SHELF }),
+  shown: () => SHELF_CONTROL.query()?.textContent ?? '',
+  choose: (user, label) => chooseOption(user, SHELF, label),
+}
+
+const CONTROLS = [CARD_CONTROL, SHELF_CONTROL]
 
 function renderApp({
   initial = { status: 'error' },
-  Control = CONTROLS[0]![1],
+  Control = CARD_CONTROL.Control,
   container,
   isAway = false,
 }: {
@@ -223,18 +251,20 @@ function section(): HTMLElement {
 
 async function expectCounts(NOT_READ: number, READING: number, READ: number): Promise<void> {
   await waitFor(() => {
-    const shown = ['Не читав', 'Читаю', 'Прочитано'].map(
+    const shown = ['Не прочитано', 'Читаю', 'Прочитано'].map(
       (label) =>
-        within(section()).getByText(label, { selector: 'dt' }).nextElementSibling?.textContent,
+        within(section()).getByText(label, { selector: 'dt', exact: true }).nextElementSibling
+          ?.textContent,
     )
 
     expect(shown).toEqual([NOT_READ, READING, READ].map(String))
   })
 }
 
-async function expectStatus(field: string, text: string): Promise<void> {
+async function expectStatus(control: StatusControl, text: string): Promise<void> {
   await waitFor(() => {
-    expect(screen.getByRole('combobox', { name: field })).toHaveTextContent(text)
+    expect(control.query()).toBeInTheDocument()
+    expect(control.shown()).toBe(text)
   })
 }
 
@@ -277,15 +307,15 @@ beforeEach(() => {
   serve()
 })
 
-describe.each(CONTROLS)('a confirmed save from %s', (_name, Control, field) => {
+describe.each(CONTROLS)('a confirmed save from $name', (control) => {
   it('updates the mounted home counts without a reload, by one more stats read', async () => {
     const user = userEvent.setup()
 
-    renderApp({ Control })
+    renderApp({ Control: control.Control })
     await expectCounts(0, 1, 1)
-    await expectStatus(field, 'Читаю')
+    await expectStatus(control, 'Читаю')
 
-    await chooseOption(user, field, 'Прочитано')
+    await control.choose(user, 'Прочитано')
 
     await expectCounts(0, 0, 2)
     expect(requests(STATS_PATH)).toHaveLength(2)
@@ -294,16 +324,16 @@ describe.each(CONTROLS)('a confirmed save from %s', (_name, Control, field) => {
 })
 
 describe('home counts after a status save (BS-145)', () => {
-  it('the first explicit «Не читав» counts', async () => {
+  it('the first explicit «Не прочитано» counts', async () => {
     const user = userEvent.setup()
 
     rows.set('user-a', new Map())
     renderApp()
 
     expect(await screen.findByText(/Ви ще не позначили жодного твору/)).toBeInTheDocument()
-    await expectStatus(PANEL, 'Вказати статус читання')
+    await expectStatus(CARD_CONTROL, '')
 
-    await chooseOption(user, PANEL, 'Не читав')
+    await CARD_CONTROL.choose(user, 'Не прочитано')
 
     await expectCounts(1, 0, 0)
   })
@@ -313,9 +343,9 @@ describe('home counts after a status save (BS-145)', () => {
 
     renderApp()
     await expectCounts(0, 1, 1)
-    await expectStatus(PANEL, 'Читаю')
+    await expectStatus(CARD_CONTROL, 'Читаю')
 
-    await chooseOption(user, PANEL, 'Читаю')
+    await CARD_CONTROL.choose(user, 'Читаю')
 
     await expectCounts(0, 1, 1)
     expect(requests(STATUS_PATH, 'PUT')).toEqual([])
@@ -327,13 +357,13 @@ describe('home counts after a status save (BS-145)', () => {
 
     renderApp()
     await expectCounts(0, 1, 1)
-    await expectStatus(PANEL, 'Читаю')
+    await expectStatus(CARD_CONTROL, 'Читаю')
 
     failNext.add(STATUS_PATH)
-    await chooseOption(user, PANEL, 'Прочитано')
+    await CARD_CONTROL.choose(user, 'Прочитано')
 
     expect(await screen.findByRole('button', { name: 'Спробувати ще раз' })).toBeInTheDocument()
-    await expectStatus(PANEL, 'Читаю')
+    await expectStatus(CARD_CONTROL, 'Читаю')
     await expectCounts(0, 1, 1)
     expect(requests(STATS_PATH)).toHaveLength(1)
   })
@@ -343,18 +373,18 @@ describe('home counts after a status save (BS-145)', () => {
 
     renderApp()
     await expectCounts(0, 1, 1)
-    await expectStatus(PANEL, 'Читаю')
+    await expectStatus(CARD_CONTROL, 'Читаю')
 
     failNext.add(STATS_PATH)
-    await chooseOption(user, PANEL, 'Прочитано')
+    await CARD_CONTROL.choose(user, 'Прочитано')
 
     expect(await screen.findByText('Збережено: «Прочитано».')).toBeInTheDocument()
 
     const alert = await within(section()).findByRole('alert')
 
     expect(alert).toHaveTextContent('Не вдалося завантажити статистику читання.')
-    expect(within(section()).queryByText('Не читав')).not.toBeInTheDocument()
-    await expectStatus(PANEL, 'Прочитано')
+    expect(within(section()).queryByText('Не прочитано', { exact: true })).not.toBeInTheDocument()
+    await expectStatus(CARD_CONTROL, 'Прочитано')
 
     await user.click(within(alert).getByRole('button', { name: 'Спробувати ще раз' }))
 
@@ -366,7 +396,7 @@ describe('home counts after a status save (BS-145)', () => {
 
     renderApp()
     await expectCounts(0, 1, 1)
-    await expectStatus(PANEL, 'Читаю')
+    await expectStatus(CARD_CONTROL, 'Читаю')
 
     // A read of the old counts goes out (a refresh on focus would do the same) and is held back.
     holdNext.add(STATS_PATH)
@@ -377,7 +407,7 @@ describe('home counts after a status save (BS-145)', () => {
       expect(held).toHaveLength(1)
     })
 
-    await chooseOption(user, PANEL, 'Прочитано')
+    await CARD_CONTROL.choose(user, 'Прочитано')
     await expectCounts(0, 0, 2)
 
     await act(async () => {
@@ -396,12 +426,12 @@ describe('home counts after a status save (BS-145)', () => {
     const { container } = renderApp()
 
     await expectCounts(0, 1, 1)
-    await expectStatus(PANEL, 'Читаю')
+    await expectStatus(CARD_CONTROL, 'Читаю')
 
     await user.click(screen.getByRole('button', { name: 'leave-home' }))
     expect(screen.queryByRole('region', { name: SECTION })).not.toBeInTheDocument()
 
-    await chooseOption(user, PANEL, 'Прочитано')
+    await CARD_CONTROL.choose(user, 'Прочитано')
     expect(await screen.findByText('Збережено: «Прочитано».')).toBeInTheDocument()
     // Nobody is looking at the counts: they are marked out of date, not read.
     expect(requests(STATS_PATH)).toHaveLength(1)
@@ -420,7 +450,7 @@ describe('home counts after a status save (BS-145)', () => {
 
     renderApp()
     await expectCounts(0, 1, 1)
-    await expectStatus(PANEL, 'Читаю')
+    await expectStatus(CARD_CONTROL, 'Читаю')
     await user.click(screen.getByRole('button', { name: 'leave-home' }))
 
     // Started with home unmounted, so leaving home cannot abort it, and invalidation only refetches
@@ -433,7 +463,7 @@ describe('home counts after a status save (BS-145)', () => {
       expect(held).toHaveLength(1)
     })
 
-    await chooseOption(user, PANEL, 'Прочитано')
+    await CARD_CONTROL.choose(user, 'Прочитано')
     expect(await screen.findByText('Збережено: «Прочитано».')).toBeInTheDocument()
 
     await act(async () => {
@@ -459,8 +489,8 @@ describe('the first mount of home after a save, with a snapshot read before it (
     const user = userEvent.setup()
     const { container } = renderApp({ isAway: true, initial: OLD_SNAPSHOT })
 
-    await expectStatus(PANEL, 'Читаю')
-    await chooseOption(user, PANEL, 'Прочитано')
+    await expectStatus(CARD_CONTROL, 'Читаю')
+    await CARD_CONTROL.choose(user, 'Прочитано')
     expect(await screen.findByText('Збережено: «Прочитано».')).toBeInTheDocument()
     // Nobody looks at the counts yet: nothing is read for them.
     expect(requests(STATS_PATH)).toEqual([])
@@ -478,7 +508,7 @@ describe('the first mount of home after a save, with a snapshot read before it (
     const user = userEvent.setup()
 
     renderApp({ isAway: true, initial: OLD_SNAPSHOT })
-    await expectStatus(PANEL, 'Читаю')
+    await expectStatus(CARD_CONTROL, 'Читаю')
 
     await user.click(screen.getByRole('button', { name: 'back-home' }))
 
@@ -490,10 +520,10 @@ describe('the first mount of home after a save, with a snapshot read before it (
     const user = userEvent.setup()
 
     renderApp({ isAway: true, initial: OLD_SNAPSHOT })
-    await expectStatus(PANEL, 'Читаю')
+    await expectStatus(CARD_CONTROL, 'Читаю')
 
     failNext.add(STATUS_PATH)
-    await chooseOption(user, PANEL, 'Прочитано')
+    await CARD_CONTROL.choose(user, 'Прочитано')
     expect(await screen.findByRole('button', { name: 'Спробувати ще раз' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'back-home' }))
@@ -513,8 +543,8 @@ describe('the first mount of home after a save, with a snapshot read before it (
         data: { counts: { NOT_READ: 1, READING: 0, READ: 0 } },
       },
     })
-    await expectStatus(PANEL, 'Читаю')
-    await chooseOption(user, PANEL, 'Прочитано')
+    await expectStatus(CARD_CONTROL, 'Читаю')
+    await CARD_CONTROL.choose(user, 'Прочитано')
     expect(await screen.findByText('Збережено: «Прочитано».')).toBeInTheDocument()
 
     signedIn = 'user-b'
@@ -615,16 +645,11 @@ describe('home counts across an account change (BS-145)', () => {
   })
 })
 
-/** The work page's segments and the shelf card's select of the same work, side by side. */
+/** The book page's card and the shelf card's select of the same work, side by side. */
 function WorkPageAndShelf() {
-  const { state } = useSession()
-
-  if (state.status !== 'authenticated') return null
-
   return (
     <>
-      {/* Keyed by viewer, as `WorkDetail` keys it. */}
-      <WorkReadingStatus key={state.user.id} userId={state.user.id} workId="w-1" />
+      <ReadingStatusCard workId="w-1" />
       <ShelfReadingStatus workId="w-1" title="Кобзар" />
     </>
   )
@@ -636,16 +661,16 @@ describe('a confirmed save from the work page (canvas «Work Page upd»)', () =>
 
     renderApp({ Control: WorkPageAndShelf })
     await expectCounts(0, 1, 1)
-    await expectStatus(SHELF, 'Читаю')
+    await expectStatus(SHELF_CONTROL, 'Читаю')
 
-    const group = await screen.findByRole('radiogroup', { name: PANEL })
+    const group = await screen.findByRole('radiogroup', { name: CARD })
 
     expect(within(group).getByRole('radio', { name: 'Читаю' })).toBeChecked()
 
     await user.click(within(group).getByRole('radio', { name: 'Прочитано' }))
 
     expect(await screen.findByText('Збережено: «Прочитано».')).toBeInTheDocument()
-    await expectStatus(SHELF, 'Прочитано')
+    await expectStatus(SHELF_CONTROL, 'Прочитано')
     await expectCounts(0, 0, 2)
     expect(requests(STATUS_PATH, 'PUT')).toHaveLength(1)
   })
@@ -654,14 +679,14 @@ describe('a confirmed save from the work page (canvas «Work Page upd»)', () =>
     const user = userEvent.setup()
 
     renderApp({ Control: WorkPageAndShelf })
-    await expectStatus(SHELF, 'Читаю')
+    await expectStatus(SHELF_CONTROL, 'Читаю')
 
-    await chooseOption(user, SHELF, 'Не читав')
+    await SHELF_CONTROL.choose(user, 'Не прочитано')
 
     await waitFor(() => {
       expect(
-        within(screen.getByRole('radiogroup', { name: PANEL })).getByRole('radio', {
-          name: 'Не читав',
+        within(screen.getByRole('radiogroup', { name: CARD })).getByRole('radio', {
+          name: 'Не прочитано',
         }),
       ).toBeChecked()
     })

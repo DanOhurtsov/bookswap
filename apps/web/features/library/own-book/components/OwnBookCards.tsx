@@ -4,7 +4,6 @@ import { LockIcon } from 'lucide-react'
 import { SwitchRow } from '@/components/ui/switch'
 import { useToastManager } from '@/components/ui/toast'
 import { describeError } from '@/app/lib/api'
-import { ReadingStatusPanel } from '@/features/reading-status/index.client'
 import { nextOwnerStatus } from '@/features/library/own-library/index'
 import type { OwnCopy } from '@bookswap/shared'
 import type { AvailabilityView, CopyFact } from '../model/own-book-view'
@@ -49,18 +48,6 @@ export function AvailabilityCard({ copy, view, save }: AvailabilityCardProps) {
         </p>
       )}
     </section>
-  )
-}
-
-/**
- * «Мій статус читання» — the shared panel of the work (one status for every copy), framed as the
- * page's card. Its look inside is the reading-status feature's, shared with `/works/:id`.
- */
-export function ReadingCard({ workId }: { workId: string }) {
-  return (
-    <div className="own-book-card own-book-reading">
-      <ReadingStatusPanel workId={workId} />
-    </div>
   )
 }
 

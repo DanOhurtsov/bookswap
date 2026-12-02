@@ -3,28 +3,41 @@
 import { useId } from 'react'
 import { FormStatus } from '@/components/Form/FormStatus'
 import { READING_STATUS_LABELS, WAS_BORROWED_LABEL } from '@/app/lib/labels'
+import { useSession } from '@/app/lib/use-session'
 import { useReadingStatus } from '../model/use-reading-status'
 import { ReadingStatusSegments } from './ReadingStatusSegments'
 
 const HEADING = 'Мій статус читання'
 
-type WorkReadingStatusProps = {
-  /** The signed-in viewer: the work page renders this only below its session guard. */
-  userId: string
-  workId: string
+/**
+ * Stage 10 (10j.2, §0.15): the viewer's OWN reading status — one card on the work page and on the
+ * own-book page (canvas «Work Page upd»): the three choices as segments. The shelf cards keep
+ * `ShelfReadingStatus` — the same `useReadingStatus`, so a save in one place is seen in the others
+ * without a reload.
+ *
+ * Nobody else's status is shown here (R-8). Its failures stay inside this card: a status that
+ * cannot be loaded or saved must not take the rest of the page down with it.
+ */
+export function ReadingStatusCard({ workId }: { workId: string }) {
+  const { state: session } = useSession()
+
+  // Both pages render this only for a signed-in viewer; the check names that, so the body below has
+  // a real user id instead of a placeholder.
+  if (session.status !== 'authenticated') return null
+
+  // Keyed by viewer AND work: another account or a merge redirect is another private resource, so the
+  // old status (and any save still in flight) is dropped in the same render instead of lingering
+  // until a new GET lands.
+  return (
+    <ReadingStatusCardBody
+      key={`${session.user.id}:${workId}`}
+      userId={session.user.id}
+      workId={workId}
+    />
+  )
 }
 
-/**
- * Stage 10 (10j.2, §0.15): the viewer's OWN reading status on the work page (canvas «Work Page upd»):
- * the three choices as segments. The own-book page keeps `ReadingStatusPanel` and the shelf cards keep
- * `ShelfReadingStatus` — the same `useReadingStatus`, so a save here is seen there without a reload.
- *
- * Nobody else's status is shown here (R-8). Its failures stay inside this section: a status that
- * cannot be loaded or saved must not take the rest of the page down with it.
- *
- * Key it by viewer and work: another account or a merge redirect is another private resource.
- */
-export function WorkReadingStatus({ userId, workId }: WorkReadingStatusProps) {
+function ReadingStatusCardBody({ userId, workId }: { userId: string; workId: string }) {
   const { view, retryLoad, save, retrySave } = useReadingStatus({ userId, workId })
   const id = useId()
   const headingId = `${id}-heading`

@@ -16,8 +16,8 @@ type ReadingStatusSegmentsProps = {
 }
 
 /**
- * The reading status on the work page (canvas «Work Page upd»): three segments, native radios under
- * the labels — arrow keys move between them, the group is one Tab stop.
+ * The reading status on the work and own-book pages (canvas «Work Page upd»): three segments, native
+ * radios under the labels — arrow keys move between them, the group is one Tab stop.
  *
  * The radios are never disabled while a save is in flight: a disabled radio drops the keyboard focus to
  * the page. `useReadingStatus.save` already ignores a choice made while another one is being saved.

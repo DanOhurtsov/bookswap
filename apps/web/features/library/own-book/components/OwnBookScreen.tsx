@@ -8,6 +8,7 @@ import { FormStatus } from '@/components/Form/FormStatus'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useSession } from '@/app/lib/use-session'
 import { LoginLink, useGuestRedirect } from '@/app/lib/use-login-redirect'
+import { ReadingStatusCard } from '@/features/reading-status/index.client'
 import { toCopyHistoryView } from '../model/copy-history-view'
 import { toCopyPanel } from '../model/copy-panel'
 import { today } from '../model/day'
@@ -17,7 +18,7 @@ import { useCopyHistory, useOwnBook, type OwnBook } from '../model/use-own-book'
 import { CopyHistoryCard } from './CopyHistoryCard'
 import { CopyPanelCard } from './CopyPanelCard'
 import { EditCopyDialog } from './EditCopyDialog'
-import { AvailabilityCard, FactsCard, NoteCard, ReadingCard } from './OwnBookCards'
+import { AvailabilityCard, FactsCard, NoteCard } from './OwnBookCards'
 import { OwnBookHeader, OwnBookTrail } from './OwnBookHeader'
 
 function Shell({ children }: { children: ReactNode }) {
@@ -182,7 +183,8 @@ function OwnBookPage({ entryId, data, book, guestLoans }: OwnBookPageProps) {
             <CopyPanelCard copyId={entryId} panel={panel} onHandedOver={book.refresh} />
           </div>
           <div className="own-book-layout__reading">
-            <ReadingCard workId={view.workId} />
+            {/* The work's status (one for every copy): the same card as on `/works/:id`. */}
+            <ReadingStatusCard workId={view.workId} />
           </div>
           <div className="own-book-layout__facts">
             <FactsCard facts={view.facts} />

@@ -10049,25 +10049,6 @@ span.shelf-copy__name {
   padding-bottom: 8px;
 }
 
-/* The reading-status panel is the shared one; here it only loses its own spacing and heading size. */
-.own-book-reading > .friends-section {
-  margin: 0;
-}
-
-.own-book-reading > .friends-section > h2 {
-  margin-bottom: 12px;
-  font-size: 17px;
-  line-height: 24px;
-  font-weight: 600;
-}
-
-.own-book-reading .form__aside {
-  margin-bottom: 0;
-  color: var(--canvas-muted);
-  font-size: 13px;
-  line-height: 18px;
-}
-
 .own-book-facts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -10848,7 +10829,7 @@ a.own-book-history__row:focus-visible {
 }
 
 .work-card,
-.work-page .reading-status-panel {
+.reading-status-panel {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -10869,7 +10850,7 @@ a.own-book-history__row:focus-visible {
 }
 
 .work-card h2,
-.work-page .reading-status-panel h2 {
+.reading-status-panel h2 {
   margin: 0;
   font-size: 17px;
   line-height: 24px;
@@ -10922,7 +10903,7 @@ a.own-book-history__row:focus-visible {
 }
 
 .work-card .status,
-.work-page .reading-status-panel .status {
+.reading-status-panel .status {
   padding: 0;
   border: 0;
   font-size: 14px;
@@ -11175,7 +11156,7 @@ a.own-book-history__row:focus-visible {
   flex-basis: 100%;
 }
 
-/* --- «Мій статус читання» (`WorkReadingStatus`): the own-book page keeps its select panel --- */
+/* --- «Мій статус читання» (`ReadingStatusCard`): one card on the work and own-book pages --- */
 .reading-status-panel__head {
   margin-bottom: 8px;
 }
@@ -11543,7 +11524,7 @@ a.own-book-history__row:focus-visible {
   }
 
   .work-card,
-  .work-page .reading-status-panel {
+  .reading-status-panel {
     padding: 16px;
   }
 

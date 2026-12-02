@@ -13,7 +13,7 @@ import { READING_STATUS_LABELS } from '@/app/lib/labels'
 
 const OPTIONS = labelledOptions(READING_STATUS, READING_STATUS_LABELS)
 
-/** Shown while nothing is set — not «Не читав», which is a status of its own (BS-140). */
+/** Shown while nothing is set — not «Не прочитано», which is a status of its own (BS-140). */
 const READING_STATUS_PLACEHOLDER = 'Вказати статус читання'
 
 type ReadingStatusSelectProps = {
@@ -27,8 +27,9 @@ type ReadingStatusSelectProps = {
 }
 
 /**
- * The one control for a personal reading status, on the shelf cards and on both book pages. The list
- * opens in a portal, so its options are never inside a card and never reach the card's link.
+ * The compact control for a personal reading status on the shelf cards (both book pages show
+ * `ReadingStatusCard`). The list opens in a portal, so its options are never inside a card and never
+ * reach the card's link.
  */
 export function ReadingStatusSelect({
   id,
