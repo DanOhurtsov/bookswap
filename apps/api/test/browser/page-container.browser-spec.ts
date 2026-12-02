@@ -15,7 +15,9 @@ import { startWeb, stopWeb } from './web-server'
  * BS-133: one page geometry for the header and every page — at most 1440 CSS px wide INCLUDING the
  * gutters at any root font size, centred, the header's content edges on the page's content edges,
  * narrow forms (their width also gutters included) centred inside it, and no horizontal page scroll
- * at any width. The manual add form (canvas «Add Book Page NR») is a wide page with its own layout:
+ * at any width. The sign-in screens (canvas «Auth Page upd») are the exception: no app header, their
+ * own frame — the form alone on a phone, a 480 px card on a tablet, the brand panel beside a 400 px
+ * column on a desktop. The manual add form (canvas «Add Book Page NR») is a wide page with its own layout:
  * the form beside the preview on a desktop, the form alone in one column on a tablet and a phone.
  *
  * Geometry is the subject, so this runs in a real Chromium against the real web (`next dev`) and API
@@ -172,8 +174,8 @@ async function openContext(
   if (signedIn) {
     await page.goto(`${WEB_ORIGIN}/login`)
     await page.waitForLoadState('networkidle')
-    await page.getByLabel('Email').fill(viewer.email)
-    await page.getByLabel('Пароль').fill(VALID_PASSWORD)
+    await page.getByLabel('Електронна пошта').fill(viewer.email)
+    await page.getByLabel('Пароль', { exact: true }).fill(VALID_PASSWORD)
     await page.getByRole('button', { name: 'Увійти' }).click()
     await page.waitForURL((address) => !address.pathname.startsWith('/login'))
   }
@@ -437,20 +439,171 @@ async function visitManual(page: Page, theme: string): Promise<void> {
 }
 
 async function visit(page: Page, path: string, heading: string): Promise<Geometry> {
-  await page.goto(`${WEB_ORIGIN}${path}`)
-  await page.getByRole('heading', { level: 1, name: heading }).waitFor()
-  await page.waitForLoadState('networkidle')
+  await open(page, path, heading)
 
   return geometry(page)
 }
 
+async function open(page: Page, path: string, heading: string): Promise<void> {
+  await page.goto(`${WEB_ORIGIN}${path}`)
+  await page.getByRole('heading', { level: 1, name: heading }).waitFor()
+  await page.waitForLoadState('networkidle')
+}
+
+/** The sign-in frame (globals.css, `.auth-screen`), in CSS px as the canvas draws it. */
+const AUTH = {
+  /** The phone's side padding; the form has no card there. */
+  phonePadding: 24,
+  tabletCard: 480,
+  tabletCardPadding: 40,
+  desktopColumn: 400,
+  /** The form column's side padding beside the brand panel. */
+  desktopPadding: 32,
+  /** A card from this many rem of window width, the brand panel from the second. */
+  tabletFrom: 40,
+  desktopFrom: 64,
+} as const
+
+interface AuthGeometry {
+  viewport: number
+  rootFont: number
+  pageOverflow: number
+  theme: string
+  mains: number
+  /** App headers on the page: none on a sign-in screen. */
+  headers: number
+  /** `null` while the brand panel is not laid out (below a desktop). */
+  brand: Rect | null
+  card: Rect & { right: number; paddingLeft: number; paddingRight: number }
+  /** Fields, buttons and links that stick out of the card's content box. */
+  outsideCard: string[]
+}
+
+function authGeometry(page: Page): Promise<AuthGeometry> {
+  return page.evaluate((): AuthGeometry => {
+    const card = document.querySelector('.auth-card')
+    const brand = document.querySelector('.auth-brand')
+
+    if (card === null || brand === null) throw new Error('No sign-in frame')
+
+    const cardRect = card.getBoundingClientRect()
+    const cardStyle = getComputedStyle(card)
+    const paddingLeft = parseFloat(cardStyle.paddingLeft)
+    const paddingRight = parseFloat(cardStyle.paddingRight)
+    const brandRect = brand.getBoundingClientRect()
+
+    return {
+      viewport: document.documentElement.clientWidth,
+      rootFont: parseFloat(getComputedStyle(document.documentElement).fontSize),
+      pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
+      mains: document.querySelectorAll('main').length,
+      headers: document.querySelectorAll('[aria-label="Основні дії"]').length,
+      brand:
+        brandRect.width === 0
+          ? null
+          : {
+              left: brandRect.left,
+              right: brandRect.right,
+              top: brandRect.top,
+              width: brandRect.width,
+            },
+      card: {
+        left: cardRect.left,
+        right: cardRect.right,
+        top: cardRect.top,
+        width: cardRect.width,
+        paddingLeft,
+        paddingRight,
+      },
+      outsideCard: [...card.querySelectorAll('input, button, a')]
+        .filter((element) => {
+          const box = element.getBoundingClientRect()
+
+          return (
+            box.width > 0 &&
+            (box.left < cardRect.left + paddingLeft - 0.5 ||
+              box.right > cardRect.right - paddingRight + 0.5)
+          )
+        })
+        .map((element) => (element.textContent || element.tagName).slice(0, 60)),
+    }
+  })
+}
+
+/** The sign-in frame at this width: which layout, the column's width and centre, nothing outside. */
+function expectAuthScreen(found: AuthGeometry, theme: string): void {
+  expect(found.theme).toBe(theme)
+  expect(found.mains).toBe(1)
+  expect(found.headers).toBe(0)
+  expect(found.pageOverflow).toBe(0)
+  expect(found.outsideCard).toEqual([])
+
+  const viewport = found.viewport
+  const { card } = found
+
+  if (viewport >= AUTH.desktopFrom * found.rootFont) {
+    const brand = found.brand
+
+    if (brand === null) throw new Error('No brand panel on a desktop')
+
+    const half = viewport / 2
+
+    expect(Math.abs(brand.left)).toBeLessThan(EPSILON)
+    expect(Math.abs(brand.width - half)).toBeLessThan(EPSILON)
+    expect(
+      Math.abs(card.width - Math.min(AUTH.desktopColumn, half - 2 * AUTH.desktopPadding)),
+    ).toBeLessThan(EPSILON)
+    expect(Math.abs((card.left + card.right) / 2 - (half + viewport) / 2)).toBeLessThan(EPSILON)
+    expect([card.paddingLeft, card.paddingRight]).toEqual([0, 0])
+  } else if (viewport >= AUTH.tabletFrom * found.rootFont) {
+    expect(found.brand).toBeNull()
+    expect(
+      Math.abs(card.width - Math.min(AUTH.tabletCard, viewport - 2 * AUTH.phonePadding)),
+    ).toBeLessThan(EPSILON)
+    expect(Math.abs(card.left - (viewport - card.right))).toBeLessThan(EPSILON)
+    expect([card.paddingLeft, card.paddingRight]).toEqual([
+      AUTH.tabletCardPadding,
+      AUTH.tabletCardPadding,
+    ])
+  } else {
+    expect(found.brand).toBeNull()
+    expect(Math.abs(card.left - AUTH.phonePadding)).toBeLessThan(EPSILON)
+    expect(Math.abs(card.width - (viewport - 2 * AUTH.phonePadding))).toBeLessThan(EPSILON)
+    expect([card.paddingLeft, card.paddingRight]).toEqual([0, 0])
+  }
+}
+
+/** Every sign-in screen a guest can open without a token from a letter, plus the two without one. */
+const AUTH_SCREENS = [
+  ['/login', 'Вхід'],
+  ['/register', 'Реєстрація'],
+  ['/forgot-password', 'Відновлення пароля'],
+  ['/reset-password?token=browser-spec', 'Новий пароль'],
+  ['/reset-password', 'Посилання неповне'],
+  ['/verify-email', 'Посилання неповне'],
+  ['/verify-email?token=browser-spec', 'Підтвердження пошти'],
+] as const
+
+/** The guest page with a narrow form and the app header: the invitation page. */
+const NARROW_GUEST_PAGE = ['/invite', 'Запрошення до BookSwap'] as const
+
 describe('BS-133: shared page container', () => {
   for (const theme of THEMES) {
     for (const width of WIDTHS) {
-      it(`guest header and sign-in form, ${String(width)} px, ${theme} theme`, async () => {
+      it(`guest header and a narrow form, ${String(width)} px, ${theme} theme`, async () => {
         const page = await openContext(width, theme, false)
 
-        expectMeasuredPage(await visit(page, '/login', 'Вхід'), theme, NARROW_MEASURE)
+        expectMeasuredPage(await visit(page, ...NARROW_GUEST_PAGE), theme, NARROW_MEASURE)
+      })
+
+      it(`sign-in screens without the app header, ${String(width)} px, ${theme} theme`, async () => {
+        const page = await openContext(width, theme, false)
+
+        for (const [path, heading] of AUTH_SCREENS) {
+          await open(page, path, heading)
+          expectAuthScreen(await authGeometry(page), theme)
+        }
       })
 
       it(`signed-in header, wide pages and add-book forms, ${String(width)} px, ${theme} theme`, async () => {
@@ -492,10 +645,17 @@ describe('BS-133: shared page container', () => {
         const guest = await openContext(width, 'light', false, fontSize)
 
         try {
-          const login = await visit(guest, '/login', 'Вхід')
+          const narrow = await visit(guest, ...NARROW_GUEST_PAGE)
 
-          expect(login.rootFont).toBe(fontSize)
-          expectMeasuredPage(login, 'light', NARROW_MEASURE)
+          expect(narrow.rootFont).toBe(fontSize)
+          expectMeasuredPage(narrow, 'light', NARROW_MEASURE)
+
+          // The sign-in frame has no 1440 px cap: two halves of the window, the form column in px.
+          await open(guest, '/login', 'Вхід')
+          const signIn = await authGeometry(guest)
+
+          expect(signIn.rootFont).toBe(fontSize)
+          expectAuthScreen(signIn, 'light')
         } finally {
           // Each scenario owns its context: the font preference never reaches another test.
           await guest.context().close()
@@ -540,7 +700,7 @@ describe('BS-133: shared page container', () => {
         // The page may already be gone by then: nothing is left to answer.
         await route.continue().catch(() => undefined)
       })
-      await loading.goto(`${WEB_ORIGIN}/login`)
+      await loading.goto(`${WEB_ORIGIN}${NARROW_GUEST_PAGE[0]}`)
       await loading.locator('[aria-label="Основні дії"][aria-busy="true"]').waitFor()
       expectMeasuredPage(await geometry(loading), 'light', NARROW_MEASURE)
       release()

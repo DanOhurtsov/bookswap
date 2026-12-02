@@ -77,8 +77,8 @@ async function signedInState(): Promise<BrowserContextOptions['storageState']> {
 
   await page.goto(`${WEB_ORIGIN}/login`)
   await page.waitForLoadState('networkidle')
-  await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Пароль').fill(VALID_PASSWORD)
+  await page.getByLabel('Електронна пошта').fill(email)
+  await page.getByLabel('Пароль', { exact: true }).fill(VALID_PASSWORD)
   await page.getByRole('button', { name: 'Увійти' }).click()
   await page.waitForURL((address) => !address.pathname.startsWith('/login'))
 

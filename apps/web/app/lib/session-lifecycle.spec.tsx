@@ -123,7 +123,7 @@ it('логін через реальну LoginPage одразу оновлює �
 
   expect(await screen.findByText('Гість')).toBeInTheDocument()
 
-  await user.type(screen.getByLabelText('Email'), 'a@example.com')
+  await user.type(screen.getByLabelText('Електронна пошта'), 'a@example.com')
   await user.type(screen.getByLabelText('Пароль'), 'correct horse battery staple')
   await user.click(screen.getByRole('button', { name: 'Увійти' }))
 
@@ -219,8 +219,8 @@ it('реєстрація через реальну RegisterPage переводи
 
   expect(await screen.findByText('Гість')).toBeInTheDocument()
 
-  await user.type(screen.getByLabelText('Імʼя'), 'New Person')
-  await user.type(screen.getByLabelText('Email'), 'new@example.com')
+  await user.type(screen.getByLabelText('Імʼя та прізвище'), 'New Person')
+  await user.type(screen.getByLabelText('Електронна пошта'), 'new@example.com')
   await user.type(screen.getByLabelText('Пароль'), 'correct horse battery staple')
   await user.click(screen.getByRole('button', { name: 'Створити акаунт' }))
 
@@ -234,8 +234,8 @@ it('реєстрація через реальну RegisterPage переводи
 })
 
 it.each([
-  ['LoginPage', LoginPage, 'Email'],
-  ['RegisterPage', RegisterPage, 'Email'],
+  ['LoginPage', LoginPage, 'Електронна пошта'],
+  ['RegisterPage', RegisterPage, 'Електронна пошта'],
 ])(
   '%s: уже авторизований користувач перенаправляється на / без форми',
   async (_name, Page, fieldLabel) => {
@@ -278,7 +278,7 @@ it('затриманий GET, що завершується ПІСЛЯ login, н
     </SessionProvider>,
   )
 
-  await user.type(screen.getByLabelText('Email'), 'a@example.com')
+  await user.type(screen.getByLabelText('Електронна пошта'), 'a@example.com')
   await user.type(screen.getByLabelText('Пароль'), 'correct horse battery staple')
   await user.click(screen.getByRole('button', { name: 'Увійти' }))
 
