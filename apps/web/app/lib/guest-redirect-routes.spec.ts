@@ -29,7 +29,7 @@ const GUARDED: Record<string, string> = {
   '/u/[handle]': 'features/library/person-library/components/PersonScreen.tsx',
   '/users/[id]/library': 'features/library/person-library/components/PersonScreen.tsx',
   '/wishlist': 'app/(pages)/wishlist/page.tsx',
-  '/works/[id]': 'app/(pages)/works/[id]/page.tsx',
+  '/works/[id]': 'features/catalog/work/components/WorkScreen.tsx',
 }
 
 /** Signed-in pages that get there another way. */

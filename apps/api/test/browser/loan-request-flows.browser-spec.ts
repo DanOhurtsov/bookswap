@@ -20,7 +20,7 @@ import { startWeb, stopWeb } from './web-server'
 /**
  * Рішення PO від 10.11.2026: АВТОМАТИЧНИЙ браузерний e2e двох екранів запиту з макета канви —
  * відповіді власника на `/loans?loanId=` і запиту позичальника з бібліотеки друга `/u/<handle>`; issue
- * #87 — той самий запит із «Хто має цю книжку?» на сторінці твору `/works/<id>`. Реальні web
+ * #87 — той самий запит із «У друзів» (раніше «Хто має цю книжку?») на сторінці твору `/works/<id>`. Реальні web
  * (`next dev`) і API (`createTestApp` у цьому процесі) поверх тестової БД, справжній Chromium.
  * Відповіді продуктового API не підмінено, нічого не затримано.
  *
@@ -438,7 +438,7 @@ describe('запит позичальника: бібліотека друга /
   }
 })
 
-describe('запит з «Хто має цю книжку?»: сторінка твору /works/<id> (issue #87)', () => {
+describe('запит з «У друзів»: сторінка твору /works/<id> (issue #87)', () => {
   /** A long-named friend's long-titled book, asked for on the page of its work. */
   async function holdersOf(prefix: string) {
     const owner = await registerReader(`${prefix}-o`, LONG_NAME)
@@ -453,9 +453,10 @@ describe('запит з «Хто має цю книжку?»: сторінка �
   }
 
   function holders(page: Page) {
+    // Canvas «Work Page upd»: the block is «У друзів» (it was «Хто має цю книжку?»).
     return page
-      .locator('section.friends-section')
-      .filter({ has: page.getByRole('heading', { name: 'Хто має цю книжку?' }) })
+      .locator('section.work-friends')
+      .filter({ has: page.getByRole('heading', { name: 'У друзів', exact: true }) })
   }
 
   async function openWork(page: Page, borrower: Reader, workId: string): Promise<void> {
@@ -659,12 +660,13 @@ describe('запит з «Хто має цю книжку?»: сторінка �
       await page.keyboard.press('Enter')
       await outcome.waitFor({ state: 'detached' })
 
-      // The re-read copy can no longer be asked for: the focus stays on its own line.
-      const copyLine = holders(page).locator('li.copy > .book__meta').first()
+      // The re-read copy can no longer be asked for, and the row says the request went out; the focus
+      // stays on the copy's own status line.
+      const copyLine = holders(page).locator('.work-friend__status').first()
 
       expect(await holders(page).getByRole('button', { name: 'Попросити' }).count()).toBe(0)
-      expect(await holders(page).getByText('Зараз попросити не можна.').count()).toBe(1)
-      await page.waitForFunction(() => document.activeElement?.matches('li.copy > .book__meta'))
+      expect(await holders(page).getByText('Запит надіслано', { exact: true }).count()).toBe(1)
+      await page.waitForFunction(() => document.activeElement?.matches('.work-friend__status'))
       expect(await copyLine.evaluate((element) => element === document.activeElement)).toBe(true)
     })
   }

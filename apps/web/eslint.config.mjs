@@ -8,6 +8,7 @@ import { buildFeatureBoundaryConfig } from './eslint-feature-boundaries.mjs'
 const KNOWN_FEATURES = [
   'features/catalog/add-book',
   'features/catalog/correction',
+  'features/catalog/work',
   'features/library/csv-import',
   'features/library/activation',
   'features/library/own-library',

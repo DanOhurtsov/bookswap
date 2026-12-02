@@ -14,14 +14,14 @@ import type {
   WorkHoldersResponse,
 } from '@bookswap/shared'
 import { withQueryClient } from '@/app/lib/test-query-client'
-import { chooseOption } from '@/components/Form/test-choose-option'
 import WorkPage from './page'
 
 /**
  * RS14/RS15 (10j.2) on the real work page: the viewer's own status next to the unchanged
  * holders block and the transfer history renamed «Хто брав цю книжку» (Q16). Only the HTTP
- * client is mocked; the panels are real. BS-140: the status is one select instead of three
- * `aria-pressed` buttons — the same checks, read from the select.
+ * client is mocked; the panels are real. BS-140 made the status one select; the redesign (canvas
+ * «Work Page upd») made it three radios in a group — the same checks, read from the group. The
+ * holders block is «У друзів» now (it was «Хто має цю книжку?»).
  */
 
 jest.mock('@/app/lib/api', () => {
@@ -53,6 +53,23 @@ const { apiRequest, apiRequestWithRedirect } = jest.requireMock<{
   apiRequest: jest.Mock
   apiRequestWithRedirect: jest.Mock
 }>('@/app/lib/api')
+
+/** The label of the chosen radio in the work page's status group; `''` when nothing is chosen. */
+function shownStatus(field: string): string {
+  const group = screen.getByRole('radiogroup', { name: field })
+
+  return group.querySelector('input:checked')?.closest('label')?.textContent ?? ''
+}
+
+async function chooseStatus(
+  user: ReturnType<typeof userEvent.setup>,
+  field: string,
+  label: string,
+): Promise<void> {
+  await user.click(
+    within(screen.getByRole('radiogroup', { name: field })).getByRole('radio', { name: label }),
+  )
+}
 
 function apiError(message: string): ApiRequestError {
   return new ApiRequestError(503, { code: 'INTERNAL_ERROR', message })
@@ -178,7 +195,7 @@ function section(heading: string): HTMLElement {
 }
 
 describe('Work page: own reading status and «Хто брав цю книжку» (RS14, RS15, Q16)', () => {
-  it('names the history «Хто брав цю книжку», keeps «Хто має цю книжку?» and both current and past loans', async () => {
+  it('names the history «Хто брав цю книжку», keeps the holders block «У друзів» and both current and past loans', async () => {
     render(withQueryClient(<WorkPage />))
 
     const historyHeading = await screen.findByRole('heading', { name: 'Хто брав цю книжку' })
@@ -189,7 +206,7 @@ describe('Work page: own reading status and «Хто брав цю книжку�
     expect(within(historySection).getByText(/Повернено · Олена у Тарас/)).toBeInTheDocument()
 
     expect(await screen.findByRole('link', { name: 'Тарас' })).toHaveAttribute('href', '/u/taras')
-    expect(section('Хто має цю книжку?')).toBeInTheDocument()
+    expect(section('У друзів')).toBeInTheDocument()
 
     // The history API is untouched: same path, no reading fields on it (R-8).
     expect(apiRequest).toHaveBeenCalledWith('/works/w-1/history', expect.anything())
@@ -201,14 +218,17 @@ describe('Work page: own reading status and «Хто брав цю книжку�
 
     render(withQueryClient(<WorkPage />))
 
-    expect(await screen.findByRole('combobox', { name: FIELD })).toHaveTextContent('Не читав')
-    expect(screen.getAllByRole('combobox', { name: FIELD })).toHaveLength(1)
+    expect(await screen.findByRole('radiogroup', { name: FIELD })).toBeInTheDocument()
+    await waitFor(() => {
+      expect(shownStatus(FIELD)).toBe('Не читав')
+    })
+    expect(screen.getAllByRole('radiogroup', { name: FIELD })).toHaveLength(1)
     expect(within(section('Мій статус читання')).getByText('Була позичена')).toBeInTheDocument()
 
-    await chooseOption(user, FIELD, 'Прочитано')
+    await chooseStatus(user, FIELD, 'Прочитано')
 
     expect(await screen.findByText('Збережено: «Прочитано».')).toBeInTheDocument()
-    expect(screen.getByRole('combobox', { name: FIELD })).toHaveTextContent('Прочитано')
+    expect(shownStatus(FIELD)).toBe('Прочитано')
     expect(apiRequest).toHaveBeenCalledWith('/me/reading-statuses/w-1', {
       method: 'PUT',
       body: { status: 'READ' },
@@ -274,11 +294,14 @@ describe('Work page: own reading status and «Хто брав цю книжку�
     })
 
     const { rerender } = render(withQueryClient(<WorkPage />))
-    expect(await screen.findByRole('combobox', { name: FIELD })).toHaveTextContent('Прочитано')
+    await screen.findByRole('radiogroup', { name: FIELD })
+    await waitFor(() => {
+      expect(shownStatus(FIELD)).toBe('Прочитано')
+    })
     expect(within(section('Мій статус читання')).getByText('Була позичена')).toBeInTheDocument()
 
     // A starts a save that is still in flight when the identity changes.
-    await chooseOption(user, FIELD, 'Читаю')
+    await chooseStatus(user, FIELD, 'Читаю')
     expect(screen.getByText('Зберігаю…')).toBeInTheDocument()
 
     sessionUserId = 'b'
@@ -288,7 +311,7 @@ describe('Work page: own reading status and «Хто брав цю книжку�
     const panel = section('Мій статус читання')
 
     expect(within(panel).getByText('Завантажую статус…')).toBeInTheDocument()
-    expect(within(panel).queryByRole('combobox', { name: FIELD })).toBeNull()
+    expect(within(panel).queryByRole('radiogroup', { name: FIELD })).toBeNull()
     expect(within(panel).queryByText('Була позичена')).toBeNull()
     expect(within(panel).queryByText('Зберігаю…')).toBeNull()
     await waitFor(() => {
@@ -302,8 +325,10 @@ describe('Work page: own reading status and «Хто брав цю книжку�
       await Promise.resolve()
     })
 
-    expect(await screen.findByRole('combobox', { name: FIELD })).toHaveTextContent('Не читав')
-    expect(screen.getByRole('combobox', { name: FIELD })).not.toHaveTextContent('Читаю')
+    await screen.findByRole('radiogroup', { name: FIELD })
+    await waitFor(() => {
+      expect(shownStatus(FIELD)).toBe('Не читав')
+    })
     expect(screen.queryByText(/Збережено/)).toBeNull()
     expect(within(section('Мій статус читання')).queryByText('Була позичена')).toBeNull()
   })

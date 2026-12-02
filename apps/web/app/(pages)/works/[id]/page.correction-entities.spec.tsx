@@ -25,10 +25,14 @@ import WorkPage from './page'
  */
 
 // Holders have their own component tests; here the work's own fetch sequence is the subject.
-jest.mock('@/features/network/index.client', () => ({ HoldersPanel: () => null }))
+// The page reads the holders itself (`useWorkHolders`) to count friends per edition; never answered here.
+jest.mock('@/features/network/index.client', () => ({
+  HoldersPanel: () => null,
+  useWorkHolders: () => ({ state: { status: 'loading' }, reload: jest.fn() }),
+}))
 // The reading-status panel has its own specs (page.reading-status.spec.tsx); its GET would shift
 // the `mockImplementationOnce` order these tests rely on.
-jest.mock('@/features/reading-status/index.client', () => ({ ReadingStatusPanel: () => null }))
+jest.mock('@/features/reading-status/index.client', () => ({ WorkReadingStatus: () => null }))
 
 jest.mock('@/app/lib/api', () => {
   const actual = jest.requireActual<typeof import('@/app/lib/api')>('@/app/lib/api')
@@ -134,13 +138,20 @@ beforeEach(() => {
   })
 })
 
+/** The translation row's read line (canvas «Work Page upd»): «перекладач · рік · …». */
+function translatorLine(translator: string) {
+  return (_: string, element: Element | null): boolean =>
+    element?.classList.contains('work-row__line') === true &&
+    element.textContent.startsWith(`${translator} ·`)
+}
+
 it('capabilities: Work без canEditWork не показує кнопку правки твору', async () => {
   mockApiRequestWithRedirect.mockResolvedValue({ data: detail(), redirected: false })
 
   render(withQueryClient(<WorkPage />))
 
   expect(await screen.findByRole('heading', { name: 'Кобзар' })).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Виправити метадані твору' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Виправити дані твору' })).not.toBeInTheDocument()
 })
 
 it("переклад: зберегти → нове ім'я перекладача видно; звіряється revision перекладу, не Work", async () => {
@@ -185,8 +196,8 @@ it("переклад: зберегти → нове ім'я перекладач
   await waitFor(() => {
     expect(screen.getByText('Збережено.')).toBeInTheDocument()
   })
-  // The open form shows the draft as text too — the card's own title is what must update.
-  expect(await screen.findByText('Jane Weston', { selector: '.book__title' })).toBeInTheDocument()
+  // The open form shows the draft as text too — the row's own line is what must update.
+  expect(await screen.findByText(translatorLine('Jane Weston'))).toBeInTheDocument()
 })
 
 it('видання: зберегти → нове видавництво видно; звіряється revision видання, не Work', async () => {
@@ -289,7 +300,7 @@ it(
     await user.click(screen.getByRole('button', { name: 'Зберегти' }))
 
     await waitFor(() => {
-      expect(screen.getByText('Jane Weston II', { selector: '.book__title' })).toBeInTheDocument()
+      expect(screen.getByText(translatorLine('Jane Weston II'))).toBeInTheDocument()
     })
   },
 )

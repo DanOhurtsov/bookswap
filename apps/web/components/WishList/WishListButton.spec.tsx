@@ -70,7 +70,7 @@ function item(): WishlistItem {
   return { id: 'item-1', workId: work.id, work, authors, createdAt: '2024-06-01T00:00:00.000Z' }
 }
 
-it('початковий add: поки POST висить — заблокована «Додаю…»; після успіху — активна «Прибрати з вішлиста»', async () => {
+it('початковий add: поки POST висить — заблокована «Додаю…»; після успіху — активна «У вішлісті»', async () => {
   const user = userEvent.setup()
   const store: WishlistItem[] = []
   let resolvePost: () => void = () => undefined
@@ -96,11 +96,14 @@ it('початковий add: поки POST висить — заблокова�
 
   render(<Harness />)
 
-  const addButton = await screen.findByRole('button', { name: 'Додати у вішлист' })
+  const addButton = await screen.findByRole('button', { name: 'У вішліст' })
+
+  // Canvas «Work Page upd»: a toggle, not pressed while the work is not in the wishlist.
+  expect(addButton).toHaveAttribute('aria-pressed', 'false')
   await user.click(addButton)
 
   // Оптимістично: member уже true (рядок з'явився б у списку), POST ще
-  // летить — саме тому напис «Додаю…», а не «Прибрати з вішлиста».
+  // летить — саме тому напис «Додаю…», а не «У вішлісті».
   const pendingButton = await screen.findByRole('button', { name: 'Додаю…' })
 
   expect(pendingButton).toBeDisabled()
@@ -109,12 +112,13 @@ it('початковий add: поки POST висить — заблокова�
 
   // Після успіху й фонового reload() лишається той самий стан, уже не busy —
   // тепер уже за справжніми даними сервера, а не за оптимістичним оверлеєм.
-  const resolvedButton = await screen.findByRole('button', { name: 'Прибрати з вішлиста' })
+  const resolvedButton = await screen.findByRole('button', { name: 'У вішлісті' })
 
   expect(resolvedButton).not.toBeDisabled()
+  expect(resolvedButton).toHaveAttribute('aria-pressed', 'true')
 })
 
-it('add провалюється — відкат до «Додати у вішлист» і повідомлення про помилку', async () => {
+it('add провалюється — відкат до «У вішліст» і повідомлення про помилку', async () => {
   const user = userEvent.setup()
   let rejectPost: (error: Error) => void = () => undefined
 
@@ -136,7 +140,7 @@ it('add провалюється — відкат до «Додати у віш�
 
   render(<Harness />)
 
-  const addButton = await screen.findByRole('button', { name: 'Додати у вішлист' })
+  const addButton = await screen.findByRole('button', { name: 'У вішліст' })
   await user.click(addButton)
 
   // Оптимістично: видно зміну одразу, POST ще летить.
@@ -145,7 +149,7 @@ it('add провалюється — відкат до «Додати у віш�
   rejectPost(new Error('boom'))
 
   // Сервер відмовив — відкат до попереднього стану й повідомлення про помилку.
-  await screen.findByRole('button', { name: 'Додати у вішлист' })
+  await screen.findByRole('button', { name: 'У вішліст' })
   await screen.findByText(/Не вдалося звʼязатися з API/)
 })
 
@@ -154,7 +158,7 @@ it('add провалюється — відкат до «Додати у віш�
  * повинна «зависати» на busy-написі, поки летить лише фонове підтвердження
  * (`GET`), яке тут навмисно провалюється.
  */
-it('committed add + невдалий confirmation reload → кнопка показує «Прибрати з вішлиста», не busy', async () => {
+it('committed add + невдалий confirmation reload → кнопка показує «У вішлісті», не busy', async () => {
   const user = userEvent.setup()
   let getCallCount = 0
   let resolvePost: () => void = () => undefined
@@ -184,7 +188,7 @@ it('committed add + невдалий confirmation reload → кнопка пок
 
   render(<Harness />)
 
-  const addButton = await screen.findByRole('button', { name: 'Додати у вішлист' })
+  const addButton = await screen.findByRole('button', { name: 'У вішліст' })
   await user.click(addButton)
 
   const pendingButton = await screen.findByRole('button', { name: 'Додаю…' })
@@ -195,13 +199,13 @@ it('committed add + невдалий confirmation reload → кнопка пок
 
   // Mutation успішна (committed), confirmation reload провалюється — кнопка
   // показує РЕЗУЛЬТАТ дії, а не висить на busy-написі.
-  const resolvedButton = await screen.findByRole('button', { name: 'Прибрати з вішлиста' })
+  const resolvedButton = await screen.findByRole('button', { name: 'У вішлісті' })
 
   expect(resolvedButton).not.toBeDisabled()
   expect(screen.queryByRole('button', { name: 'Додаю…' })).not.toBeInTheDocument()
 })
 
-it('committed remove + невдалий confirmation reload → кнопка показує «Додати у вішлист», не busy', async () => {
+it('committed remove + невдалий confirmation reload → кнопка показує «У вішліст», не busy', async () => {
   const user = userEvent.setup()
   const store: WishlistItem[] = [item()]
   let getCallCount = 0
@@ -233,7 +237,7 @@ it('committed remove + невдалий confirmation reload → кнопка п�
 
   render(<Harness />)
 
-  const removeButton = await screen.findByRole('button', { name: 'Прибрати з вішлиста' })
+  const removeButton = await screen.findByRole('button', { name: 'У вішлісті' })
   await user.click(removeButton)
 
   // Оптимістично member стає false одразу — рядок щойно «зник», тож напис
@@ -244,7 +248,7 @@ it('committed remove + невдалий confirmation reload → кнопка п�
 
   resolveDelete()
 
-  const resolvedButton = await screen.findByRole('button', { name: 'Додати у вішлист' })
+  const resolvedButton = await screen.findByRole('button', { name: 'У вішліст' })
 
   expect(resolvedButton).not.toBeDisabled()
   expect(screen.queryByRole('button', { name: 'Прибираю…' })).not.toBeInTheDocument()
@@ -290,13 +294,13 @@ it('committed add після невдалого reload → inverse remove pendin
 
   render(<Harness />)
 
-  const addButton = await screen.findByRole('button', { name: 'Додати у вішлист' })
+  const addButton = await screen.findByRole('button', { name: 'У вішліст' })
   await user.click(addButton)
 
   resolvePost()
 
   // committed add(A), НЕ reconciled — confirmation reload провалився.
-  const committedButton = await screen.findByRole('button', { name: 'Прибрати з вішлиста' })
+  const committedButton = await screen.findByRole('button', { name: 'У вішлісті' })
 
   await user.click(committedButton)
 
@@ -343,13 +347,13 @@ it('committed remove після невдалого reload → inverse add pendin
 
   render(<Harness />)
 
-  const removeButton = await screen.findByRole('button', { name: 'Прибрати з вішлиста' })
+  const removeButton = await screen.findByRole('button', { name: 'У вішлісті' })
   await user.click(removeButton)
 
   resolveDelete()
 
   // committed remove(A), НЕ reconciled — confirmation reload провалився.
-  const committedButton = await screen.findByRole('button', { name: 'Додати у вішлист' })
+  const committedButton = await screen.findByRole('button', { name: 'У вішліст' })
 
   await user.click(committedButton)
 

@@ -9,3 +9,5 @@ export {
   type RequestOutcome,
 } from './components/NetworkCopyActions'
 export { createInviteLink } from './api/network-requests'
+export { useWorkHolders, type HoldersState } from './model/use-holders'
+export { friendsByEdition, friendsByText } from './model/holders-view'
