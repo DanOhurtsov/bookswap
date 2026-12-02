@@ -18,6 +18,13 @@ export type BarcodeScannerPanelProps = {
   onValidIsbn: (isbn: string) => void
   /** The scan button's look: solid beside the search input, ghost among a form's quiet actions. */
   variant?: 'default' | 'ghost'
+  /**
+   * A visible caption beside the icon (the catalog's «Сканувати ISBN»); it is then the button's name
+   * too. Without it the button is the icon square of the add-book search.
+   */
+  label?: string
+  /** Classes of the scan button, for a page that draws it its own way. */
+  className?: string
   /** Test-only injection, forwarded verbatim to `startBarcodeScanner`. */
   loadScannerModules?: StartScannerOptions['loadScannerModules']
 }
@@ -47,6 +54,8 @@ const ERROR_MESSAGES: Record<BarcodeScanErrorReason, string> = {
 export function BarcodeScannerPanel({
   onValidIsbn,
   variant = 'default',
+  label,
+  className,
   loadScannerModules,
 }: BarcodeScannerPanelProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
@@ -105,17 +114,25 @@ export function BarcodeScannerPanel({
     <div className="contents">
       {/* Корінь — `display: contents`: кнопка стає клітинкою ряду пошуку поруч з інпутом, а помилка
           розтягується під ним на всю ширину. Камера відкривається попапом поверх сторінки. */}
-      <Button
-        type="button"
-        variant={variant}
-        size="icon"
-        className="size-11 cursor-pointer"
-        aria-label={startLabel}
-        title={startLabel}
-        onClick={handleStart}
-      >
-        <ScanBarcodeIcon aria-hidden="true" className="size-4" />
-      </Button>
+      {label === undefined ? (
+        <Button
+          type="button"
+          variant={variant}
+          size="icon"
+          className="size-11 cursor-pointer"
+          aria-label={startLabel}
+          title={startLabel}
+          onClick={handleStart}
+        >
+          <ScanBarcodeIcon aria-hidden="true" className="size-4" />
+        </Button>
+      ) : (
+        // The caption may be hidden on a phone, so the name is given outright, not left to the text.
+        <button type="button" className={className} aria-label={label} onClick={handleStart}>
+          <ScanBarcodeIcon aria-hidden="true" />
+          <span data-slot="scan-label">{label}</span>
+        </button>
+      )}
 
       <Dialog
         open={isActive}

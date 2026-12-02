@@ -88,7 +88,7 @@ beforeAll(async () => {
   const owner = await registerAccount(app, 'br-container-owner')
 
   await befriend(app, owner, viewer.account)
-  // A friend's copy for «Доступні від друзів», the viewer's own one for the shelf and add search.
+  // A friend's copy for the catalog's results, the viewer's own one for the shelf and add search.
   await createLongTitleCopy(owner)
   edition = await createLongTitleCopy(viewer.account)
 }, 240_000)
@@ -611,9 +611,9 @@ describe('BS-133: shared page container', () => {
         const add = new URLSearchParams({ q: token })
         const refine = new URLSearchParams(edition)
 
-        // Wide: the library, «Доступні від друзів» with a friend's long title, add-book results.
+        // Wide: the library, the catalog with a friend's long title, add-book results.
         expectWidePage(await visit(page, '/library', 'Моя бібліотека'), theme)
-        expectWidePage(await visit(page, `/catalog?q=${token}`, 'Доступні від друзів'), theme)
+        expectWidePage(await visit(page, `/catalog?q=${token}`, 'Каталог'), theme)
         await page
           .getByRole('link', { name: new RegExp(token) })
           .first()

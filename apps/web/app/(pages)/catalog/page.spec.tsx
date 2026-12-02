@@ -92,6 +92,29 @@ function response(overrides: Partial<CatalogDiscoveryResponse> = {}): CatalogDis
   }
 }
 
+/** The search field: Enter in it is the explicit search that «Знайти» was before the canvas. */
+const searchField = () => screen.getByRole('searchbox', { name: 'Назва, автор або ISBN' })
+const pressEnter = () => userEvent.type(searchField(), '{Enter}')
+
+/**
+ * The overview opens pages 1 to `page` of the address as one grid: each page answers with its own work,
+ * page 1 with «Тигролови».
+ */
+function overviewPages() {
+  apiRequest.mockImplementation((path: string) => {
+    const page = Number(new URLSearchParams(path.split('?')[1]).get('page'))
+    const work = {
+      ...candidate.work,
+      id: `work-p${String(page)}`,
+      title: `Книжка сторінки ${String(page)}`,
+    }
+
+    return Promise.resolve(
+      response({ page, results: [page === 1 ? candidate : { ...candidate, work }] }),
+    )
+  })
+}
+
 function renderAt(search = 'q=Тигролови') {
   parameters = new URLSearchParams(search)
   return render(withQueryClient(<CatalogPage />))
@@ -177,12 +200,12 @@ it('keeps the page size selector and links on the owned-copy results', async () 
   )
 })
 
-it('retries the same search when Find is pressed again after a failure', async () => {
+it('retries the same search when Enter is pressed again after a failure', async () => {
   apiRequest.mockRejectedValueOnce(new Error('Мережа'))
   renderAt()
 
   expect(await screen.findByRole('alert')).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'Знайти' }))
+  await pressEnter()
 
   await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(2))
   expect(await screen.findByRole('link', { name: 'Тигролови' })).toBeInTheDocument()
@@ -192,8 +215,10 @@ it('offers adding a copy when nobody in the selected scope has one', async () =>
   apiRequest.mockResolvedValue(response({ results: [], total: 0 }))
   renderAt()
 
-  expect(await screen.findByText(/доступних примірників не знайшлося/)).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Додати свою книжку' })).toHaveAttribute(
+  expect(
+    await screen.findByText('Серед доступного в друзів нічого не знайдено за «Тигролови».'),
+  ).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Додати в каталог' })).toHaveAttribute(
     'href',
     '/catalog/new?q=%D0%A2%D0%B8%D0%B3%D1%80%D0%BE%D0%BB%D0%BE%D0%B2%D0%B8',
   )
@@ -207,12 +232,22 @@ it('browses the circle without any text and shows filters', async () => {
     '/catalog/discover?page=1&pageSize=12&scope=CIRCLE&availability=AVAILABLE&translation=ANY',
     expect.any(Object),
   )
-  expect(screen.getByRole('combobox', { name: 'Доступність' })).toHaveTextContent('Лише доступні')
+  expect(screen.getByRole('heading', { name: 'Доступні від друзів' })).toBeInTheDocument()
+  expect(
+    within(screen.getByRole('group', { name: 'Доступність' })).getByRole('button', {
+      name: 'Лише доступні',
+    }),
+  ).toHaveAttribute('aria-pressed', 'true')
   expect(screen.getByRole('combobox', { name: 'Мова' })).toHaveTextContent('Будь-яка')
-  expect(screen.getByRole('combobox', { name: 'Переклад' })).toHaveTextContent('Будь-який')
+  expect(
+    within(screen.getByRole('group', { name: 'Переклад' })).getByRole('button', {
+      name: 'Будь-який',
+    }),
+  ).toHaveAttribute('aria-pressed', 'true')
 })
 
 it('reads filters from the address, sends them, and resets the page when one changes', async () => {
+  overviewPages()
   renderAt('language=uk&translation=TRANSLATED&availability=ANY&page=3')
 
   await screen.findByRole('link', { name: 'Тигролови' })
@@ -229,6 +264,7 @@ it('reads filters from the address, sends them, and resets the page when one cha
 it('offers by name only the languages the API accepts; «Будь-яка» drops the filter (BS-92)', async () => {
   const user = userEvent.setup()
 
+  overviewPages()
   renderAt('language=pl&page=2')
   await screen.findByRole('link', { name: 'Тигролови' })
   const requests = apiRequest.mock.calls.length
@@ -541,12 +577,12 @@ describe('issue #87: the list read again after a request', () => {
       expect(posts()).toHaveLength(1)
     })
 
-    it('«Знайти» after it still searches from scratch: the kept list goes, a failure is the search’s own', async () => {
+    it('Enter after it still searches from scratch: the kept list goes, a failure is the search’s own', async () => {
       const list = sentThenFailing()
 
       await send()
       await screen.findByRole('alert')
-      await userEvent.click(screen.getByRole('button', { name: 'Знайти' }))
+      await pressEnter()
 
       expect(await screen.findByRole('button', { name: 'Спробувати ще раз' })).toBeInTheDocument()
       expect(screen.queryByRole('link', { name: 'Тигролови' })).not.toBeInTheDocument()
@@ -561,12 +597,12 @@ describe('issue #87: the list read again after a request', () => {
     })
   })
 
-  it('a repeated «Знайти» still searches from scratch', async () => {
+  it('a repeated Enter still searches from scratch', async () => {
     const list = readAgainOnRelease(() => Promise.resolve({ loan: { id: 'loan-1' } }))
 
     renderAt('q=Тигролови')
     await screen.findByRole('link', { name: 'Тигролови' })
-    await userEvent.click(screen.getByRole('button', { name: 'Знайти' }))
+    await pressEnter()
 
     expect(await screen.findByText('Шукаю…')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Тигролови' })).not.toBeInTheDocument()
@@ -603,7 +639,7 @@ describe('issue #87: LOAN_COPY_UNAVAILABLE — the explanation first, the list a
     await screen.findByRole('heading', { name: 'Книжку зараз не можна попросити' })
   }
 
-  const empty = 'Серед ваших книжок і книжок друзів доступних примірників не знайшлося.'
+  const empty = 'Серед доступного в друзів нічого не знайдено за «Тигролови».'
 
   it.each([
     [
@@ -732,7 +768,7 @@ describe('issue #87: LOAN_COPY_UNAVAILABLE — the explanation first, the list a
 
       expect(copyLine()).toHaveFocus()
 
-      const field = screen.getByRole('textbox', { name: /Назва, автор або ISBN/ })
+      const field = searchField()
 
       await userEvent.click(field)
       answer(response({ results: [], total: 0 }))
@@ -800,12 +836,22 @@ describe('BS-134: the grid and the two pages ahead', () => {
     })
   }
 
-  it('shows the results as the shared result grid', async () => {
+  it('shows the results as rows: the work is one link, «Відкрити» its own stop, the owners under them', async () => {
     renderAt()
 
-    const card = (await screen.findByRole('link', { name: 'Тигролови' })).closest('li')
+    const link = await screen.findByRole('link', { name: 'Тигролови' })
+    const row = link.closest('li')!
 
-    expect(card?.closest('.result-grid')).not.toBeNull()
+    expect(link).toHaveAttribute('href', '/works/work-1')
+    expect(link).toHaveAccessibleDescription(
+      'Іван Багряний · 1944 · Доступно видань: 1 У друзів: 1',
+    )
+    expect(within(row).getByRole('link', { name: 'Відкрити: Тигролови' })).toHaveAttribute(
+      'href',
+      '/works/work-1',
+    )
+    expect(within(row).getByRole('button', { name: 'Попросити' })).toBeInTheDocument()
+    expect(screen.getByText('Знайдено: 1 книжка')).toHaveAttribute('aria-live', 'polite')
   })
 
   it('loads 2 and then 3 in the background; on page 2 it reuses them and only asks 4', async () => {

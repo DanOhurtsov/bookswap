@@ -17,8 +17,9 @@ import { startWeb, stopWeb } from './web-server'
 /**
  * Vertical search cards (docs/plan/vertical-search-cards.md): the cover on top in one box, then the title,
  * the author and the year, then «+» at the bottom of the card. On `/catalog/new` «+», the title and the
- * cover open the result's dialog and send nothing; `/catalog` keeps its link, editions, owners and the
- * loan request in the same vertical card.
+ * cover open the result's dialog and send nothing. `/catalog` left the vertical card in its canvas
+ * redesign («Catalog Page upd»): a row per work — the cover beside the text, the link to the work and
+ * «Відкрити», and under them the owners with the loan request.
  *
  * Real Chromium, real web (`next dev`) and API (`createTestApp` in this process) over the test database.
  * Stand-ins: the external title search sources and the ISBN lookup are in-process fakes with fixed
@@ -445,10 +446,73 @@ function cards(page: Page, withPlus: boolean): Promise<Cards> {
   }, withPlus)
 }
 
+interface CatalogRows {
+  pageOverflow: number
+  cards: number
+  overflowing: string[]
+  /** Rows whose cover is not left of the text, or whose title and details overlap. */
+  misplaced: string[]
+  coverBoxes: string[]
+}
+
+/** The result rows of `/catalog`: the cover beside the text, the lines apart, nothing sticking out. */
+function catalogRows(page: Page): Promise<CatalogRows> {
+  return page.evaluate((): CatalogRows => {
+    const list = document.querySelector('.catalog-rows')
+
+    if (list === null) throw new Error('No result rows')
+
+    const listRect = list.getBoundingClientRect()
+    const items = [...list.querySelectorAll<HTMLElement>(":scope > li[data-slot='result-card']")]
+    const overflowing: string[] = []
+    const misplaced: string[] = []
+
+    for (const row of items) {
+      const rect = row.getBoundingClientRect()
+      const name = (row.textContent ?? '').slice(0, 40)
+
+      if (rect.left < listRect.left - 0.5 || rect.right > listRect.right + 0.5) {
+        overflowing.push(`row: ${name}`)
+      }
+      if (row.scrollWidth > row.clientWidth) overflowing.push(`scroll: ${name}`)
+      for (const inner of row.querySelectorAll('*')) {
+        const box = inner.getBoundingClientRect()
+
+        if (box.width > 0 && (box.left < rect.left - 0.5 || box.right > rect.right + 0.5)) {
+          overflowing.push(`inside: ${(inner.textContent ?? inner.tagName).slice(0, 40)}`)
+        }
+      }
+
+      const cover = row.querySelector('.catalog-row__cover')?.getBoundingClientRect()
+      const title = row.querySelector('.catalog-row__title')?.getBoundingClientRect()
+      const details = row.querySelector('.catalog-row__details')?.getBoundingClientRect()
+
+      if (cover === undefined || title === undefined || details === undefined) {
+        misplaced.push(`structure: ${name}`)
+        continue
+      }
+      if (cover.right > title.left + 0.5) misplaced.push(`cover not beside: ${name}`)
+      if (details.top < title.bottom - 0.5) misplaced.push(`lines overlap: ${name}`)
+    }
+
+    return {
+      pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      cards: items.length,
+      overflowing,
+      misplaced,
+      coverBoxes: [...list.querySelectorAll('.catalog-row__cover > .shelf-cover')].map((cover) => {
+        const box = cover.getBoundingClientRect()
+
+        return `${String(Math.round(box.width))}×${String(Math.round(box.height))}`
+      }),
+    }
+  })
+}
+
 async function showCards(page: Page, path: string, count: number): Promise<void> {
   await page.goto(`${WEB_ORIGIN}${path}`)
   await page
-    .locator(".result-grid li[data-slot='result-card']")
+    .locator("li[data-slot='result-card']")
     .nth(count - 1)
     .waitFor()
   // The broken covers have answered (404) and been replaced by the placeholder.
@@ -466,43 +530,43 @@ const CATALOG_CARDS = 3
 
 describe('vertical search cards', () => {
   for (const theme of THEMES) {
-    it(`/catalog/new and /catalog at every width: cover on top, one box, separate lines, «+» aligned, no overflow, ${theme} theme`, async () => {
+    it(`/catalog/new and /catalog at every width: cover on top (beside in /catalog), one box, separate lines, «+» aligned, no overflow, ${theme} theme`, async () => {
       const page = await signedIn(theme)
 
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 900 })
+        await showCards(page, `/catalog/new?q=${token}`, ADD_CARDS)
 
-        for (const [route, count, withPlus] of [
-          ['/catalog/new', ADD_CARDS, true],
-          ['/catalog', CATALOG_CARDS, false],
-        ] as const) {
-          await showCards(page, `${route}?q=${token}`, count)
+        const found = await cards(page, true)
 
-          const found = await cards(page, withPlus)
+        expect(found.theme).toBe(theme)
+        expect(found.viewport).toBe(width)
+        expect(found.pageOverflow).toBe(0)
+        expect(found.cards).toBe(ADD_CARDS)
+        expect(found.overflowing).toEqual([])
+        expect(found.misplaced).toEqual([])
+        expect(found.misalignedRows).toEqual([])
+        expect(found.coveredPlus).toEqual([])
+        expect(found.deadCovers).toEqual([])
+        // The picture, the missing cover and the broken one: one box.
+        expect(new Set(found.coverBoxes)).toEqual(new Set([CARD_COVER_BOX]))
+        // Good: the long local title and the external edition. Broken: the unbroken title and the
+        // external work. Missing: the rest.
+        expect(found.loadedImages).toBe(2)
+        expect(found.placeholders).toBe(ADD_CARDS - 2)
+        await screenshot(page, `catalog-new-${String(width)}-${theme}`)
 
-          expect(found.theme).toBe(theme)
-          expect(found.viewport).toBe(width)
-          expect(found.pageOverflow).toBe(0)
-          expect(found.cards).toBe(count)
-          expect(found.overflowing).toEqual([])
-          expect(found.misplaced).toEqual([])
-          expect(found.misalignedRows).toEqual([])
-          expect(found.coveredPlus).toEqual([])
-          expect(found.deadCovers).toEqual([])
-          // The picture, the missing cover and the broken one: one box.
-          expect(new Set(found.coverBoxes)).toEqual(new Set([CARD_COVER_BOX]))
-          if (withPlus) {
-            // Good: the long local title and the external edition. Broken: the unbroken title and the
-            // external work. Missing: the rest.
-            expect(found.loadedImages).toBe(2)
-            expect(found.placeholders).toBe(ADD_CARDS - 2)
-          }
+        await showCards(page, `/catalog?q=${token}`, CATALOG_CARDS)
 
-          await screenshot(
-            page,
-            `${route === '/catalog' ? 'catalog' : 'catalog-new'}-${String(width)}-${theme}`,
-          )
-        }
+        const catalog = await catalogRows(page)
+
+        expect(catalog.pageOverflow).toBe(0)
+        expect(catalog.cards).toBe(CATALOG_CARDS)
+        expect(catalog.overflowing).toEqual([])
+        expect(catalog.misplaced).toEqual([])
+        // The rows' cover by the canvas: 48×72 on a phone, 56×84 from a tablet (48rem) up.
+        expect(new Set(catalog.coverBoxes)).toEqual(new Set([width >= 768 ? '56×84' : '48×72']))
+        await screenshot(page, `catalog-${String(width)}-${theme}`)
       }
     })
   }
@@ -668,7 +732,7 @@ describe('vertical search cards', () => {
     expect(adds).toEqual(['POST'])
   })
 
-  it('/catalog keeps the link to the work, the edition, the owner and the loan request', async () => {
+  it('/catalog keeps the link to the work, the editions, the owner and the loan request', async () => {
     const page = await signedIn('dark', 1440)
 
     await showCards(page, `/catalog?q=${token}`, CATALOG_CARDS)
@@ -678,14 +742,17 @@ describe('vertical search cards', () => {
     await expect(
       one.getByRole('link', { name: titles.noCover, exact: true }).getAttribute('href'),
     ).resolves.toMatch(/^\/works\//)
-    // The edition line: publisher · year · language.
-    await one.getByText(/Видавництво · 2024/).waitFor()
+    await expect(
+      one.getByRole('link', { name: `Відкрити: ${titles.noCover}` }).getAttribute('href'),
+    ).resolves.toMatch(/^\/works\//)
+    // The canvas's edition count replaced the edition line (publisher · year · language).
+    await one.getByText(/Доступно видань: 1/).waitFor()
     await one.getByRole('link', { name: /^У br-cards-owner/ }).waitFor()
     await one.getByRole('button', { name: 'Попросити' }).click()
-    // The request form opens inside the same card, still within it.
+    // The request form opens inside the same row, still within it.
     await one.getByRole('button', { name: 'Скасувати' }).waitFor()
 
-    const found = await cards(page, false)
+    const found = await catalogRows(page)
 
     expect(found.overflowing).toEqual([])
     expect(found.pageOverflow).toBe(0)
