@@ -12,7 +12,7 @@ const read = (path: string) => readFileSync(join(web, path), 'utf8')
 
 /** Route → the file whose component guards it. */
 const GUARDED: Record<string, string> = {
-  '/catalog': 'app/(pages)/catalog/page.tsx',
+  '/catalog': 'features/catalog/discovery/components/CatalogScreen.tsx',
   '/catalog/new': 'features/catalog/add-book/components/AddBookScreen.tsx',
   '/contacts': 'app/(pages)/contacts/page.tsx',
   '/copies/[id]/history': 'app/(pages)/copies/[id]/history/page.tsx',

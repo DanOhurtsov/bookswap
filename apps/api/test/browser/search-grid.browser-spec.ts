@@ -13,9 +13,10 @@ import { befriend, registerAccount, url, type Account } from '../loan.helpers'
 import { startWeb, stopWeb } from './web-server'
 
 /**
- * BS-134: search results of `/catalog` and `/catalog/new` as a grid of 1–4 columns by the width of the
- * list, the page controls under it, and the pages ahead loaded in the background
- * (docs/plan/bs-134-search-grid-pagination.md).
+ * BS-134: search results of `/catalog` and `/catalog/new`, the page controls under them, and the pages
+ * ahead loaded in the background (docs/plan/bs-134-search-grid-pagination.md). `/catalog/new` lays
+ * them out as a grid of 1–4 columns by the width of the list; `/catalog` — since its canvas redesign
+ * («Catalog Page upd») — as one row per work.
  *
  * Geometry is the subject, so this runs in a real Chromium against the real web (`next dev`) and API
  * (`createTestApp` in this process) over the test database. Stand-ins: the external title search
@@ -274,6 +275,97 @@ function grid(page: Page): Promise<Grid> {
   })
 }
 
+interface Rows {
+  theme: string
+  viewport: number
+  pageOverflow: number
+  cards: number
+  /** Rows not stacked one under another at the list's full width. */
+  misplaced: string[]
+  /** Rows, or anything inside one, sticking out of the row or the list. */
+  overflowing: string[]
+  /** Every row's cover box (picture or drawn), as `width×height`. */
+  coverBoxes: string[]
+  drawn: number
+  loadedImages: number
+}
+
+/** The result rows of `/catalog`: one under another, each at the list's width, nothing sticking out. */
+function rows(page: Page): Promise<Rows> {
+  return page.evaluate((): Rows => {
+    const list = document.querySelector('.catalog-rows')
+
+    if (list === null) throw new Error('No result rows')
+
+    const listRect = list.getBoundingClientRect()
+    const items = [...list.querySelectorAll<HTMLElement>(":scope > li[data-slot='result-card']")]
+    const misplaced: string[] = []
+    const overflowing: string[] = []
+    let previousBottom = -Infinity
+
+    for (const row of items) {
+      const rect = row.getBoundingClientRect()
+      const name = (row.textContent ?? '').slice(0, 40)
+
+      if (
+        Math.abs(rect.left - listRect.left) > 0.5 ||
+        Math.abs(rect.width - listRect.width) > 0.5
+      ) {
+        misplaced.push(`width: ${name}`)
+      }
+      if (rect.top < previousBottom - 0.5) misplaced.push(`overlap: ${name}`)
+      previousBottom = rect.bottom
+      if (row.scrollWidth > row.clientWidth) overflowing.push(`scroll: ${name}`)
+
+      for (const inner of row.querySelectorAll('*')) {
+        const box = inner.getBoundingClientRect()
+
+        if (box.width > 0 && (box.left < rect.left - 0.5 || box.right > rect.right + 0.5)) {
+          overflowing.push(`inside: ${(inner.textContent ?? inner.tagName).slice(0, 40)}`)
+        }
+      }
+    }
+
+    const covers = [...list.querySelectorAll<HTMLElement>('.catalog-row__cover > .shelf-cover')]
+
+    return {
+      theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
+      viewport: document.documentElement.clientWidth,
+      pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      cards: items.length,
+      misplaced,
+      overflowing,
+      coverBoxes: covers.map((cover) => {
+        const box = cover.getBoundingClientRect()
+
+        return `${String(Math.round(box.width))}×${String(Math.round(box.height))}`
+      }),
+      drawn: list.querySelectorAll("[data-slot='drawn-cover']").length,
+      loadedImages: [...list.querySelectorAll<HTMLImageElement>('.catalog-row__cover img')].filter(
+        (image) => image.complete && image.naturalWidth > 0,
+      ).length,
+    }
+  })
+}
+
+/** The rows' cover by the canvas: 48×72 on a phone, 56×84 from a tablet (48rem) up. */
+function rowCoverBox(width: number): string {
+  return width >= 768 ? '56×84' : '48×72'
+}
+
+function expectSoundRows(
+  found: Rows,
+  expected: { width: (typeof WIDTHS)[number]; theme: string; cards: number },
+): void {
+  expect(found.theme).toBe(expected.theme)
+  expect(found.viewport).toBe(expected.width)
+  expect(found.pageOverflow).toBe(0)
+  expect(found.cards).toBe(expected.cards)
+  expect(found.misplaced).toEqual([])
+  expect(found.overflowing).toEqual([])
+  expect(new Set(found.coverBoxes)).toEqual(new Set([rowCoverBox(expected.width)]))
+}
+
 /** Columns the thresholds give for a list this wide. */
 function columnsFor(listWidth: number, rootFont: number): number {
   if (listWidth >= 77.5 * rootFont) return 4
@@ -282,16 +374,34 @@ function columnsFor(listWidth: number, rootFont: number): number {
   return listWidth >= 37.5 * rootFont ? 2 : 1
 }
 
-async function showResults(page: Page, path: string, cards: number = FULL): Promise<Grid> {
+/** Opens `path` and waits for `cards` results — the grid's cards or the catalog's rows alike. */
+async function openResults(page: Page, path: string, cards: number): Promise<void> {
   await page.goto(`${WEB_ORIGIN}${path}`)
   await page
-    .locator(".result-grid li[data-slot='result-card']")
+    .locator("li[data-slot='result-card']")
     .nth(cards - 1)
     .waitFor()
   // The broken cover has answered (404) and been replaced by the placeholder.
   await page.waitForLoadState('networkidle')
+}
+
+async function showResults(page: Page, path: string, cards: number = FULL): Promise<Grid> {
+  await openResults(page, path, cards)
 
   return grid(page)
+}
+
+async function showRows(page: Page, path: string, cards: number = FULL): Promise<Rows> {
+  await openResults(page, path, cards)
+
+  return rows(page)
+}
+
+/** The results of either route, measured by its own layout. */
+function showAny(page: Page, path: string, cards: number = FULL): Promise<Grid | Rows> {
+  return path.startsWith('/catalog/new')
+    ? showResults(page, path, cards)
+    : showRows(page, path, cards)
 }
 
 function expectSoundGrid(
@@ -329,31 +439,35 @@ function trackPages(page: Page): number[] {
 
 describe('BS-134: search results grid and paging', () => {
   for (const theme of THEMES) {
-    it(`both routes at every width keep the grid, the covers and the page width, ${theme} theme`, async () => {
+    it(`both routes at every width keep their layout, the covers and the page width, ${theme} theme`, async () => {
       const page = await signedIn(theme)
 
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 900 })
 
-        for (const route of ['/catalog/new', '/catalog']) {
-          const paged = await showResults(page, `${route}?q=${token}`)
+        const paged = await showResults(page, `/catalog/new?q=${token}`)
 
-          expectSoundGrid(paged, { width, theme, cards: FULL })
-          // The default 12 fills whole rows at every column count: 4×3 in the 1440 px container.
-          if (width === 1440) expect([paged.columns, paged.laidOutRows]).toEqual([4, 3])
+        expectSoundGrid(paged, { width, theme, cards: FULL })
+        // The default 12 fills whole rows at every column count: 4×3 in the 1440 px container.
+        if (width === 1440) expect([paged.columns, paged.laidOutRows]).toEqual([4, 3])
 
-          const hard = await showResults(page, `${route}?q=${hardToken}`, HARD_BOOKS)
+        const hard = await showResults(page, `/catalog/new?q=${hardToken}`, HARD_BOOKS)
 
-          expectSoundGrid(hard, { width, theme, cards: HARD_BOOKS })
-          // The good cover is a picture; the broken one and the missing ones are the placeholder.
-          expect(hard.loadedImages).toBe(1)
-          expect(hard.placeholders).toBe(HARD_BOOKS - 1)
+        expectSoundGrid(hard, { width, theme, cards: HARD_BOOKS })
+        // The good cover is a picture; the broken one and the missing ones are the placeholder.
+        expect(hard.loadedImages).toBe(1)
+        expect(hard.placeholders).toBe(HARD_BOOKS - 1)
+        await screenshot(page, `catalog-new-${String(width)}-${theme}`)
 
-          await screenshot(
-            page,
-            `${route === '/catalog' ? 'catalog' : 'catalog-new'}-${String(width)}-${theme}`,
-          )
-        }
+        expectSoundRows(await showRows(page, `/catalog?q=${token}`), { width, theme, cards: FULL })
+
+        const hardRows = await showRows(page, `/catalog?q=${hardToken}`, HARD_BOOKS)
+
+        expectSoundRows(hardRows, { width, theme, cards: HARD_BOOKS })
+        // The good cover is a picture; the broken one and the missing ones are drawn.
+        expect(hardRows.loadedImages).toBe(1)
+        expect(hardRows.drawn).toBe(HARD_BOOKS - 1)
+        await screenshot(page, `catalog-${String(width)}-${theme}`)
       }
     })
   }
@@ -450,17 +564,15 @@ describe('BS-134: search results grid and paging', () => {
         (address) => !address.searchParams.has('pageSize') && !address.searchParams.has('page'),
       )
       await page
-        .locator(".result-grid li[data-slot='result-card']")
+        .locator("li[data-slot='result-card']")
         .nth(FULL - 1)
         .waitFor()
       await page.getByRole('link', { name: 'Сторінка 2' }).waitFor()
 
       expect(new URL(page.url()).searchParams.get('q')).toBe(token)
-      await expect(page.locator(".result-grid li[data-slot='result-card']").count()).resolves.toBe(
-        FULL,
-      )
+      await expect(page.locator("li[data-slot='result-card']").count()).resolves.toBe(FULL)
 
-      const whole = await showResults(page, `${route}?q=${token}&pageSize=24`, BOOKS)
+      const whole = await showAny(page, `${route}?q=${token}&pageSize=24`, BOOKS)
 
       expect(whole.cards).toBe(BOOKS)
       expect(whole.pageOverflow).toBe(0)
@@ -492,7 +604,7 @@ describe('BS-134: search results grid and paging', () => {
       await page.goto(`${WEB_ORIGIN}${route}?q=${token}&page=3&pageSize=10&${kept}`)
       await page.waitForURL(`${WEB_ORIGIN}${route}?q=${token}&${kept}`)
       await page
-        .locator(".result-grid li[data-slot='result-card']")
+        .locator("li[data-slot='result-card']")
         .nth(FULL - 1)
         .waitFor()
       // 14 books at 12 a page: page 2 is the last one, loaded ahead for every endpoint.
@@ -527,7 +639,7 @@ describe('BS-134: search results grid and paging', () => {
   it('/catalog: page links keep the query and the filters; the page changes, the filters stay', async () => {
     const page = await signedIn('dark', 1024)
 
-    await showResults(page, `/catalog?q=${token}&availability=ANY`)
+    await showRows(page, `/catalog?q=${token}&availability=ANY`)
 
     const second = page.getByRole('link', { name: 'Сторінка 2' })
     const href = new URL((await second.getAttribute('href')) ?? '', WEB_ORIGIN)
@@ -541,9 +653,12 @@ describe('BS-134: search results grid and paging', () => {
 
     expect(new URL(page.url()).searchParams.get('availability')).toBe('ANY')
     await expect(
-      page.getByRole('combobox', { name: 'Доступність' }).textContent(),
-    ).resolves.toContain('Разом із позиченими')
-    expect((await grid(page)).pageOverflow).toBe(0)
+      page
+        .getByRole('group', { name: 'Доступність' })
+        .getByRole('button', { name: 'Разом із позиченими' })
+        .getAttribute('aria-pressed'),
+    ).resolves.toBe('true')
+    expect((await rows(page)).pageOverflow).toBe(0)
   })
 })
 

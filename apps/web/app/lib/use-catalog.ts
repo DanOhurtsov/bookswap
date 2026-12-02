@@ -45,7 +45,7 @@ export interface CatalogDiscoverySearch {
 /** One resource, one key prefix (CONVENTIONS §3.9): every discovery page of every viewer. */
 export const CATALOG_DISCOVERY_QUERY_KEY = ['catalog', 'discover'] as const
 
-function discoverySearchKeyOf(search: CatalogDiscoverySearch) {
+export function discoverySearchKeyOf(search: CatalogDiscoverySearch) {
   const { viewerId, query, pageSize, scope, filters } = search
 
   return [
@@ -56,14 +56,17 @@ function discoverySearchKeyOf(search: CatalogDiscoverySearch) {
 }
 
 /** In the circle an empty query is a browse; in the legacy `ALL` scope it needs text. */
-function discoveryEnabled({ query, scope }: CatalogDiscoverySearch): boolean {
+export function discoveryEnabled({ query, scope }: CatalogDiscoverySearch): boolean {
   const trimmed = query.trim()
 
   return trimmed.length >= CATALOG_LIMITS.queryMin || (scope === 'CIRCLE' && trimmed === '')
 }
 
-/** One discovery page — the same options for the page on screen and the pages loaded ahead. */
-function discoveryPageQuery(search: CatalogDiscoverySearch, page: number) {
+/**
+ * One discovery page — the same options for the page on screen, the pages loaded ahead and the pages of
+ * the catalog's overview, which opens them one after another («Показати ще»).
+ */
+export function discoveryPageQuery(search: CatalogDiscoverySearch, page: number) {
   const parameters = discoveryQuery({
     q: search.query.trim(),
     page,

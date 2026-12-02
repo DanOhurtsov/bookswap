@@ -946,9 +946,7 @@ describe('запит з результатів пошуку /catalog (issue #87)
 
       await reread
       await card.waitFor({ state: 'detached' })
-      await page
-        .getByText('Серед ваших книжок і книжок друзів доступних примірників не знайшлося.')
-        .waitFor()
+      await page.getByText(`Серед доступного в друзів нічого не знайдено за «${token}».`).waitFor()
 
       expect({
         // The list was not read while the explanation was open — only once it was closed.
@@ -1175,9 +1173,7 @@ describe('запит з результатів пошуку /catalog (issue #87)
     discovery.mode = 'pass'
     discovery.release()
     await card.waitFor({ state: 'detached' })
-    await page
-      .getByText('Серед ваших книжок і книжок друзів доступних примірників не знайшлося.')
-      .waitFor()
+    await page.getByText(`Серед доступного в друзів нічого не знайдено за «${token}».`).waitFor()
 
     expect(await focusedOn(page)).toBe('search field')
   })
