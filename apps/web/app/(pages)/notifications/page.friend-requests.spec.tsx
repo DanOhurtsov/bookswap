@@ -164,21 +164,23 @@ describe('NotificationsPage: відповідь на запит у друзі', 
     serve([friendRequested('n-marta', martaRequest)], [martaRequest])
     renderScreen()
 
-    await user.click(screen.getByRole('button', { name: /^Непрочитані/ }))
+    await user.click(screen.getByRole('switch', { name: 'Лише непрочитані' }))
     await user.click(
       within(await requestGroup(MARTA.displayName)).getByRole('button', { name: 'Відхилити' }),
     )
 
     expect(respondCalls(martaRequest.id)).toBe(1)
-    await waitFor(() => expect(screen.getByText('Непрочитаних немає.')).toBeVisible())
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Усе прочитано' })).toBeVisible(),
+    )
     expect(server.state.friends).toEqual([])
 
-    await user.click(screen.getByRole('button', { name: 'Усі' }))
+    await user.click(screen.getByRole('switch', { name: 'Лише непрочитані' }))
 
     const row = (await screen.findByText('Новий запит у друзі')).closest('li')
 
     expect(row).not.toBeNull()
-    expect(row).not.toHaveTextContent('нове')
+    expect(row).not.toHaveTextContent('Непрочитане')
     expect(within(row!).queryByRole('button', { name: 'Прийняти' })).not.toBeInTheDocument()
     expect(within(row!).getByText(`Запит від ${MARTA.displayName} відхилено.`)).toBeVisible()
     await waitFor(() =>

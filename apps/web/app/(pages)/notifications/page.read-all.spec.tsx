@@ -116,13 +116,13 @@ describe('NotificationsPage: усі / непрочитані й «Прочита
 
     expect(await screen.findByText('Ваше прохання погодили')).toBeVisible()
 
-    await user.click(screen.getByRole('button', { name: /^Непрочитані/ }))
+    await user.click(screen.getByRole('switch', { name: 'Лише непрочитані' }))
 
     expect(await screen.findByText('У вас просять книжку')).toBeVisible()
     expect(screen.getByText('Новий запит у друзі')).toBeVisible()
     expect(screen.queryByText('Ваше прохання погодили')).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Усі' }))
+    await user.click(screen.getByRole('switch', { name: 'Лише непрочитані' }))
 
     expect(await screen.findByText('Ваше прохання погодили')).toBeVisible()
   })
@@ -136,27 +136,27 @@ describe('NotificationsPage: усі / непрочитані й «Прочита
       await screen.findByRole('button', { name: 'Відкрити сповіщення: 2 непрочитаних' }),
     ).toBeVisible()
 
-    await user.click(screen.getByRole('button', { name: 'Прочитати всі' }))
+    await user.click(screen.getByRole('button', { name: 'Позначити все прочитаним' }))
 
     expect(await screen.findByRole('button', { name: 'Відкрити сповіщення' })).toBeVisible()
-    await waitFor(() => expect(rowOf('У вас просять книжку')).not.toHaveTextContent('нове'))
+    await waitFor(() => expect(rowOf('У вас просять книжку')).not.toHaveTextContent('Непрочитане'))
     expect(rowOf('Ваше прохання погодили')).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Прочитати всі' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Непрочитані' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Позначити все прочитаним' })).toBeDisabled()
+    expect(screen.getByRole('switch', { name: 'Лише непрочитані' })).toBeVisible()
     expect(server.state.notifications).toHaveLength(3)
     expect(readAllCalls()).toBe(1)
 
-    await user.click(screen.getByRole('button', { name: 'Непрочитані' }))
+    await user.click(screen.getByRole('switch', { name: 'Лише непрочитані' }))
 
-    expect(await screen.findByText('Непрочитаних немає.')).toBeVisible()
+    expect(await screen.findByRole('heading', { name: 'Усе прочитано' })).toBeVisible()
   })
 
   it('прочитаний запит у друзі не прийнято й не відхилено: в «Усіх» на нього досі можна відповісти', async () => {
     const user = userEvent.setup()
 
     renderScreen()
-    await user.click(await screen.findByRole('button', { name: 'Прочитати всі' }))
-    await waitFor(() => expect(rowOf('Новий запит у друзі')).not.toHaveTextContent('нове'))
+    await user.click(await screen.findByRole('button', { name: 'Позначити все прочитаним' }))
+    await waitFor(() => expect(rowOf('Новий запит у друзі')).not.toHaveTextContent('Непрочитане'))
 
     expect(server.state.incoming).toEqual([martaRequest])
     expect(server.count(`PATCH /friends/requests/${martaRequest.id}`)).toBe(0)
@@ -169,14 +169,14 @@ describe('NotificationsPage: усі / непрочитані й «Прочита
     expect(server.count('PATCH /me/notifications/n-marta/read')).toBe(0)
   })
 
-  it('«Прочитано» на одному рядку теж оновлює лічильник на дзвіночку', async () => {
+  it('«Позначити прочитаним» на одному рядку теж оновлює лічильник на дзвіночку', async () => {
     const user = userEvent.setup()
 
     renderScreen()
-    await screen.findByText('У вас просять книжку')
+    await screen.findByText('Новий запит у друзі')
 
     await user.click(
-      within(rowOf('У вас просять книжку')).getByRole('button', { name: 'Прочитано' }),
+      within(rowOf('Новий запит у друзі')).getByRole('button', { name: 'Позначити прочитаним' }),
     )
 
     expect(
@@ -189,14 +189,14 @@ describe('NotificationsPage: усі / непрочитані й «Прочита
     const release = server.holdNext('read-all')
 
     renderScreen()
-    await user.dblClick(await screen.findByRole('button', { name: 'Прочитати всі' }))
+    await user.dblClick(await screen.findByRole('button', { name: 'Позначити все прочитаним' }))
 
     expect(screen.getByRole('button', { name: 'Позначаю…' })).toBeDisabled()
 
     release()
 
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Прочитати всі' })).toBeDisabled(),
+      expect(screen.getByRole('button', { name: 'Позначити все прочитаним' })).toBeDisabled(),
     )
     expect(readAllCalls()).toBe(1)
   })
@@ -206,12 +206,12 @@ describe('NotificationsPage: усі / непрочитані й «Прочита
 
     server.failNext('read-all', NETWORK_ERROR)
     renderScreen()
-    await user.click(await screen.findByRole('button', { name: 'Прочитати всі' }))
+    await user.click(await screen.findByRole('button', { name: 'Позначити все прочитаним' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/^Не вдалося звʼязатися з API/)
     expect(server.state.notifications.filter((item) => item.readAt === null)).toHaveLength(2)
 
-    await user.click(screen.getByRole('button', { name: 'Прочитати всі' }))
+    await user.click(screen.getByRole('button', { name: 'Позначити все прочитаним' }))
 
     expect(await screen.findByRole('button', { name: 'Відкрити сповіщення' })).toBeVisible()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
@@ -235,9 +235,13 @@ describe('NavBarNotifications: «Прочитати всі» з панелі (BS
 
     expect(await within(panel).findByText('Ваше прохання погодили')).toBeVisible()
     expect(within(panel).getByText('У вас просять книжку')).toBeVisible()
-    expect(within(panel).queryByRole('button', { name: /^Непрочитані/ })).not.toBeInTheDocument()
     expect(
-      screen.getByRole('button', { name: /^Непрочитані/, hidden: true }).closest('[role=dialog]'),
+      within(panel).queryByRole('switch', { name: 'Лише непрочитані' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen
+        .getByRole('switch', { name: 'Лише непрочитані', hidden: true })
+        .closest('[role=dialog]'),
     ).toBeNull()
   })
 
@@ -253,7 +257,7 @@ describe('NavBarNotifications: «Прочитати всі» з панелі (BS
 
     // The page sits behind the modal panel; the page's own button is the action under test.
     const pageReadAll = screen
-      .getAllByRole('button', { name: 'Прочитати всі', hidden: true })
+      .getAllByRole('button', { name: 'Позначити все прочитаним', hidden: true })
       .find((button) => button.closest('[role=dialog]') === null)
 
     if (pageReadAll === undefined) throw new Error('Немає кнопки сторінки')
@@ -284,8 +288,8 @@ describe('NavBarNotifications: «Прочитати всі» з панелі (BS
 
     await user.keyboard('{Escape}')
 
-    await waitFor(() => expect(rowOf('У вас просять книжку')).not.toHaveTextContent('нове'))
-    expect(screen.getByRole('button', { name: 'Прочитати всі' })).toBeDisabled()
+    await waitFor(() => expect(rowOf('У вас просять книжку')).not.toHaveTextContent('Непрочитане'))
+    expect(screen.getByRole('button', { name: 'Позначити все прочитаним' })).toBeDisabled()
   })
 
   it('помилка показується в панелі, кнопка лишається для повтору', async () => {

@@ -98,21 +98,23 @@ describe('NotificationsPage: відповіді гостя (Stage 10, 10i.3)', (
     const denied = row('Гість заперечує отримання книжки')
 
     expect(
-      within(received).getByRole('link', { name: 'Відкрити запит підтвердження' }),
+      within(received).getByRole('link', { name: 'Гість підтвердив отримання книжки' }),
     ).toHaveAttribute('href', '/loans/guest?confirmationId=conf-1')
     expect(
-      within(denied).getByRole('link', { name: 'Відкрити запит підтвердження' }),
+      within(denied).getByRole('link', { name: 'Гість заперечує отримання книжки' }),
     ).toHaveAttribute('href', '/loans/guest?confirmationId=conf-2')
     expect(
-      within(received).queryByRole('link', { name: 'Відкрити позичання' }),
-    ).not.toBeInTheDocument()
+      within(received)
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('href')),
+    ).toEqual(['/loans/guest?confirmationId=conf-1'])
   })
 
   it('звичайні сповіщення про позики не зачеплені: посилання на /loans?loanId=', () => {
     render(withQueryClient(<NotificationsPage />))
 
     expect(
-      within(row('У вас просять книжку')).getByRole('link', { name: 'Відкрити позичання' }),
+      within(row('У вас просять книжку')).getByRole('link', { name: 'У вас просять книжку' }),
     ).toHaveAttribute('href', '/loans?loanId=loan-r1')
   })
 
@@ -121,7 +123,7 @@ describe('NotificationsPage: відповіді гостя (Stage 10, 10i.3)', (
 
     expect(
       within(row('Скоро мають повернути вашу книжку')).getByRole('link', {
-        name: 'Відкрити позичання',
+        name: 'Скоро мають повернути вашу книжку',
       }),
     ).toHaveAttribute('href', '/loans/guest?loanId=loan-g3')
   })
