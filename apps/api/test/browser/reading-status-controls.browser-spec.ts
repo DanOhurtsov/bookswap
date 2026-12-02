@@ -295,7 +295,10 @@ describe('BS-140: статус читання на полиці та на сто
     await page.getByText('Збережено: «Прочитано».').waitFor()
 
     // Повернення без перезавантаження: обидві картки твору вже знають.
-    await page.getByRole('link', { name: '← До моєї бібліотеки' }).click()
+    await page
+      .getByRole('navigation', { name: 'Навігація' })
+      .getByRole('link', { name: 'Моя бібліотека', exact: true })
+      .click()
     await page.waitForURL(`${WEB_ORIGIN}/library`)
     await expectText(aControls.nth(0), 'Прочитано')
     await expectText(aControls.nth(1), 'Прочитано')
