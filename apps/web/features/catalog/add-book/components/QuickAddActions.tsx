@@ -2,7 +2,7 @@ import type { AddSearchOwnership } from '@bookswap/shared'
 import type { ReactNode } from 'react'
 import {
   quickAddActionsView,
-  quickAddStatusText,
+  quickAddStatus,
   type QuickAddButtonView,
 } from '../model/quick-add-card'
 import type { QuickAddSlot } from '../model/quick-add-slots'
@@ -117,9 +117,13 @@ type QuickAddStatusProps = {
   ownership?: AddSearchOwnership | undefined
 }
 
-/** The card's short status; the actions themselves are in the dialog (BS-114). */
+/** The row's short status; the actions themselves are in the dialog (BS-114). */
 export function QuickAddStatus({ slot, ownership }: QuickAddStatusProps) {
-  const text = quickAddStatusText(slot, ownership)
+  const status = quickAddStatus(slot, ownership)
 
-  return text === undefined ? null : <span className="book__meta font-semibold">{text}</span>
+  return status === undefined ? null : (
+    <span className="add-result__status" data-tone={status.tone}>
+      {status.text}
+    </span>
+  )
 }

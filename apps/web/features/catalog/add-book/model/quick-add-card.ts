@@ -35,10 +35,13 @@ export function quickAddCardProps(
  * Whether the person already has this edition: the server said so (`ownership`) or an add of this
  * session was confirmed (`added` — it survives a later «ще один примірник» in flight). The one meaning
  * of "owned" for the card, the dialog and the edition form.
+ *
+ * `ownership` is the search's counts, or only the active one where the archive is not read (the refine
+ * screen asks the library itself); either way only active copies make an edition owned.
  */
 export function isOwned(
   slot: QuickAddSlot | undefined,
-  ownership: AddSearchOwnership | undefined,
+  ownership: AddSearchOwnership | Pick<AddSearchOwnership, 'activeCount'> | undefined,
 ): boolean {
   return (slot?.added ?? 0) > 0 || (ownership?.activeCount ?? 0) > 0
 }
@@ -102,15 +105,25 @@ export function quickAddActionsView(
   }
 }
 
-/** The card's short status line; the dialog has the full state and the actions. */
-export function quickAddStatusText(
+/** How the row's short status reads: in progress, done, or a problem the dialog explains. */
+export type QuickAddStatusTone = 'progress' | 'owned' | 'attention'
+
+export interface QuickAddStatusView {
+  text: string
+  tone: QuickAddStatusTone
+}
+
+/** The row's short status; the dialog has the full state and the actions. */
+export function quickAddStatus(
   slot: QuickAddSlot | undefined,
   ownership: AddSearchOwnership | undefined,
-): string | undefined {
-  if (slot?.status === 'pending') return 'Додаю…'
-  if (slot?.status === 'unknown') return 'Додавання не підтверджено'
-  if (isOwned(slot, ownership)) return '✓ У моїй бібліотеці'
-  if (slot?.status === 'rejected') return 'Не вдалося додати'
+): QuickAddStatusView | undefined {
+  if (slot?.status === 'pending') return { text: 'Додаю…', tone: 'progress' }
+  if (slot?.status === 'unknown') return { text: 'Додавання не підтверджено', tone: 'attention' }
+  if (isOwned(slot, ownership)) return { text: '✓ У моїй бібліотеці', tone: 'owned' }
+  if (slot?.status === 'rejected') return { text: 'Не вдалося додати', tone: 'attention' }
 
-  return (ownership?.archivedCount ?? 0) > 0 ? 'Є у вашому архіві' : undefined
+  return (ownership?.archivedCount ?? 0) > 0
+    ? { text: 'Є у вашому архіві', tone: 'attention' }
+    : undefined
 }

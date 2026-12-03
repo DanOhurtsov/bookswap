@@ -228,6 +228,8 @@ beforeEach(() => {
       })
     }
     if (path === '/me/library/quick-add') return quickAddHandler(options?.body as QuickAddRequest)
+    // «Уточнити дані» asks whether the edition is already on the shelf: here it never is.
+    if (path === '/me/library') return Promise.resolve({ groups: [] })
 
     return Promise.reject(new Error(`Неочікуваний запит ${path}`))
   })
@@ -547,11 +549,15 @@ const RESTORABLE_FORMS = [
     name: 'ручне додавання',
     params: 'mode=manual&title=Нова книжка',
     ready: () => screen.findByRole('heading', { name: 'Додати книжку вручну' }),
+    /** What the form sends besides the visibility. */
+    copy: {},
   },
   {
     name: 'уточнення наявного видання',
     params: 'mode=manual&editionId=e-1&workId=work-1&q=кобзар',
-    ready: () => screen.findByRole('region', { name: 'Видання' }),
+    ready: () => screen.findByRole('group', { name: 'Яке у вас видання?' }),
+    // «Стан примірника» of the canvas: the shown choice is always sent.
+    copy: { condition: 'GOOD' },
   },
 ] as const
 
@@ -627,7 +633,7 @@ describe.each(RESTORABLE_FORMS)('відновлена операція, яку �
 
       // The recovery sent the stored request unchanged.
       expect(quickAddCalls()[1]).toEqual(interrupted)
-      expect(interrupted.copy).toEqual({ visibility: 'PRIVATE' })
+      expect(interrupted.copy).toEqual({ visibility: 'PRIVATE', ...form.copy })
 
       await expectShown('PRIVATE')
       expect(await visibilityField()).toBeEnabled()
@@ -639,7 +645,7 @@ describe.each(RESTORABLE_FORMS)('відновлена операція, яку �
 
       const next = quickAddCalls()[2]
 
-      expect(next?.copy).toEqual({ visibility: 'PRIVATE' })
+      expect(next?.copy).toEqual({ visibility: 'PRIVATE', ...form.copy })
       expect(next?.operationId).not.toBe(interrupted.operationId)
     },
   )
@@ -659,7 +665,7 @@ describe.each(RESTORABLE_FORMS)('відновлена операція, яку �
       expect(quickAddCalls()).toHaveLength(3)
     })
 
-    expect(quickAddCalls()[2]?.copy).toEqual({ visibility: 'FRIENDS' })
+    expect(quickAddCalls()[2]?.copy).toEqual({ visibility: 'FRIENDS', ...form.copy })
   })
 
   it('інший акаунт після відновленої відмови бачить лише свій профіль', async () => {
@@ -734,7 +740,7 @@ describe('відновлена операція діалогу пошуку бе
       expect(quickAddCalls()).toHaveLength(3)
     })
 
-    expect(quickAddCalls()[2]?.copy).toEqual({ visibility: 'PUBLIC' })
+    expect(quickAddCalls()[2]?.copy).toEqual({ visibility: 'PUBLIC', condition: 'GOOD' })
   })
 })
 
@@ -759,7 +765,7 @@ describe('«Уточнити дані» наявного видання', () => 
     const user = userEvent.setup()
 
     renderScreen()
-    await screen.findByRole('region', { name: 'Видання' })
+    await screen.findByRole('group', { name: 'Яке у вас видання?' })
     await choose(user, 'PUBLIC')
     setSession(sessionOf('FRIENDS'))
     await expectShown('PUBLIC')
@@ -770,11 +776,15 @@ describe('«Уточнити дані» наявного видання', () => 
 
     expect(quickAddCalls()).toEqual([
       expect.objectContaining({
-        copy: { visibility: 'PUBLIC' },
+        copy: { visibility: 'PUBLIC', condition: 'GOOD' },
         target: { kind: 'EXISTING_EDITION', editionId: 'e-1' },
       }),
     ])
-    expect(nonSearchCalls()).toEqual(['GET /works/work-1', 'POST /me/library/quick-add'])
+    expect(nonSearchCalls()).toEqual([
+      'GET /works/work-1',
+      'GET /me/library',
+      'POST /me/library/quick-add',
+    ])
   })
 
   it('поки додавання не з’ясоване — вибір заблоковано, повтор несе ту саму видимість', async () => {
@@ -791,7 +801,7 @@ describe('«Уточнити дані» наявного видання', () => 
     const user = userEvent.setup()
 
     renderScreen()
-    await screen.findByRole('region', { name: 'Видання' })
+    await screen.findByRole('group', { name: 'Яке у вас видання?' })
     await choose(user, 'PRIVATE')
     await submit(user)
     await screen.findByText(/Не вдалося підтвердити додавання/)
@@ -805,7 +815,7 @@ describe('«Уточнити дані» наявного видання', () => 
 
     const [first, second] = quickAddCalls()
 
-    expect(first?.copy).toEqual({ visibility: 'PRIVATE' })
+    expect(first?.copy).toEqual({ visibility: 'PRIVATE', condition: 'GOOD' })
     expect(second).toEqual(first)
   })
 })

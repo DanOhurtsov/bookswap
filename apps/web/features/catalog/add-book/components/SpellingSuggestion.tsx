@@ -4,23 +4,25 @@ interface SpellingSuggestionProps {
 }
 
 /**
- * Рядок «Можливо, ви шукали «…»?» під полем пошуку: другорядний текст без картки, а сама назва — кнопка,
- * оформлена як посилання (нативний `<button>`: Tab фокусує, Enter і Пробіл натискають).
+ * «Можливо, ви шукали «…»?» під полем пошуку — інформаційна смуга канви з кнопкою «Шукати «…»». Не
+ * модальне вікно й не `alert`: підказка нічого не вимагає, лише пропонує інший запит.
  */
 export function SpellingSuggestion({ text, onPick }: SpellingSuggestionProps) {
   return (
-    <p className="col-start-1 -mt-1.5 text-[0.9rem] text-(--bookswap-muted)">
-      Можливо, ви шукали «
+    <div className="add-search__spelling">
+      <p>
+        Можливо, ви шукали <b>«{text}»</b>?
+      </p>
       <button
         type="button"
-        className="cursor-pointer rounded-sm text-(--bookswap-accent) underline underline-offset-2 hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
+        data-ui="button"
+        className="manual-button manual-button--secondary"
         onClick={() => {
           onPick(text)
         }}
       >
-        {text}
+        Шукати «{text}»
       </button>
-      »?
-    </p>
+    </div>
   )
 }

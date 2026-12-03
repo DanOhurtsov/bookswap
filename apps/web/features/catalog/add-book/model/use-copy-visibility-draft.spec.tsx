@@ -3,7 +3,7 @@
 import { act, renderHook } from '@testing-library/react'
 import type { Visibility } from '@bookswap/shared'
 import type { QuickAddSlot } from './quick-add-slots'
-import { useCopyVisibilityDraft } from './use-copy-visibility-draft'
+import { useCopyConditionDraft, useCopyVisibilityDraft } from './use-copy-visibility-draft'
 
 /**
  * BS-79: the new copy's «Кому показувати» starts from the profile once, when the form mounts; a later
@@ -91,4 +91,44 @@ it('після відмови повертає надіслане значенн
 
   expect(result.current.value).toBe('FRIENDS')
   expect(result.current.copy).toEqual({ visibility: 'FRIENDS' })
+})
+
+describe('useCopyConditionDraft', () => {
+  function renderCondition(slot: QuickAddSlot | undefined) {
+    return renderHook(
+      ({ current }: { current: QuickAddSlot | undefined }) => useCopyConditionDraft(current),
+      { initialProps: { current: slot } },
+    )
+  }
+
+  it('починає з серверного GOOD і надсилає показане', () => {
+    const { result } = renderCondition(undefined)
+
+    expect(result.current).toMatchObject({ value: 'GOOD', isLocked: false, condition: 'GOOD' })
+    act(() => {
+      result.current.change('NEW')
+    })
+    expect(result.current).toMatchObject({ value: 'NEW', condition: 'NEW' })
+  })
+
+  it('відновлена незавершена операція показує свій стан, а не GOOD нової форми; зміна нічого не робить', () => {
+    const restored: QuickAddSlot = {
+      status: 'unknown',
+      operationId: '6f1c2a4e-8b3d-4c5e-9f7a-1b2c3d4e5f60',
+      request: {
+        operationId: '6f1c2a4e-8b3d-4c5e-9f7a-1b2c3d4e5f60',
+        copy: { visibility: 'PRIVATE', condition: 'WORN' },
+        target: { kind: 'EXISTING_EDITION', editionId: 'e-1' },
+      },
+      added: 0,
+      message: 'мережа',
+    }
+    const { result } = renderCondition(restored)
+
+    expect(result.current).toMatchObject({ value: 'WORN', isLocked: true })
+    act(() => {
+      result.current.change('NEW')
+    })
+    expect(result.current.value).toBe('WORN')
+  })
 })

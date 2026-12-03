@@ -2,6 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod'
 import { catalogQuerySchema, type CatalogQuery, type CopyEntryMethod } from '@bookswap/shared'
+import { ArrowLeftIcon } from 'lucide-react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
@@ -14,7 +15,6 @@ import { useAddSearchResults } from '../model/use-add-search-results'
 import { useAutoSearch } from '../model/use-auto-search'
 import type { QuickAddApi } from '../model/use-quick-add'
 import { useSearchAddressSync } from '../model/use-search-address-sync'
-import { ledeClass } from './screen-styles'
 import { SearchBar } from './SearchBar'
 import { SearchResults } from './SearchResults'
 
@@ -109,11 +109,18 @@ export function AddBookSearchScreen({
   }
 
   return (
-    <main className="page">
-      <h1>Додати книжку</h1>
-      <p className={ledeClass}>
-        Знайдіть конкретне видання й додайте його до бібліотеки одним натисканням.
-      </p>
+    <main className="page canvas-theme add-search">
+      <nav className="add-back" aria-label="Навігація">
+        <Link href="/catalog">
+          <ArrowLeftIcon aria-hidden="true" />
+          Каталог
+        </Link>
+      </nav>
+      <header className="add-head">
+        <p className="add-head__step">Крок 1 з 2</p>
+        <h1>Додати книжку</h1>
+        <p>Знайдіть книжку в каталозі BookSwap або у відкритих джерелах — дані підставимо самі.</p>
+      </header>
 
       <SearchBar
         registration={register('q')}
@@ -148,18 +155,28 @@ export function AddBookSearchScreen({
           parameters={parameters}
           quick={quick}
           entryMethod={entryMethod}
+          onRetry={() => {
+            runFullSearch(address.q)
+          }}
         />
       )}
       {/* Always available — also when external sources did not answer: the manual path depends on nothing. */}
-      <p className="text-[1rem] text-(--bookswap-muted)">
-        {enabled ? 'Не знайшли потрібну книжку?' : 'Щоб шукати, введіть назву, автора або ISBN.'}{' '}
+      <div className="add-search__footer">
+        <p>
+          <b>{enabled ? 'Не знайшли потрібну книжку?' : 'Немає під рукою назви чи ISBN?'}</b>
+          <span>
+            {enabled
+              ? 'Додайте її вручну — це займе хвилину.'
+              : 'Щоб шукати, введіть назву, автора або ISBN. Або додайте книжку вручну.'}
+          </span>
+        </p>
         <Link
           href={manualHref({ parameters, isbn, query: enabled ? query : undefined })}
-          className="link-underline text-(--bookswap-accent)"
+          className="manual-button manual-button--secondary"
         >
           Додати вручну
         </Link>
-      </p>
+      </div>
     </main>
   )
 }

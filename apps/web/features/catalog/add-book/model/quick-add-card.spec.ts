@@ -1,10 +1,5 @@
 import type { QuickAddTarget } from '@bookswap/shared'
-import {
-  isOwned,
-  quickAddActionsView,
-  quickAddCardProps,
-  quickAddStatusText,
-} from './quick-add-card'
+import { isOwned, quickAddActionsView, quickAddCardProps, quickAddStatus } from './quick-add-card'
 import type { QuickAddSlot } from './quick-add-slots'
 import type { QuickAddApi } from './use-quick-add'
 
@@ -152,7 +147,10 @@ describe('quickAddActionsView', () => {
   })
 })
 
-describe('quickAddStatusText', () => {
+describe('quickAddStatus', () => {
+  const quickAddStatusText = (...input: Parameters<typeof quickAddStatus>) =>
+    quickAddStatus(...input)?.text
+
   it('in-flight and unresolved states win over what the server knew', () => {
     const owned = { activeCount: 1, archivedCount: 0 }
 
@@ -171,5 +169,17 @@ describe('quickAddStatusText', () => {
       'Є у вашому архіві',
     )
     expect(quickAddStatusText(undefined, undefined)).toBeUndefined()
+  })
+})
+
+describe('quickAddStatus tone', () => {
+  it('in progress, owned, and everything the dialog has to explain', () => {
+    expect(quickAddStatus(pending, undefined)?.tone).toBe('progress')
+    expect(quickAddStatus(undefined, { activeCount: 1, archivedCount: 0 })?.tone).toBe('owned')
+    expect(quickAddStatus(unknown, undefined)?.tone).toBe('attention')
+    expect(quickAddStatus({ status: 'rejected', added: 0, message: 'x' }, undefined)?.tone).toBe(
+      'attention',
+    )
+    expect(quickAddStatus(undefined, { activeCount: 0, archivedCount: 1 })?.tone).toBe('attention')
   })
 })

@@ -1,5 +1,5 @@
 import type { AddSearchWorkItem } from '@bookswap/shared'
-import { ResultCardShell } from './ResultCardShell'
+import { ResultRow } from './ResultRow'
 
 type WorkResultCardProps = {
   item: AddSearchWorkItem
@@ -9,27 +9,21 @@ type WorkResultCardProps = {
 /**
  * A work with no edition in our catalog yet. It is an abstract result, not a specific book: its dialog
  * offers only «Уточнити дані» and says why — there is nothing to add, and a cover, an ISBN or a
- * translation is not invented. The card shows the first publication year, captioned as such.
+ * translation is not invented. The row shows the first publication year, captioned as such.
  */
 export function WorkResultCard({ item, onSelect }: WorkResultCardProps) {
   return (
-    <ResultCardShell
-      coverAlt={`Обкладинка «${item.work.title}»`}
-      title={<span className="book__title">{item.work.title}</span>}
+    <ResultRow
+      title={item.work.title}
       authors={
-        item.authors.length === 0 ? undefined : (
-          <span className="wrap-anywhere">
-            {item.authors.map((author) => author.name).join(', ')}
-          </span>
-        )
+        item.authors.length === 0 ? undefined : item.authors.map((author) => author.name).join(', ')
       }
-      meta={[
+      meta={
         item.work.firstPubYear === null
           ? undefined
-          : `Уперше видано ${String(item.work.firstPubYear)}`,
-      ]}
+          : `Уперше видано ${String(item.work.firstPubYear)}`
+      }
       onSelect={onSelect}
-      selectTitle={item.work.title}
     />
   )
 }

@@ -1,7 +1,7 @@
 import type { ExternalSearchResult } from '@bookswap/shared'
 import type { QuickAddSlot } from '../model/quick-add-slots'
 import { QuickAddStatus } from './QuickAddActions'
-import { ResultCardShell } from './ResultCardShell'
+import { ResultRow } from './ResultRow'
 
 type ExternalEditionCardProps = {
   result: ExternalSearchResult
@@ -11,7 +11,7 @@ type ExternalEditionCardProps = {
 }
 
 /**
- * A specific edition from an external source — the same card as our own edition's; choosing it opens the
+ * A specific edition from an external source — the same row as our own edition's; choosing it opens the
  * dialog with the details, the source attribution and the actions (BS-114).
  *
  * Shows only what the source actually reported: an empty field is simply absent — no dashes and no
@@ -20,18 +20,12 @@ type ExternalEditionCardProps = {
  */
 export function ExternalEditionCard({ result, slot, onSelect }: ExternalEditionCardProps) {
   return (
-    <ResultCardShell
+    <ResultRow
+      title={result.title}
       coverUrl={result.coverUrl}
-      coverAlt={`Обкладинка «${result.title}»`}
-      title={<span className="book__title">{result.title}</span>}
-      authors={
-        result.authors === undefined ? undefined : (
-          <span className="wrap-anywhere">{result.authors.join(', ')}</span>
-        )
-      }
-      meta={[result.publishedYear === undefined ? undefined : String(result.publishedYear)]}
+      authors={result.authors?.join(', ')}
+      meta={result.publishedYear === undefined ? undefined : String(result.publishedYear)}
       onSelect={onSelect}
-      selectTitle={result.title}
       status={<QuickAddStatus slot={slot} />}
     />
   )

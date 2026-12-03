@@ -1,7 +1,7 @@
 import type { BookLookupResult } from '@bookswap/shared'
 import type { QuickAddSlot } from '../model/quick-add-slots'
 import { QuickAddStatus } from './QuickAddActions'
-import { ResultCardShell } from './ResultCardShell'
+import { ResultRow } from './ResultRow'
 
 type LookupAddCardProps = {
   lookup: BookLookupResult
@@ -12,18 +12,12 @@ type LookupAddCardProps = {
 /** The edition an exact ISBN search found in an external source; its dialog adds it by that ISBN. */
 export function LookupAddCard({ lookup, slot, onSelect }: LookupAddCardProps) {
   return (
-    <ResultCardShell
+    <ResultRow
+      title={lookup.title}
       coverUrl={lookup.coverUrl}
-      coverAlt={`Обкладинка «${lookup.title}»`}
-      title={<span className="book__title">{lookup.title}</span>}
-      authors={
-        lookup.authors === undefined ? undefined : (
-          <span className="wrap-anywhere">{lookup.authors.join(', ')}</span>
-        )
-      }
-      meta={[lookup.publishedYear === undefined ? undefined : String(lookup.publishedYear)]}
+      authors={lookup.authors?.join(', ')}
+      meta={lookup.publishedYear === undefined ? undefined : String(lookup.publishedYear)}
       onSelect={onSelect}
-      selectTitle={lookup.title}
       status={<QuickAddStatus slot={slot} />}
     />
   )

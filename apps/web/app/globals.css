@@ -13287,3 +13287,867 @@ a.own-book-history__row:focus-visible {
     flex-basis: 200px;
   }
 }
+
+/* --- Додавання книжки: пошук і «Уточнити дані» (canvas «Add Book Page upd») ------------------- */
+/*
+ * `/catalog/new` (step 1) and its «Уточнити дані» of an edition already in the catalog (step 2): one
+ * 880 px column, the canvas's head, cards and rows. The colours are the canvas palette — `.canvas-theme`
+ * on the <main> switches it on, dark theme included. The buttons are the manual form's (`.manual-button`).
+ */
+.add-search,
+.add-edition {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: min(880px, var(--page-max-width));
+  padding-block: 24px 72px;
+  color: var(--canvas-text);
+}
+
+.add-back a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 10px 0 4px;
+  margin-left: -4px;
+  border-radius: 8px;
+  color: var(--canvas-accent);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.add-back a:hover {
+  background: var(--canvas-subtle);
+}
+
+.add-back svg {
+  width: 20px;
+  height: 20px;
+}
+
+.add-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.add-head h1 {
+  margin: 0;
+  font-size: 36px;
+  line-height: 44px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.add-head p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--canvas-muted);
+}
+
+.add-head .add-head__step {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+}
+
+/* A white canvas card: the rows of a search section, the work, the editions, the copy. */
+.add-card,
+.add-search__rows {
+  border: 1px solid var(--canvas-border);
+  border-radius: 12px;
+  background: var(--canvas-surface);
+  box-shadow: var(--canvas-card-shadow);
+}
+
+.add-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  margin: 0;
+  padding: 20px 24px;
+}
+
+.add-card h2,
+.add-edition__options > legend {
+  margin: 0;
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+/* A text action of the canvas (`.linkbtn`): «Виправити дані…», «Мого видання немає — додати вручну». */
+.add-link {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--canvas-accent);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.add-link:hover {
+  color: var(--canvas-accent-hover);
+  text-decoration: underline;
+}
+
+/* Loading, error, empty and «gone»: a quiet card that says what happened and what to do next. */
+.add-panel,
+.add-search__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 20px 24px;
+  border: 1px solid var(--canvas-border);
+  border-radius: 12px;
+  background: var(--canvas-surface);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.add-panel p,
+.add-search__panel p {
+  margin: 0;
+  color: var(--canvas-muted);
+}
+
+.add-panel--row {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+
+.add-panel .add-panel__title,
+.add-search__panel .add-search__panel-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--canvas-text);
+}
+
+.add-panel > .manual-button {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+
+.add-panel--error,
+.add-search__panel--error {
+  border-color: color-mix(in srgb, var(--canvas-danger-text) 35%, var(--canvas-border));
+  background: var(--canvas-danger-subtle);
+}
+
+.add-panel--error,
+.add-search__panel--error .add-search__panel-title {
+  color: var(--canvas-danger-text);
+}
+
+.add-search__panel--error {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.add-search__panel--empty {
+  align-items: center;
+  padding: 32px 24px;
+  text-align: center;
+}
+
+.add-search__panel--empty h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 600;
+}
+
+.add-search__panel--empty p {
+  max-width: 440px;
+}
+
+/* Search: the field, «Шукати» and the scanner in one row; the hint, the errors and the hint of spelling under it. */
+.add-search__bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 8px;
+}
+
+.add-search__bar > :not(.add-search__form, .add-search__scan) {
+  grid-column: 1 / -1;
+}
+
+.add-search__form {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.add-search__box {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 48px;
+  border: 1px solid var(--canvas-field-border);
+  border-radius: 8px;
+  background: var(--canvas-surface);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.add-search__box:hover {
+  border-color: var(--canvas-field-hover-border);
+}
+
+.add-search__box:focus-within {
+  border-color: var(--canvas-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--canvas-accent) 22%, transparent);
+}
+
+.add-search__box[data-invalid='true'] {
+  border-color: var(--canvas-danger-solid);
+}
+
+.add-search__icon {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin: 0 10px 0 14px;
+  color: var(--canvas-muted);
+}
+
+.add-search__box input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 8px 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--canvas-text);
+  font: inherit;
+  font-size: 16px;
+  outline: none;
+}
+
+.add-search__box input::placeholder {
+  color: var(--canvas-muted);
+}
+
+.add-search__form .manual-button,
+.add-search__scan {
+  height: 48px;
+}
+
+/*
+ * The scanner's own button (`BarcodeScannerPanel`, shared with /catalog) carries no `data-ui`, so the
+ * global `button:not([data-ui='button'])` rule outranks `.manual-button--secondary`: two classes win it back.
+ */
+.add-search .add-search__scan {
+  padding: 0 18px;
+  border: 1px solid var(--canvas-field-border);
+  border-radius: 8px;
+  background: var(--canvas-surface);
+  color: var(--canvas-text);
+}
+
+.add-search .add-search__scan:hover {
+  border-color: var(--canvas-field-hover-border);
+  background: var(--canvas-subtle);
+}
+
+.add-search__scan svg {
+  width: 20px;
+  height: 20px;
+}
+
+.add-search__hint,
+.add-search__error {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--canvas-muted);
+}
+
+.add-search__error {
+  font-weight: 500;
+  color: var(--canvas-danger-text);
+}
+
+.add-search__spelling {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 10px 10px 10px 16px;
+  border-radius: 10px;
+  background: var(--canvas-info-subtle);
+}
+
+.add-search__spelling p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.add-search__spelling .manual-button {
+  height: 40px;
+}
+
+/* A section of results: the heading, a line under it, the rows in one card. */
+.add-search__section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.add-search__section h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 600;
+}
+
+.add-search__section .add-search__section-lede {
+  margin: -4px 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--canvas-muted);
+}
+
+.add-search__rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* One result: the cover, the text, then the status and «Додати»; the title's `::after` covers the row. */
+.add-result {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+}
+
+.add-result + .add-result {
+  border-top: 1px solid var(--canvas-border);
+}
+
+.add-result:hover {
+  background: var(--canvas-subtle);
+}
+
+.add-result:first-child {
+  border-radius: 12px 12px 0 0;
+}
+
+.add-result:last-child {
+  border-radius: 0 0 12px 12px;
+}
+
+.add-result:only-child {
+  border-radius: 12px;
+}
+
+.add-result > [data-slot='book-cover'],
+.add-result > [data-slot='book-cover-placeholder'] {
+  flex: 0 0 auto;
+  width: 52px;
+  height: 78px;
+  border-radius: 3px 6px 6px 3px;
+  object-fit: cover;
+  box-shadow: var(--canvas-cover-shadow);
+}
+
+.add-result__text {
+  flex: 1 1 160px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.add-result__title {
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--canvas-text);
+  font: inherit;
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.add-result__title::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.add-result__title:focus-visible {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: 2px;
+}
+
+.add-result__authors {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--canvas-text);
+}
+
+.add-result__meta {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--canvas-muted);
+}
+
+.add-result__actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.add-result__status {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.add-result__status[data-tone='progress'] {
+  color: var(--canvas-muted);
+}
+
+.add-result__status[data-tone='owned'] {
+  background: var(--canvas-accent-subtle);
+  color: var(--canvas-accent);
+}
+
+.add-result__status[data-tone='attention'] {
+  background: var(--canvas-warning-subtle);
+  color: var(--canvas-warning-text);
+}
+
+/* While the first answer is on its way: three rows of placeholders in the rows' card. */
+.add-skeleton {
+  display: block;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--canvas-subtle) 25%,
+    var(--canvas-page) 50%,
+    var(--canvas-subtle) 75%
+  );
+  background-size: 200% 100%;
+  animation: add-skeleton 1.4s ease-in-out infinite;
+}
+
+.add-skeleton--cover {
+  flex: 0 0 auto;
+  width: 52px;
+  height: 78px;
+}
+
+.add-skeleton--title {
+  width: 55%;
+  height: 16px;
+}
+
+.add-skeleton--line {
+  width: 35%;
+  height: 12px;
+  margin-top: 6px;
+}
+
+@keyframes add-skeleton {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .add-skeleton {
+    animation: none;
+  }
+}
+
+.add-result--placeholder:hover {
+  background: none;
+}
+
+.add-search__note {
+  margin: 0;
+  font-size: 14px;
+  color: var(--canvas-muted);
+}
+
+.add-search__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-radius: 12px;
+  background: var(--canvas-subtle);
+}
+
+.add-search__footer p {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.add-search__footer p span {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--canvas-muted);
+}
+
+/* «Уточнити дані»: the work, the choice of the edition, the copy, the actions. */
+.add-edition__note {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--canvas-info-subtle);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.add-edition__work-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.add-edition__work-head > [data-slot='book-cover'],
+.add-edition__work-head > [data-slot='book-cover-placeholder'] {
+  flex: 0 0 auto;
+  width: 80px;
+  height: 120px;
+  border-radius: 4px 8px 8px 4px;
+  object-fit: cover;
+  box-shadow: var(--canvas-cover-shadow);
+}
+
+.add-edition__work-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.add-edition__work-text h2 {
+  font-size: 20px;
+  line-height: 28px;
+}
+
+.add-edition__work-text p {
+  margin: 0;
+}
+
+.add-edition__authors {
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.add-edition__meta {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--canvas-muted);
+}
+
+.add-edition__options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.add-edition__options > legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  margin-bottom: 4px;
+}
+
+.add-edition__option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--canvas-border);
+  border-radius: 10px;
+  background: var(--canvas-surface);
+  cursor: pointer;
+}
+
+.add-edition__option:hover {
+  border-color: var(--canvas-field-hover-border);
+}
+
+.add-edition__option:has(input:checked) {
+  border-color: var(--canvas-accent);
+  background: var(--canvas-accent-subtle);
+  box-shadow: inset 0 0 0 1px var(--canvas-accent);
+}
+
+.add-edition__option:has(input:focus-visible) {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: 2px;
+}
+
+.add-edition__options:disabled .add-edition__option {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.add-edition__option input {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  accent-color: var(--canvas-accent);
+}
+
+.add-edition__option > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.add-edition__option-title {
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 600;
+}
+
+.add-edition__option-details {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--canvas-muted);
+}
+
+/* «Стан примірника»: the canvas's segmented choice (`.opt`) over native radios. */
+.add-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.add-choices > legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.add-choices__options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.add-choice {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--canvas-field-border);
+  border-radius: 8px;
+  background: var(--canvas-surface);
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.add-choice:hover {
+  border-color: var(--canvas-field-hover-border);
+}
+
+.add-choice input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.add-choice:has(input:checked) {
+  border-color: var(--canvas-accent);
+  background: var(--canvas-accent-subtle);
+  box-shadow: inset 0 0 0 1px var(--canvas-accent);
+  color: var(--canvas-accent);
+  font-weight: 600;
+}
+
+.add-choice:has(input:focus-visible) {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: 2px;
+}
+
+.add-choices:disabled .add-choice {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.add-edition__hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--canvas-warning-text);
+  text-align: right;
+}
+
+/* The add's alerts above, then «Скасувати» and the add itself on the right. */
+.add-edition__actions .flex {
+  justify-content: flex-end;
+}
+
+/*
+ * The add itself, here and in the result's dialog (`.add-dialog`, portalled out of the page but under the
+ * same canvas palette): `QuickAddActions` draws it with the global button rule, so it takes the canvas CTA.
+ */
+.add-dialog button:not([data-ui='button']) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 8px;
+  background: var(--canvas-cta-bg, var(--fg));
+  color: var(--canvas-on-cta, var(--bg));
+  font-size: 15px;
+}
+
+.add-dialog button:not([data-ui='button']):hover {
+  background: var(--canvas-cta-hover, var(--fg));
+}
+
+.add-edition__actions .add-edition__cancel {
+  order: -1;
+}
+
+.add-edition__actions button:not([data-ui='button']) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 8px;
+  background: var(--canvas-cta-bg);
+  color: var(--canvas-on-cta);
+  font-size: 15px;
+}
+
+.add-edition__actions button:not([data-ui='button']):hover {
+  background: var(--canvas-cta-hover);
+}
+
+@media (max-width: 47.99rem) {
+  .add-head h1 {
+    font-size: 28px;
+    line-height: 36px;
+  }
+
+  /* A phone: the field on a row of its own, «Шукати» and the scanner side by side under it. */
+  .add-search__bar {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .add-search__form {
+    display: contents;
+  }
+
+  .add-search__box {
+    grid-column: 1 / -1;
+  }
+
+  /* Half a 320 px phone is narrower than «Сканувати штрихкод»: the captions wrap, not the page. */
+  .add-search__form .manual-button,
+  .add-search__scan {
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    min-height: 48px;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .add-result {
+    flex-wrap: wrap;
+  }
+
+  .add-result > [data-slot='book-cover'],
+  .add-result > [data-slot='book-cover-placeholder'] {
+    width: 44px;
+    height: 66px;
+  }
+
+  .add-result__actions {
+    width: 100%;
+  }
+
+  .add-search__panel--error > .manual-button,
+  .add-search__footer > .manual-button {
+    width: 100%;
+  }
+
+  .add-card {
+    padding: 16px;
+  }
+
+  .add-edition__work-head > [data-slot='book-cover'],
+  .add-edition__work-head > [data-slot='book-cover-placeholder'] {
+    width: 64px;
+    height: 96px;
+  }
+
+  .add-edition__actions .flex > * {
+    flex: 1 1 auto;
+  }
+}

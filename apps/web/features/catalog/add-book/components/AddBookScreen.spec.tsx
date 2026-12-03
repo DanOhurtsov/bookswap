@@ -10,6 +10,7 @@ import type {
   AddSearchResponse,
   BookLookupResult,
   ExternalSearchResult,
+  LibraryResponse,
   QuickAddResponse,
 } from '@bookswap/shared'
 import { ApiRequestError } from '@/app/lib/api'
@@ -56,6 +57,11 @@ let searchParams = new URLSearchParams()
 const push = jest.fn()
 const replace = jest.fn()
 const navigationListeners = new Set<() => void>()
+/**
+ * Set by a test: `replace` hands the address change to it instead of making it at once — a navigation that
+ * has not landed yet. Cleared before each test.
+ */
+let holdReplace: ((land: () => void) => void) | undefined
 
 /** Робочий мок роутера: `push` рухає адресу й перемальовує тих, хто її читає (як справжній). */
 function navigate(href: string): void {
@@ -78,7 +84,11 @@ jest.mock('next/navigation', () => {
       // Як у справжнього роутера: `replace` теж міняє адресу (автопошук пише її сам), лише без запису в історію.
       replace: (href: string, options?: { scroll?: boolean }) => {
         replace(href, options)
-        navigate(href)
+        if (holdReplace === undefined) navigate(href)
+        else
+          holdReplace(() => {
+            navigate(href)
+          })
       },
     }),
     useSearchParams: () =>
@@ -184,7 +194,12 @@ function addedResponse(body: {
   }
 }
 
-type QuickAddBody = { operationId: string; entryMethod: string; target: { editionId: string } }
+type QuickAddBody = {
+  operationId: string
+  entryMethod: string
+  target: { editionId: string }
+  copy?: unknown
+}
 
 function quickAddCalls(): QuickAddBody[] {
   return mockApiRequest.mock.calls
@@ -255,10 +270,13 @@ let lookupHandler: () => Promise<{ result: BookLookupResult }>
 let quickAddHandler: (body: QuickAddBody) => Promise<QuickAddResponse>
 /** Локальна половина повного пошуку; `q` і `page` — як у зовнішньої. */
 let localHandler: (query: string, page: number) => Promise<unknown>
+/** `GET /me/library`: the person's active copies, which «Уточнити дані» asks. Empty by default. */
+let libraryHandler: () => Promise<LibraryResponse>
 
 beforeEach(() => {
   jest.clearAllMocks()
   window.sessionStorage.clear()
+  holdReplace = undefined
   searchParams = new URLSearchParams('q=кобзар')
   items = [editionItem('e-1')]
   fullExtra = {}
@@ -275,6 +293,7 @@ beforeEach(() => {
   lookupHandler = () => Promise.reject(new Error('lookup не очікувався'))
   quickAddHandler = (body) => Promise.resolve(addedResponse(body))
   localHandler = () => Promise.resolve(searchResponse(items, fullExtra))
+  libraryHandler = () => Promise.resolve({ groups: [] })
   mockApiRequest.mockImplementation((path: string, options?: { body?: unknown }) => {
     // The suggestion endpoints (`…/add-search/suggest*`) are not handled: since BS-134 nothing asks them.
     if (path.startsWith('/me/library/add-search?')) return localHandler(queryOf(path), pageOf(path))
@@ -283,6 +302,7 @@ beforeEach(() => {
     }
     if (path.startsWith('/catalog/lookup?')) return lookupHandler()
     if (path === '/me/library/quick-add') return quickAddHandler(options?.body as QuickAddBody)
+    if (path === '/me/library') return libraryHandler()
 
     return Promise.reject(new Error(`Неочікуваний запит ${path}`))
   })
@@ -665,6 +685,64 @@ function externalEdition(
     },
   }
 }
+
+describe('пошук на канві «Add Book Page upd»', () => {
+  function localSearches(): number {
+    return mockApiRequest.mock.calls.filter(([path]) =>
+      String(path).startsWith('/me/library/add-search?'),
+    ).length
+  }
+
+  it('наше — у «У каталозі BookSwap», зовнішнє — у «Знайдено у відкритих джерелах»', async () => {
+    externalItems = [externalEdition('vol-1', { title: 'Зовнішнє видання' })]
+    renderScreen()
+    await screen.findByText('Зовнішнє видання')
+
+    const catalog = screen.getByRole('region', { name: 'У каталозі BookSwap' })
+    const external = screen.getByRole('region', { name: 'Знайдено у відкритих джерелах' })
+
+    expect(within(catalog).getByText('Кобзар')).toBeInTheDocument()
+    expect(within(catalog).queryByText('Зовнішнє видання')).not.toBeInTheDocument()
+    expect(within(external).getByText('Зовнішнє видання')).toBeInTheDocument()
+    // Back to the catalog the page was opened from.
+    expect(linkHref('Каталог')).toBe('/catalog')
+  })
+
+  it('збій пошуку: «Спробувати ще раз» — той самий повний пошук, нічого не додається', async () => {
+    let failing = true
+
+    localHandler = () =>
+      failing
+        ? Promise.reject(new Error('Сервер не відповів'))
+        : Promise.resolve(searchResponse(items, fullExtra))
+
+    const user = userEvent.setup()
+
+    renderScreen()
+    expect(await screen.findByText('Пошук тимчасово недоступний')).toBeInTheDocument()
+
+    const before = localSearches()
+
+    failing = false
+    await user.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+
+    expect(await screen.findByText('Кобзар')).toBeInTheDocument()
+    expect(localSearches()).toBe(before + 1)
+    expect(screen.queryByText('Пошук тимчасово недоступний')).not.toBeInTheDocument()
+    expect(quickAddCalls()).toHaveLength(0)
+  })
+
+  it('порожня видача: заголовок із запитом і чинне пояснення', async () => {
+    items = []
+    renderScreen()
+
+    expect(
+      await screen.findByRole('heading', { name: 'Нічого не знайдено за «кобзар»' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Нічого схожого не знайшлося.')).toBeInTheDocument()
+    expect(linkHref('Додати вручну')).toContain('mode=manual')
+  })
+})
 
 describe('зовнішня половина: перше додавання (QA2, QA9, QA11)', () => {
   beforeEach(() => {
@@ -2501,6 +2579,8 @@ describe('пошук під час введення: одразу повний �
   describe('підказка виправлення написання', () => {
     const TYPO = 'Гарі Потер'
     const FIXED = 'Гаррі Поттер'
+    // The canvas's banner: the text names the fix, and its button searches for it.
+    const SPELLING_BUTTON = `Шукати «${FIXED}»`
     const hintFor = (forQuery: string) => ({
       spellingSuggestion: { forQuery, text: FIXED },
     })
@@ -2526,7 +2606,7 @@ describe('пошук під час введення: одразу повний �
       await user.type(screen.getByLabelText(INPUT), TYPO)
       await advance(350)
 
-      expect(await screen.findByRole('button', { name: FIXED })).toBeInTheDocument()
+      expect(await screen.findByRole('button', { name: SPELLING_BUTTON })).toBeInTheDocument()
       expect(hintText()).toHaveTextContent(`Можливо, ви шукали «${FIXED}»?`)
       expect(screen.getByLabelText(INPUT)).toHaveValue(TYPO)
       // Без картки й модального вікна: звичайний рядок тексту.
@@ -2551,7 +2631,7 @@ describe('пошук під час введення: одразу повний �
 
       renderScreen()
 
-      expect(await screen.findByRole('button', { name: FIXED })).toBeInTheDocument()
+      expect(await screen.findByRole('button', { name: SPELLING_BUTTON })).toBeInTheDocument()
     })
 
     it('зміна тексту прибирає стару підказку негайно, не чекаючи нової відповіді', async () => {
@@ -2565,7 +2645,7 @@ describe('пошук під час введення: одразу повний �
       renderScreen()
       await user.type(screen.getByLabelText(INPUT), TYPO)
       await advance(350)
-      await screen.findByRole('button', { name: FIXED })
+      await screen.findByRole('button', { name: SPELLING_BUTTON })
 
       await user.type(screen.getByLabelText(INPUT), 'а')
 
@@ -2584,7 +2664,7 @@ describe('пошук під час введення: одразу повний �
       renderScreen()
       await user.type(screen.getByLabelText(INPUT), TYPO)
       await advance(350)
-      await screen.findByRole('button', { name: FIXED })
+      await screen.findByRole('button', { name: SPELLING_BUTTON })
 
       await user.clear(screen.getByLabelText(INPUT))
 
@@ -2621,7 +2701,7 @@ describe('пошук під час введення: одразу повний �
       renderScreen()
       await user.type(screen.getByLabelText(INPUT), TYPO)
       await advance(350)
-      await user.click(await screen.findByRole('button', { name: FIXED }))
+      await user.click(await screen.findByRole('button', { name: SPELLING_BUTTON }))
       await advance(10_000)
 
       expect(screen.getByLabelText(INPUT)).toHaveValue(FIXED)
@@ -2642,7 +2722,7 @@ describe('пошук під час введення: одразу повний �
       const user = setup()
 
       renderScreen()
-      await user.click(await screen.findByRole('button', { name: FIXED }))
+      await user.click(await screen.findByRole('button', { name: SPELLING_BUTTON }))
       await advance(0)
 
       expect(push).toHaveBeenCalledTimes(1)
@@ -2659,7 +2739,7 @@ describe('пошук під час введення: одразу повний �
       await user.type(screen.getByLabelText(INPUT), TYPO)
       await advance(350)
 
-      const button = await screen.findByRole('button', { name: FIXED })
+      const button = await screen.findByRole('button', { name: SPELLING_BUTTON })
 
       for (let step = 0; step < 8 && document.activeElement !== button; step += 1) {
         await user.tab()
@@ -2679,6 +2759,8 @@ describe('пошук під час введення: одразу повний �
   describe('підказка виправлення з зовнішніх джерел', () => {
     const TYPO = 'Гарі Потер'
     const FIXED = 'Гаррі Поттер'
+    // The canvas's banner: the text names the fix, and its button searches for it.
+    const SPELLING_BUTTON = `Шукати «${FIXED}»`
     const suggestion = { forQuery: TYPO, text: FIXED }
     const answer = (extra: Record<string, unknown> = {}, sources = 1) => ({
       items: [],
@@ -2708,7 +2790,7 @@ describe('пошук під час введення: одразу повний �
 
       await advance(550)
 
-      expect(await screen.findByRole('button', { name: FIXED })).toBeInTheDocument()
+      expect(await screen.findByRole('button', { name: SPELLING_BUTTON })).toBeInTheDocument()
       expect(screen.getByLabelText(INPUT)).toHaveValue(TYPO)
       // No request beyond the search itself: one per half.
       expect(fullLocal()).toHaveLength(1)
@@ -2721,7 +2803,7 @@ describe('пошук під час введення: одразу повний �
 
       renderScreen()
 
-      expect(await screen.findByRole('button', { name: FIXED })).toBeInTheDocument()
+      expect(await screen.findByRole('button', { name: SPELLING_BUTTON })).toBeInTheDocument()
     })
 
     it('зовнішня відповідь мовчить (кандидати суперечать) — локальна підказка зникає', async () => {
@@ -2735,7 +2817,7 @@ describe('пошук під час введення: одразу повний �
       await advance(350)
 
       // Поки джерела мовчать, діє локальна.
-      expect(await screen.findByRole('button', { name: FIXED })).toBeInTheDocument()
+      expect(await screen.findByRole('button', { name: SPELLING_BUTTON })).toBeInTheDocument()
 
       await advance(550)
 
@@ -2754,7 +2836,7 @@ describe('пошук під час введення: одразу повний �
       await user.type(screen.getByLabelText(INPUT), TYPO)
       await advance(5_000)
 
-      expect(await screen.findByRole('button', { name: FIXED })).toBeInTheDocument()
+      expect(await screen.findByRole('button', { name: SPELLING_BUTTON })).toBeInTheDocument()
     })
 
     it('зміна тексту прибирає підказку з джерела негайно', async () => {
@@ -2768,7 +2850,7 @@ describe('пошук під час введення: одразу повний �
       renderScreen()
       await user.type(screen.getByLabelText(INPUT), TYPO)
       await advance(900)
-      await screen.findByRole('button', { name: FIXED })
+      await screen.findByRole('button', { name: SPELLING_BUTTON })
 
       await user.type(screen.getByLabelText(INPUT), 'а')
 
@@ -2804,7 +2886,7 @@ describe('пошук під час введення: одразу повний �
       const user = setup()
 
       renderScreen()
-      await user.click(await screen.findByRole('button', { name: FIXED }))
+      await user.click(await screen.findByRole('button', { name: SPELLING_BUTTON }))
       await advance(10_000)
 
       expect(screen.getByLabelText(INPUT)).toHaveValue(FIXED)
@@ -3256,7 +3338,8 @@ describe('вертикальна картка: «+» відкриває діал
 
     const card = cardAt(0)
 
-    expect(card).toHaveTextContent(/^Без нічого$/)
+    // The row ends in «Додати», which only opens the dialog.
+    expect(card).toHaveTextContent(/^Без нічого\s*Додати$/)
     expect(card.querySelector("[data-slot='book-cover-placeholder']")).not.toBeNull()
   })
 
@@ -3431,7 +3514,7 @@ describe('«Уточнити дані» наявного видання (BS-114)
     act(() => {
       navigate(href ?? '')
     })
-    await screen.findByRole('region', { name: 'Видання' })
+    await screen.findByRole('group', { name: 'Яке у вас видання?' })
   }
 
   /** Every request beyond the search: what the refine screen itself sent. */
@@ -3465,13 +3548,16 @@ describe('«Уточнити дані» наявного видання (BS-114)
     renderScreen()
     await openRefine(user)
 
-    const work = screen.getByRole('region', { name: 'Твір' })
-    const edition = screen.getByRole('region', { name: 'Видання' })
+    // The canvas's work card is named by the work's title; the edition is the chosen option.
+    const work = screen.getByRole('region', { name: 'Кобзар' })
+    const edition = within(screen.getByRole('group', { name: 'Яке у вас видання?' })).getByRole(
+      'radio',
+      { checked: true },
+    )
 
-    expect(within(work).getByText('Назва').nextElementSibling).toHaveTextContent('Кобзар')
-    expect(within(work).getByText('Автори').nextElementSibling).toHaveTextContent('Тарас Шевченко')
-    expect(within(edition).getByText('Видавництво').nextElementSibling).toHaveTextContent('Наука')
-    expect(within(edition).getByText('ISBN').nextElementSibling).toHaveTextContent('9783161484100')
+    expect(within(work).getByText('Тарас Шевченко')).toBeInTheDocument()
+    expect(edition.closest('label')).toHaveTextContent(/Наука/)
+    expect(edition.closest('label')).toHaveTextContent(/ISBN 9783161484100/)
     expect(screen.getByText(/змінюють спільний каталог/)).toBeInTheDocument()
     expect(linkHref('← До пошуку')).toBe(
       `/catalog/new?${new URLSearchParams({ q: 'кобзар' }).toString()}`,
@@ -3486,8 +3572,475 @@ describe('«Уточнити дані» наявного видання (BS-114)
     expect(quickAddCalls()).toEqual([
       expect.objectContaining({ target: { kind: 'EXISTING_EDITION', editionId: 'e-1' } }),
     ])
-    // No work, author or edition is created: only the work is read, and the copy added.
-    expect(nonSearchCalls()).toEqual(['GET /works/work-1', 'POST /me/library/quick-add'])
+    // No work, author or edition is created: the work and the library are read, and the copy added.
+    expect(nonSearchCalls()).toEqual([
+      'GET /works/work-1',
+      'GET /me/library',
+      'POST /me/library/quick-add',
+    ])
+  })
+
+  describe('«Яке у вас видання?» і «Стан примірника» (canvas «Add Book Page upd»)', () => {
+    const SECOND = {
+      ...editionItem('e-2', { isbn13: '9780306406157', year: 2023 }).edition,
+      publisher: 'Фоліо',
+    }
+
+    beforeEach(() => {
+      mockApiRequestWithRedirect.mockImplementation((path: string) =>
+        path === '/works/work-1'
+          ? Promise.resolve({
+              data: { ...DETAIL, editions: [...DETAIL.editions, SECOND] },
+              redirected: false,
+            })
+          : Promise.reject(new Error(`Неочікуваний запит ${path}`)),
+      )
+    })
+
+    function editionOptions(): HTMLElement {
+      return screen.getByRole('group', { name: 'Яке у вас видання?' })
+    }
+
+    it('усі видання твору; вибір іншого міняє адресу (replace, той самий пошук) і ціль додавання', async () => {
+      const user = userEvent.setup()
+
+      renderScreen()
+      await openRefine(user)
+
+      const options = within(editionOptions()).getAllByRole('radio')
+
+      expect(options).toHaveLength(2)
+      expect(options[0]).toBeChecked()
+      expect(options[1]?.closest('label')).toHaveTextContent('Фоліо, 2023')
+
+      await user.click(options[1] as HTMLElement)
+
+      const expected = `/catalog/new?mode=manual&editionId=e-2&workId=work-1&${new URLSearchParams({ q: 'кобзар' }).toString()}`
+
+      expect(replace).toHaveBeenLastCalledWith(expected, { scroll: false })
+      // Choosing an edition sends nothing.
+      expect(quickAddCalls()).toHaveLength(0)
+
+      await waitFor(() => {
+        expect(within(editionOptions()).getAllByRole('radio')[1]).toBeChecked()
+      })
+      await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
+      await waitFor(() => {
+        expect(push).toHaveBeenCalledWith('/library')
+      })
+      expect(quickAddCalls()).toEqual([
+        expect.objectContaining({ target: { kind: 'EXISTING_EDITION', editionId: 'e-2' } }),
+      ])
+    })
+
+    it('поки додавання не з’ясоване, інше видання не вибрати; повтор — та сама операція', async () => {
+      let attempt = 0
+
+      quickAddHandler = (body) => {
+        attempt += 1
+
+        return attempt === 1
+          ? Promise.reject(new TypeError('Failed to fetch'))
+          : Promise.resolve(addedResponse(body))
+      }
+
+      const user = userEvent.setup()
+
+      renderScreen()
+      await openRefine(user)
+      await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
+      await screen.findByText(/Не вдалося підтвердити додавання/)
+
+      for (const radio of within(editionOptions()).getAllByRole('radio'))
+        expect(radio).toBeDisabled()
+      for (const radio of within(
+        screen.getByRole('group', { name: 'Стан примірника' }),
+      ).getAllByRole('radio')) {
+        expect(radio).toBeDisabled()
+      }
+      expect(replace).not.toHaveBeenCalledWith(expect.stringContaining('editionId=e-2'), {
+        scroll: false,
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Перевірити ще раз' }))
+      await waitFor(() => {
+        expect(quickAddCalls()).toHaveLength(2)
+      })
+
+      const [first, retry] = quickAddCalls()
+
+      expect(retry).toEqual(first)
+    })
+
+    it('стан примірника: показаний вибір іде в copy разом із видимістю', async () => {
+      const user = userEvent.setup()
+
+      renderScreen()
+      await openRefine(user)
+
+      const condition = screen.getByRole('group', { name: 'Стан примірника' })
+
+      expect(within(condition).getByRole('radio', { name: 'Добрий стан' })).toBeChecked()
+      await user.click(within(condition).getByRole('radio', { name: 'Потерта' }))
+      await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
+      await waitFor(() => {
+        expect(quickAddCalls()).toHaveLength(1)
+      })
+
+      expect(quickAddCalls()[0]?.copy).toEqual({ visibility: 'FRIENDS', condition: 'WORN' })
+    })
+
+    it('після перезавантаження стан примірника — з відновленої операції (WORN, не GOOD); повтор — той самий operationId і вміст', async () => {
+      quickAddHandler = () => Promise.reject(new TypeError('Failed to fetch'))
+
+      const user = userEvent.setup()
+      const first = renderScreen()
+
+      await openRefine(user)
+      await user.click(
+        within(screen.getByRole('group', { name: 'Стан примірника' })).getByRole('radio', {
+          name: 'Потерта',
+        }),
+      )
+      await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
+      await screen.findByText(/Не вдалося підтвердити додавання/)
+
+      const interrupted = quickAddCalls()[0]
+
+      expect(interrupted?.copy).toEqual({ visibility: 'FRIENDS', condition: 'WORN' })
+
+      // The reload: the same address, a new form mounted with the default, the operation restored.
+      first.unmount()
+      renderScreen()
+      await screen.findByRole('group', { name: 'Яке у вас видання?' })
+      await screen.findByText(/Не вдалося підтвердити додавання/)
+
+      const condition = screen.getByRole('group', { name: 'Стан примірника' })
+
+      expect(within(condition).getByRole('radio', { name: 'Потерта' })).toBeChecked()
+      expect(within(condition).getByRole('radio', { name: 'Добрий стан' })).not.toBeChecked()
+      for (const radio of within(condition).getAllByRole('radio')) expect(radio).toBeDisabled()
+
+      const before = quickAddCalls().length
+
+      await user.click(screen.getByRole('button', { name: 'Перевірити ще раз' }))
+      await waitFor(() => {
+        expect(quickAddCalls()).toHaveLength(before + 1)
+      })
+      // Every attempt — the first, the one on restore, the explicit retry — is the same operation.
+      for (const body of quickAddCalls()) expect(body).toEqual(interrupted)
+    })
+
+    it('поки вибране видання не дійшло до адреси, «Додати» нічого не надсилає; потім — одна операція для B, фокус на B', async () => {
+      let land: (() => void) | undefined
+
+      const user = userEvent.setup()
+
+      renderScreen()
+      await openRefine(user)
+      holdReplace = (go) => {
+        land = go
+      }
+
+      await user.click(within(editionOptions()).getAllByRole('radio')[1] as HTMLElement)
+
+      expect(replace).toHaveBeenLastCalledWith(expect.stringContaining('editionId=e-2'), {
+        scroll: false,
+      })
+      // The choice shows at once; the address — and so the add target — is still A's.
+      expect(within(editionOptions()).getAllByRole('radio')[1]).toBeChecked()
+
+      const add = screen.getByRole('button', { name: 'Додати до бібліотеки' })
+
+      expect(add).toHaveAttribute('aria-disabled', 'true')
+      await user.click(add)
+      expect(quickAddCalls()).toHaveLength(0)
+      // Nothing else leaves the form meanwhile: no second choice, no manual entry.
+      for (const radio of within(editionOptions()).getAllByRole('radio'))
+        expect(radio).toBeDisabled()
+      expect(
+        screen.getByRole('link', { name: 'Мого видання немає — додати вручну' }),
+      ).toHaveAttribute('aria-disabled', 'true')
+
+      act(() => {
+        land?.()
+      })
+
+      // The form of B: its radio is chosen and has the focus back.
+      await waitFor(() => {
+        expect(within(editionOptions()).getAllByRole('radio')[1]).toHaveFocus()
+      })
+      expect(within(editionOptions()).getAllByRole('radio')[1]).toBeChecked()
+      expect(quickAddCalls()).toHaveLength(0)
+
+      await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
+      await waitFor(() => {
+        expect(push).toHaveBeenCalledWith('/library')
+      })
+      expect(quickAddCalls()).toEqual([
+        expect.objectContaining({ target: { kind: 'EXISTING_EDITION', editionId: 'e-2' } }),
+      ])
+    })
+
+    describe('наявний примірник вибраного видання — з бібліотеки, а не зі сторінки пошуку', () => {
+      /** The shelf as it was before the screen opened: one active copy of `editionId`. */
+      function libraryWith(editionId: string): LibraryResponse {
+        return {
+          groups: [
+            {
+              edition: editionId === SECOND.id ? SECOND : editionItem(editionId).edition,
+              work: WORK,
+              authors: AUTHORS,
+              copies: [
+                addedResponse({ operationId: `had-${editionId}`, target: { editionId } }).copy,
+              ],
+              counts: { total: 1, home: 1, out: 0 },
+            },
+          ],
+        }
+      }
+
+      function libraryReads(): number {
+        return mockApiRequest.mock.calls.filter(([path]) => path === '/me/library').length
+      }
+
+      const CHECKING = 'Перевіряю, чи є це видання у вашій бібліотеці…'
+
+      it('A → B: B було в бібліотеці до відкриття екрана й не було на сторінці пошуку — POST лише після «Додати ще один примірник», для B', async () => {
+        // The search page lists A alone; B is on the shelf all the same.
+        expect(items.map((item) => item.key)).toEqual(['edition:e-1'])
+        libraryHandler = () => Promise.resolve(libraryWith('e-2'))
+
+        const user = userEvent.setup()
+
+        renderScreen()
+        await openRefine(user)
+
+        // A has no copy: the ordinary first add, once the library has answered.
+        await waitFor(() => {
+          expect(screen.getByRole('button', { name: 'Додати до бібліотеки' })).toHaveAttribute(
+            'aria-disabled',
+            'false',
+          )
+        })
+
+        await user.click(within(editionOptions()).getAllByRole('radio')[1] as HTMLElement)
+        await waitFor(() => {
+          expect(within(editionOptions()).getAllByRole('radio')[1]).toHaveFocus()
+        })
+
+        // B is owned: no first add is offered, «✓» does nothing.
+        expect(screen.queryByRole('button', { name: 'Додати до бібліотеки' })).toBeNull()
+        await user.click(screen.getByRole('button', { name: '✓ У моїй бібліотеці' }))
+        expect(quickAddCalls()).toHaveLength(0)
+
+        await user.click(screen.getByRole('button', { name: 'Додати ще один примірник' }))
+        await waitFor(() => {
+          expect(quickAddCalls()).toHaveLength(1)
+        })
+        expect(quickAddCalls()).toEqual([
+          expect.objectContaining({ target: { kind: 'EXISTING_EDITION', editionId: 'e-2' } }),
+        ])
+        // One read for the screen: the choice of B answered from it, not from a second request.
+        expect(libraryReads()).toBe(1)
+      })
+
+      it('поки бібліотеку не прочитано, «Додати» не подається як перше й нічого не надсилає', async () => {
+        let answer: ((library: LibraryResponse) => void) | undefined
+
+        libraryHandler = () =>
+          new Promise((resolve) => {
+            answer = resolve
+          })
+
+        const user = userEvent.setup()
+
+        renderScreen()
+        await openRefine(user)
+
+        const add = screen.getByRole('button', { name: 'Додати до бібліотеки' })
+
+        expect(screen.getByText(CHECKING)).toBeInTheDocument()
+        expect(add).toHaveAttribute('aria-disabled', 'true')
+        await user.click(add)
+        expect(quickAddCalls()).toHaveLength(0)
+
+        await act(async () => {
+          answer?.({ groups: [] })
+          await Promise.resolve()
+        })
+
+        await waitFor(() => {
+          expect(add).toHaveAttribute('aria-disabled', 'false')
+        })
+        expect(screen.queryByText(CHECKING)).toBeNull()
+        await user.click(add)
+        await waitFor(() => {
+          expect(quickAddCalls()).toEqual([
+            expect.objectContaining({ target: { kind: 'EXISTING_EDITION', editionId: 'e-1' } }),
+          ])
+        })
+      })
+
+      it('перевірка не вдалася: нічого не додається; «Спробувати ще раз» читає бібліотеку знову, і наявне видання — лише «ще один примірник»', async () => {
+        let reads = 0
+
+        libraryHandler = () => {
+          reads += 1
+
+          return reads === 1
+            ? Promise.reject(new TypeError('Failed to fetch'))
+            : Promise.resolve(libraryWith('e-1'))
+        }
+
+        const user = userEvent.setup()
+
+        renderScreen()
+        await openRefine(user)
+        await screen.findByText(/Не вдалося перевірити, чи є це видання у вашій бібліотеці/)
+
+        const add = screen.getByRole('button', { name: 'Додати до бібліотеки' })
+
+        expect(add).toHaveAttribute('aria-disabled', 'true')
+        await user.click(add)
+        expect(quickAddCalls()).toHaveLength(0)
+
+        await user.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+
+        expect(
+          await screen.findByRole('button', { name: '✓ У моїй бібліотеці' }),
+        ).toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: 'Додати до бібліотеки' })).toBeNull()
+        expect(
+          screen.queryByText(/Не вдалося перевірити, чи є це видання у вашій бібліотеці/),
+        ).toBeNull()
+        expect(quickAddCalls()).toHaveLength(0)
+        expect(libraryReads()).toBe(2)
+      })
+
+      it('невідомий результат після перезавантаження повторюється тією самою операцією, навіть коли бібліотека не відповідає', async () => {
+        quickAddHandler = () => Promise.reject(new TypeError('Failed to fetch'))
+
+        const user = userEvent.setup()
+        const first = renderScreen()
+
+        await openRefine(user)
+        await waitFor(() => {
+          expect(screen.getByRole('button', { name: 'Додати до бібліотеки' })).toHaveAttribute(
+            'aria-disabled',
+            'false',
+          )
+        })
+        await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
+        await screen.findByText(/Не вдалося підтвердити додавання/)
+
+        const interrupted = quickAddCalls()[0]
+
+        first.unmount()
+        let failedReads = 0
+
+        libraryHandler = () => {
+          failedReads += 1
+
+          return Promise.reject(new TypeError('Failed to fetch'))
+        }
+        renderScreen()
+        await screen.findByText(/Не вдалося підтвердити додавання/)
+        await waitFor(() => {
+          expect(failedReads).toBe(1)
+        })
+
+        const retry = screen.getByRole('button', { name: 'Перевірити ще раз' })
+        const before = quickAddCalls().length
+
+        // Checking the same operation again is not a first add: the library check neither holds it nor
+        // speaks up about a failure that changes nothing here.
+        expect(retry).toHaveAttribute('aria-disabled', 'false')
+        expect(
+          screen.queryByText(/Не вдалося перевірити, чи є це видання у вашій бібліотеці/),
+        ).toBeNull()
+        await user.click(retry)
+        await waitFor(() => {
+          expect(quickAddCalls()).toHaveLength(before + 1)
+        })
+        for (const body of quickAddCalls()) expect(body).toEqual(interrupted)
+      })
+    })
+
+    describe('«Мого видання немає — додати вручну» — той самий захист, що й радіосписок', () => {
+      function manualLink(): HTMLElement {
+        return screen.getByRole('link', { name: 'Мого видання немає — додати вручну' })
+      }
+
+      /** Locked: announced as such, and a click (mouse or Enter) goes nowhere. */
+      function expectLocked(): void {
+        expect(manualLink()).toHaveAttribute('aria-disabled', 'true')
+        // `false`: the click's default — following the link — was prevented.
+        expect(fireEvent.click(manualLink())).toBe(false)
+        for (const radio of within(editionOptions()).getAllByRole('radio'))
+          expect(radio).toBeDisabled()
+      }
+
+      it('вільна форма: посилання діє', async () => {
+        const user = userEvent.setup()
+
+        renderScreen()
+        await openRefine(user)
+
+        expect(manualLink()).toHaveAttribute('aria-disabled', 'false')
+      })
+
+      it('pending: додавання в польоті', async () => {
+        quickAddHandler = () => new Promise(() => undefined)
+
+        const user = userEvent.setup()
+
+        renderScreen()
+        await openRefine(user)
+        await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
+        await screen.findByRole('button', { name: 'Додаю…' })
+
+        expectLocked()
+      })
+
+      it('unknown: результат не з’ясовано', async () => {
+        quickAddHandler = () => Promise.reject(new TypeError('Failed to fetch'))
+
+        const user = userEvent.setup()
+
+        renderScreen()
+        await openRefine(user)
+        await user.click(screen.getByRole('button', { name: 'Додати до бібліотеки' }))
+        await screen.findByText(/Не вдалося підтвердити додавання/)
+
+        expectLocked()
+      })
+
+      it('відкрите виправлення з незбереженими правками', async () => {
+        const user = userEvent.setup()
+
+        renderScreen()
+        await openRefine(user)
+        await user.click(screen.getByRole('button', { name: 'Виправити дані видання' }))
+        await user.click(screen.getByRole('button', { name: 'Редагувати: Видавництво' }))
+        await user.clear(screen.getByRole('textbox', { name: 'Видавництво' }))
+        await user.type(screen.getByRole('textbox', { name: 'Видавництво' }), 'Нове')
+
+        expectLocked()
+        expect(screen.getByRole('textbox', { name: 'Видавництво' })).toHaveValue('Нове')
+      })
+    })
+
+    it('«Мого видання немає — додати вручну» веде до нового видання цього твору з тим самим пошуком', async () => {
+      const user = userEvent.setup()
+
+      renderScreen()
+      await openRefine(user)
+
+      expect(linkHref('Мого видання немає — додати вручну')).toBe(
+        `/catalog/new?mode=manual&workId=work-1&${new URLSearchParams({ q: 'кобзар' }).toString()}`,
+      )
+    })
   })
 
   it('стан додавання спільний із карткою пошуку: після додавання з діалогу форма показує «✓», нової операції немає', async () => {
@@ -3501,7 +4054,7 @@ describe('«Уточнити дані» наявного видання (BS-114)
     act(() => {
       navigate('/catalog/new?mode=manual&editionId=e-1&workId=work-1&q=кобзар')
     })
-    await screen.findByRole('region', { name: 'Видання' })
+    await screen.findByRole('group', { name: 'Яке у вас видання?' })
 
     await user.click(screen.getByRole('button', { name: '✓ У моїй бібліотеці' }))
     expect(quickAddCalls()).toHaveLength(1)

@@ -4,8 +4,6 @@ import { SearchIcon } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import type { FormEvent } from 'react'
 import type { UseFormRegisterReturn } from 'react-hook-form'
-import { TextField } from '@/components/Form/FormFields'
-import { Button } from '@/components/ui/button'
 import { loadBarcodeScannerPanel } from '../lib/load-barcode-scanner-panel'
 import type { AutoSearch } from '../model/use-auto-search'
 import { SpellingSuggestion } from './SpellingSuggestion'
@@ -15,6 +13,9 @@ import { SpellingSuggestion } from './SpellingSuggestion'
  * out of the initial `/catalog/new` chunk graph. The loader lives in its own module so tests can mock it.
  */
 const BarcodeScannerPanel = dynamic(loadBarcodeScannerPanel, { ssr: false })
+
+/** The scan button's caption, which is also its name. */
+const SCAN_LABEL = 'Сканувати штрихкод'
 
 type SearchBarProps = {
   /** react-hook-form registration of the `q` field. */
@@ -30,7 +31,11 @@ type SearchBarProps = {
   onPickSpelling: (text: string) => void
 }
 
-/** The query field, "Search", the scanner and the spelling hint under them. */
+/**
+ * The canvas's search: the field with its icon, «Шукати» and «Сканувати штрихкод» in one row (the scanner
+ * sits in the same grid, `display: contents`), the hint and the field's error under them, then the
+ * spelling hint. A phone puts the field on a row of its own and the two buttons under it.
+ */
 export function SearchBar({
   registration,
   composition,
@@ -41,36 +46,50 @@ export function SearchBar({
   spellingText,
   onPickSpelling,
 }: SearchBarProps) {
-  return (
-    // Input, "Search" and scanner are one row: `BarcodeScannerPanel` sits in the same grid (`display: contents`).
-    <div className="mb-6 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-2 gap-y-3">
-      <form
-        className="flex items-end gap-2 [&_.field]:relative [&_.field]:min-w-0 [&_.field]:flex-auto **:[[role=alert]]:absolute **:[[role=alert]]:top-[calc(100%+0.35rem)]"
-        onSubmit={onSubmit}
-        noValidate
-      >
-        <TextField
-          id="search-query"
-          label="Назва, автор або ISBN"
-          autoComplete="off"
-          hint="Мінімум два символи."
-          error={error}
-          {...registration}
-          {...composition}
-        />
+  const describedBy =
+    error === undefined ? 'search-query-hint' : 'search-query-hint search-query-error'
 
-        <Button
-          type="submit"
-          size="icon"
-          className="size-11 cursor-pointer"
-          aria-label="Шукати"
-          title="Шукати"
-        >
-          <SearchIcon aria-hidden="true" className="size-4" />
-        </Button>
+  return (
+    <div className="add-search__bar">
+      <form className="add-search__form" role="search" noValidate onSubmit={onSubmit}>
+        <label className="sr-only" htmlFor="search-query">
+          Назва, автор або ISBN
+        </label>
+        <div className="add-search__box" data-invalid={error === undefined ? undefined : 'true'}>
+          <SearchIcon aria-hidden="true" className="add-search__icon" />
+          <input
+            id="search-query"
+            // Not `search`: its native ✕ and Escape would clear the query behind the auto-search's back.
+            type="text"
+            autoComplete="off"
+            enterKeyHint="search"
+            placeholder="Назва, автор або ISBN"
+            aria-invalid={error === undefined ? undefined : true}
+            aria-describedby={describedBy}
+            {...registration}
+            {...composition}
+          />
+        </div>
+        <button type="submit" data-ui="button" className="manual-button manual-button--primary">
+          Шукати
+        </button>
       </form>
 
-      <BarcodeScannerPanel key={scannerResetToken} onValidIsbn={onScanned} />
+      <BarcodeScannerPanel
+        key={scannerResetToken}
+        label={SCAN_LABEL}
+        className="manual-button manual-button--secondary add-search__scan"
+        onValidIsbn={onScanned}
+      />
+
+      <p id="search-query-hint" className="add-search__hint">
+        Мінімум два символи. ISBN можна вводити з дефісами чи без.
+      </p>
+      {error !== undefined && (
+        <p id="search-query-error" className="add-search__error" role="alert">
+          {error}
+        </p>
+      )}
 
       {spellingText !== undefined && (
         <SpellingSuggestion text={spellingText} onPick={onPickSpelling} />

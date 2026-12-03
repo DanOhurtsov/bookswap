@@ -7,11 +7,12 @@ import type {
   WorkDetailResponse,
   WorkPatchRequest,
 } from '@bookswap/shared'
+import { LoaderCircleIcon } from 'lucide-react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { useId, useState } from 'react'
 import { useWork, type WorkReloadOutcome } from '@/app/lib/use-catalog'
-import { FormStatus } from '@/components/Form/FormStatus'
+import { BookCover } from '@/components/BookCover'
 import { cn } from '@/lib/utils'
 import {
   EditionCorrectionForm,
@@ -21,16 +22,21 @@ import {
   useCatalogCorrection,
   type WorkCorrectionEntity,
 } from '@/features/catalog/correction/index.client'
-import { editionRefineFacts } from '../model/edition-refine-view'
-import { isOwned } from '../model/quick-add-card'
+import { editionAddState, useLibraryCheck, type LibraryCheckApi } from '../model/edition-ownership'
+import { editionChoice, workSummary } from '../model/edition-refine-view'
 import { identitiesOf } from '../model/quick-add-identities'
-import { backToSearchHref } from '../model/search-address-urls'
-import { useCopyVisibilityDraft } from '../model/use-copy-visibility-draft'
+import { backToSearchHref, manualFormHref } from '../model/search-address-urls'
+import { useCopyConditionDraft, useCopyVisibilityDraft } from '../model/use-copy-visibility-draft'
+import {
+  useEditionArrival,
+  useEditionSwitch,
+  type EditionArrival,
+} from '../model/use-edition-switch'
 import type { QuickAddApi } from '../model/use-quick-add'
-import { FactList } from './AddResultDialog'
+import { CopyConditionField } from './CopyConditionField'
 import { CopyVisibilitySection } from './CopyVisibilitySection'
 import { QuickAddActions } from './QuickAddActions'
-import { ghostButtonClass, ledeClass, pendingStatusClass } from './screen-styles'
+import { ghostButtonClass } from './screen-styles'
 
 type AddBookEditionScreenProps = {
   quick: QuickAddApi
@@ -55,28 +61,47 @@ export function AddBookEditionScreen({
   libraryVisibility,
 }: AddBookEditionScreenProps) {
   const parameters = useSearchParams()
+  const arrival = useEditionArrival()
+  // One read for the screen, not per edition: the form below remounts on every edition chosen.
+  const library = useLibraryCheck()
   const { state, reload } = useWork(workId)
   const edition =
     state.status === 'ready'
       ? state.detail.editions.find((candidate) => candidate.id === editionId)
       : undefined
 
-  return (
-    <main className="page page--medium">
-      <h1>Уточнити дані</h1>
-      <p className={ledeClass}>Перевірте дані книжки перед додаванням до бібліотеки.</p>
-      <p className="mb-8">
-        <Link href={backToSearchHref(parameters)} className="link-underline">
-          ← До пошуку
-        </Link>
-      </p>
+  const backHref = backToSearchHref(parameters)
 
-      {state.status === 'loading' && <p className={pendingStatusClass}>Читаю видання…</p>}
-      {state.status === 'error' && <FormStatus error={new Error(state.message)} />}
+  return (
+    <main className="page canvas-theme add-edition">
+      <nav className="add-back" aria-label="Навігація">
+        <Link href={backHref}>← До пошуку</Link>
+      </nav>
+      <header className="add-head">
+        <p className="add-head__step">Крок 2 з 2</p>
+        <h1>Уточнити дані</h1>
+        <p>Перевірте дані книжки перед додаванням до бібліотеки.</p>
+      </header>
+
+      {state.status === 'loading' && (
+        <p className="add-panel add-panel--row" role="status">
+          <LoaderCircleIcon aria-hidden="true" className="manual-spin" />
+          Завантажуємо видання…
+        </p>
+      )}
+      {state.status === 'error' && (
+        <p className="add-panel add-panel--error" role="alert">
+          {state.message}
+        </p>
+      )}
       {state.status === 'ready' && edition === undefined && (
-        <FormStatus
-          error={new Error('Цього видання вже немає в каталозі. Поверніться до пошуку.')}
-        />
+        <div className="add-panel" role="alert">
+          <p className="add-panel__title">Цього видання вже немає в каталозі</p>
+          <p>Можливо, його об’єднали з іншим. Поверніться до пошуку й виберіть книжку ще раз.</p>
+          <Link href={backHref} className="manual-button manual-button--primary">
+            До пошуку
+          </Link>
+        </div>
       )}
       {state.status === 'ready' && edition !== undefined && (
         <EditionRefineForm
@@ -88,6 +113,9 @@ export function AddBookEditionScreen({
           quick={quick}
           screen={screen}
           libraryVisibility={libraryVisibility}
+          backHref={backHref}
+          arrival={arrival}
+          library={library}
         />
       )}
     </main>
@@ -101,6 +129,12 @@ type EditionRefineFormProps = {
   quick: QuickAddApi
   screen: string | undefined
   libraryVisibility: Visibility
+  /** «Скасувати»: the search this screen was opened from. */
+  backHref: string
+  /** Survives this form's remount on another edition: the new form focuses the radio that was chosen. */
+  arrival: EditionArrival
+  /** The person's library: whether THIS edition is already there decides «Додати» or «ще один примірник». */
+  library: LibraryCheckApi
 }
 
 /**
@@ -114,7 +148,12 @@ function EditionRefineForm({
   quick,
   screen,
   libraryVisibility,
+  backHref,
+  arrival,
+  library,
 }: EditionRefineFormProps) {
+  const parameters = useSearchParams()
+  const editionSwitch = useEditionSwitch(freshEdition.id, arrival)
   const workCorrection = useCatalogCorrection<WorkPatchRequest, WorkCorrectionEntity>({
     mutationKey: ['work-patch', detail.work.id],
     mutationFn: (body) => patchWork(detail.work.id, body),
@@ -137,7 +176,9 @@ function EditionRefineForm({
   const identities = identitiesOf({ edition: freshEdition })
   const slot = quick.slotFor(identities)
   const visibility = useCopyVisibilityDraft(libraryVisibility, slot)
-  const facts = editionRefineFacts(work, authors, edition)
+  const condition = useCopyConditionDraft(slot)
+  // The search page this screen came from may never have listed this edition: the library decides.
+  const { owned, held } = editionAddState(slot, library.check, freshEdition.id)
   const canEditWork = detail.viewerCapabilities?.canEditWork === true
   const canEditEdition = detail.viewerCapabilities?.editableEditionIds.includes(edition.id) === true
   // An open correction may hold unsaved input: the add would leave the page and lose it silently.
@@ -146,25 +187,47 @@ function EditionRefineForm({
   // library, so no correction may start — its draft would be lost the same way. A rejection frees it.
   const adding = slot?.status === 'pending' || slot?.status === 'unknown'
   const addingHintId = `${headingId}-adding`
+  // Until a chosen edition reaches the address this form still adds its own: no add, correction or exit.
+  const { switching } = editionSwitch
+  // Leaving this add for another edition, or for a new one by hand: not while this add is unresolved,
+  // not away from an open correction, and not while another such move is already on its way.
+  const leaveLocked = adding || blocked || switching
+  const summary = workSummary(work)
+  const authorNames = authors.map((author) => author.name).join(', ')
 
   function startCorrecting(which: 'work' | 'edition'): void {
-    if (!adding) setCorrecting(which)
+    if (!adding && !switching) setCorrecting(which)
   }
 
   return (
     <>
-      <p className="alert alert--warn">
+      <p className="add-edition__note">
         Це видання вже є в каталозі BookSwap. «Додати до бібліотеки» додасть лише ваш примірник
         цього видання.
         {(canEditWork || canEditEdition) &&
           ' Виправлення даних твору чи видання змінюють спільний каталог — їх побачить кожен, хто відкриє цю книжку.'}
       </p>
 
-      <section className="mb-8 grid gap-3" aria-labelledby={`${headingId}-work`}>
-        <h2 id={`${headingId}-work`} className="m-0">
-          Твір
-        </h2>
-        {correcting === 'work' ? (
+      <section className="add-card add-edition__work" aria-labelledby={`${headingId}-work`}>
+        <div className="add-edition__work-head">
+          <BookCover url={edition.coverUrl} alt={`Обкладинка «${work.title}»`} />
+          <div className="add-edition__work-text">
+            <h2 id={`${headingId}-work`}>{work.title}</h2>
+            {authorNames !== '' && <p className="add-edition__authors">{authorNames}</p>}
+            {summary !== undefined && <p className="add-edition__meta">{summary}</p>}
+            {canEditWork && correcting === undefined && (
+              <CorrectButton
+                label="Виправити дані твору"
+                isLocked={adding || switching}
+                lockedHintId={adding ? addingHintId : undefined}
+                onClick={() => {
+                  startCorrecting('work')
+                }}
+              />
+            )}
+          </div>
+        </div>
+        {correcting === 'work' && (
           <WorkCorrectionForm
             work={work}
             authors={authors}
@@ -174,26 +237,49 @@ function EditionRefineForm({
               setCorrecting(undefined)
             }}
           />
-        ) : (
-          <FactList facts={facts.work} />
-        )}
-        {canEditWork && correcting === undefined && (
-          <CorrectButton
-            label="Виправити дані твору"
-            isLocked={adding}
-            lockedHintId={addingHintId}
-            onClick={() => {
-              startCorrecting('work')
-            }}
-          />
         )}
       </section>
 
-      <section className="mb-8 grid gap-3" aria-labelledby={`${headingId}-edition`}>
-        <h2 id={`${headingId}-edition`} className="m-0">
-          Видання
-        </h2>
-        {correcting === 'edition' ? (
+      <section className="add-card add-edition__editions" aria-labelledby={`${headingId}-editions`}>
+        <fieldset className="add-edition__options" disabled={leaveLocked}>
+          <legend id={`${headingId}-editions`}>Яке у вас видання?</legend>
+          {detail.editions.map((candidate) => {
+            const choice = editionChoice(candidate.id === edition.id ? edition : candidate)
+
+            return (
+              <label key={choice.id} className="add-edition__option">
+                <input
+                  ref={
+                    candidate.id === editionSwitch.chosenId ? editionSwitch.chosenRadio : undefined
+                  }
+                  type="radio"
+                  name={`${headingId}-edition`}
+                  checked={candidate.id === editionSwitch.chosenId}
+                  onChange={() => {
+                    editionSwitch.choose(candidate)
+                  }}
+                />
+                <span>
+                  <span className="add-edition__option-title">{choice.title}</span>
+                  {choice.details !== undefined && (
+                    <span className="add-edition__option-details">{choice.details}</span>
+                  )}
+                </span>
+              </label>
+            )
+          })}
+        </fieldset>
+        {canEditEdition && correcting === undefined && (
+          <CorrectButton
+            label="Виправити дані видання"
+            isLocked={adding || switching}
+            lockedHintId={adding ? addingHintId : undefined}
+            onClick={() => {
+              startCorrecting('edition')
+            }}
+          />
+        )}
+        {correcting === 'edition' && (
           <EditionCorrectionForm
             edition={edition}
             translations={detail.translations}
@@ -203,59 +289,96 @@ function EditionRefineForm({
               setCorrecting(undefined)
             }}
           />
-        ) : (
-          <FactList facts={facts.edition} />
         )}
-        {canEditEdition && correcting === undefined && (
-          <CorrectButton
-            label="Виправити дані видання"
-            isLocked={adding}
-            lockedHintId={addingHintId}
-            onClick={() => {
-              startCorrecting('edition')
-            }}
-          />
-        )}
+        <Link
+          className={cn('add-link', 'aria-disabled:cursor-not-allowed aria-disabled:opacity-60')}
+          href={manualFormHref(new URLSearchParams({ workId: work.id }), parameters)}
+          // The same guard as the radios: a link stays focusable, so it is held here, not removed.
+          aria-disabled={leaveLocked}
+          onClick={(event) => {
+            if (leaveLocked) event.preventDefault()
+          }}
+        >
+          Мого видання немає — додати вручну
+        </Link>
       </section>
 
-      <CopyVisibilitySection visibility={visibility} className="mb-8" />
+      <CopyVisibilitySection visibility={visibility} className="add-card">
+        <CopyConditionField
+          value={condition.value}
+          isLocked={condition.isLocked}
+          onChange={condition.change}
+        />
+      </CopyVisibilitySection>
 
       {adding && (canEditWork || canEditEdition) && (
-        <p id={addingHintId} className="form__aside">
+        <p id={addingHintId} className="add-edition__hint">
           Виправлення недоступні, поки не завершиться додавання.
         </p>
       )}
       {blocked && (
-        <p className="form__aside">Щоб додати книжку, спершу збережіть або закрийте виправлення.</p>
+        <p className="add-edition__hint">
+          Щоб додати книжку, спершу збережіть або закрийте виправлення.
+        </p>
       )}
-      <QuickAddActions
-        slot={slot}
-        owned={isOwned(slot, undefined)}
-        isBlocked={blocked}
-        onAdd={(additional) => {
-          quick.add({
-            identities,
-            entryMethod: 'MANUAL',
-            copy: visibility.copy,
-            target: { kind: 'EXISTING_EDITION', editionId: freshEdition.id },
-            additional,
-            ...(screen === undefined ? {} : { screen }),
-          })
-        }}
-        onRetry={() => {
-          quick.retry(identities)
-        }}
-      />
+      {held?.status === 'checking' && (
+        <p className="add-edition__hint" role="status">
+          Перевіряю, чи є це видання у вашій бібліотеці…
+        </p>
+      )}
+      {held?.status === 'failed' && (
+        <div className="alert alert--error" role="alert">
+          <p className="m-0">
+            Не вдалося перевірити, чи є це видання у вашій бібліотеці. {held.message}
+          </p>
+          <button
+            type="button"
+            data-ui="button"
+            className={ghostButtonClass}
+            onClick={library.retry}
+          >
+            Спробувати ще раз
+          </button>
+        </div>
+      )}
+      <div className="add-edition__actions">
+        <QuickAddActions
+          slot={slot}
+          owned={owned}
+          // Not known to be absent from the library is not absent: no first copy until the library says so.
+          isBlocked={blocked || switching || held !== undefined}
+          onAdd={(additional) => {
+            quick.add({
+              identities,
+              entryMethod: 'MANUAL',
+              copy: { ...visibility.copy, condition: condition.condition },
+              target: { kind: 'EXISTING_EDITION', editionId: freshEdition.id },
+              additional,
+              ...(screen === undefined ? {} : { screen }),
+            })
+          }}
+          onRetry={() => {
+            quick.retry(identities)
+          }}
+        >
+          <Link
+            href={backHref}
+            className="manual-button manual-button--secondary add-edition__cancel"
+          >
+            Скасувати
+          </Link>
+        </QuickAddActions>
+      </div>
     </>
   )
 }
 
 type CorrectButtonProps = {
   label: string
-  /** An add of this edition is in flight or unresolved: the button stays focusable but opens nothing. */
+  /** An add of this edition is unresolved, or another edition is on its way: focusable, opens nothing. */
   isLocked: boolean
-  /** The note that says why, read with the button while it is locked. */
-  lockedHintId: string
+  /** The note that says why, read with the button while it is locked; none while an edition switches. */
+  lockedHintId: string | undefined
   onClick: () => void
 }
 
@@ -265,12 +388,9 @@ function CorrectButton({ label, isLocked, lockedHintId, onClick }: CorrectButton
       <button
         type="button"
         data-ui="button"
-        className={cn(
-          ghostButtonClass,
-          'aria-disabled:cursor-not-allowed aria-disabled:opacity-60',
-        )}
+        className={cn('add-link', 'aria-disabled:cursor-not-allowed aria-disabled:opacity-60')}
         aria-disabled={isLocked}
-        {...(isLocked ? { 'aria-describedby': lockedHintId } : {})}
+        {...(isLocked && lockedHintId !== undefined ? { 'aria-describedby': lockedHintId } : {})}
         onClick={onClick}
       >
         {label}
