@@ -12,7 +12,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import type { AddResultFact, AddResultSource, AddResultView } from '../model/add-result-view'
-import { UNKNOWN_VALUE } from '../model/edition-refine-view'
 import { isOwned, quickAddActionsView, quickAddCardProps } from '../model/quick-add-card'
 import { manualFormHref } from '../model/search-address-urls'
 import type { QuickAddApi } from '../model/use-quick-add'
@@ -62,7 +61,7 @@ export function AddResultDialog({
         initialFocus={heading}
         // A card that left the list meanwhile cannot take focus back; then the default applies.
         finalFocus={() => (trigger?.isConnected === true ? trigger : true)}
-        className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 p-0 text-base sm:max-w-lg"
+        className="add-dialog flex max-h-[calc(100dvh-2rem)] flex-col gap-0 p-0 text-base sm:max-w-lg"
       >
         {view !== undefined && (
           <AddResultDialogBody
@@ -180,20 +179,14 @@ function AddResultDialogBody({
   )
 }
 
-/** Label–value rows; an unknown value («Не вказано») is muted, so it never reads as data. */
-export function FactList({ facts }: { facts: readonly AddResultFact[] }) {
+/** Label–value rows of what is known: an unknown value is left out, never shown as data. */
+function FactList({ facts }: { facts: readonly AddResultFact[] }) {
   return (
     <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
       {facts.map((fact) => (
         <div key={fact.label} className="contents">
           <dt className="text-(--bookswap-muted)">{fact.label}</dt>
-          <dd
-            className={
-              fact.value === UNKNOWN_VALUE ? 'm-0 text-(--bookswap-muted)' : 'm-0 wrap-anywhere'
-            }
-          >
-            {fact.value}
-          </dd>
+          <dd className="m-0 wrap-anywhere">{fact.value}</dd>
         </div>
       ))}
     </dl>

@@ -14,9 +14,9 @@ import { startWeb, stopWeb } from './web-server'
 
 /**
  * BS-134: search results of `/catalog` and `/catalog/new`, the page controls under them, and the pages
- * ahead loaded in the background (docs/plan/bs-134-search-grid-pagination.md). `/catalog/new` lays
- * them out as a grid of 1–4 columns by the width of the list; `/catalog` — since its canvas redesign
- * («Catalog Page upd») — as one row per work.
+ * ahead loaded in the background (docs/plan/bs-134-search-grid-pagination.md). Both lay the results out
+ * as rows since their canvas redesigns: `/catalog/new` («Add Book Page upd») — the rows of the section
+ * «У каталозі BookSwap» in one card; `/catalog` («Catalog Page upd») — one row per work.
  *
  * Geometry is the subject, so this runs in a real Chromium against the real web (`next dev`) and API
  * (`createTestApp` in this process) over the test database. Stand-ins: the external title search
@@ -29,17 +29,6 @@ import { startWeb, stopWeb } from './web-server'
 
 const WIDTHS = [320, 390, 768, 1024, 1280, 1440, 1920] as const
 const THEMES = ['light', 'dark'] as const
-/** Columns at the default 16px root font: thresholds 37.5 / 57.5 / 77.5 rem of the list's width. */
-const EXPECTED_COLUMNS: Record<(typeof WIDTHS)[number], number> = {
-  320: 1,
-  390: 1,
-  768: 2,
-  1024: 3,
-  1280: 3,
-  1440: 4,
-  1920: 4,
-}
-
 const COVER_HOST = 'https://covers.bs134.test'
 const GOOD_COVER = `${COVER_HOST}/good.png`
 const BROKEN_COVER = `${COVER_HOST}/broken.png`
@@ -194,46 +183,50 @@ async function signedIn(theme: (typeof THEMES)[number], width = 1440): Promise<P
   return page
 }
 
-interface Grid {
+interface AddRows {
   viewport: number
-  rootFont: number
   theme: string
   pageOverflow: number
-  listWidth: number
-  /** Computed track count of the result grid. */
-  columns: number
-  /** Distinct left edges of the cards: the columns as laid out. */
-  laidOutColumns: number
-  /** Distinct top edges of the cards: the rows as laid out. */
-  laidOutRows: number
   cards: number
-  /** Cards, or anything inside one, sticking out of the card or the list. */
+  /** Rows not stacked one under another at the list's full width. */
+  misplaced: string[]
+  /** Rows, or anything inside one, sticking out of the row or the list. */
   overflowing: string[]
-  /** Every cover box (image or placeholder) on the page, as `width×height`. */
+  /** Every cover box (image or placeholder) in the list, as `width×height`. */
   coverBoxes: string[]
   placeholders: number
   loadedImages: number
 }
 
-function grid(page: Page): Promise<Grid> {
-  return page.evaluate((): Grid => {
-    const list = document.querySelector('.result-grid > ul')
+/** The rows of `/catalog/new`'s «У каталозі BookSwap»: one under another, nothing sticking out. */
+function addRows(page: Page): Promise<AddRows> {
+  return page.evaluate((): AddRows => {
+    const list = document.querySelector(
+      "section[aria-labelledby='add-search-catalog'] > ul.add-search__rows",
+    )
 
-    if (list === null) throw new Error('No result grid')
+    if (list === null) throw new Error('No result rows')
 
     const listRect = list.getBoundingClientRect()
     const cards = [...list.querySelectorAll<HTMLElement>(":scope > li[data-slot='result-card']")]
+    const misplaced: string[] = []
     const overflowing: string[] = []
+    let previousBottom = -Infinity
 
     for (const card of cards) {
       const rect = card.getBoundingClientRect()
+      const name = (card.textContent ?? '').slice(0, 40)
 
-      if (rect.left < listRect.left - 0.5 || rect.right > listRect.right + 0.5) {
-        overflowing.push(`card: ${(card.textContent ?? '').slice(0, 40)}`)
+      // Inside the card's border: the rows span its inner box.
+      if (
+        Math.abs(rect.left - (listRect.left + list.clientLeft)) > 0.5 ||
+        Math.abs(rect.width - list.clientWidth) > 0.5
+      ) {
+        misplaced.push(`width: ${name}`)
       }
-      if (card.scrollWidth > card.clientWidth) {
-        overflowing.push(`scroll: ${(card.textContent ?? '').slice(0, 40)}`)
-      }
+      if (rect.top < previousBottom - 0.5) misplaced.push(`overlap: ${name}`)
+      previousBottom = rect.bottom
+      if (card.scrollWidth > card.clientWidth) overflowing.push(`scroll: ${name}`)
 
       for (const inner of card.querySelectorAll('*')) {
         const box = inner.getBoundingClientRect()
@@ -252,15 +245,10 @@ function grid(page: Page): Promise<Grid> {
 
     return {
       viewport: document.documentElement.clientWidth,
-      rootFont: parseFloat(getComputedStyle(document.documentElement).fontSize),
       theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
       pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      listWidth: listRect.width,
-      columns: getComputedStyle(list).gridTemplateColumns.split(' ').length,
-      laidOutColumns: new Set(cards.map((card) => Math.round(card.getBoundingClientRect().left)))
-        .size,
-      laidOutRows: new Set(cards.map((card) => Math.round(card.getBoundingClientRect().top))).size,
       cards: cards.length,
+      misplaced,
       overflowing,
       coverBoxes: covers.map((cover) => {
         const box = cover.getBoundingClientRect()
@@ -366,14 +354,6 @@ function expectSoundRows(
   expect(new Set(found.coverBoxes)).toEqual(new Set([rowCoverBox(expected.width)]))
 }
 
-/** Columns the thresholds give for a list this wide. */
-function columnsFor(listWidth: number, rootFont: number): number {
-  if (listWidth >= 77.5 * rootFont) return 4
-  if (listWidth >= 57.5 * rootFont) return 3
-
-  return listWidth >= 37.5 * rootFont ? 2 : 1
-}
-
 /** Opens `path` and waits for `cards` results — the grid's cards or the catalog's rows alike. */
 async function openResults(page: Page, path: string, cards: number): Promise<void> {
   await page.goto(`${WEB_ORIGIN}${path}`)
@@ -385,10 +365,10 @@ async function openResults(page: Page, path: string, cards: number): Promise<voi
   await page.waitForLoadState('networkidle')
 }
 
-async function showResults(page: Page, path: string, cards: number = FULL): Promise<Grid> {
+async function showResults(page: Page, path: string, cards: number = FULL): Promise<AddRows> {
   await openResults(page, path, cards)
 
-  return grid(page)
+  return addRows(page)
 }
 
 async function showRows(page: Page, path: string, cards: number = FULL): Promise<Rows> {
@@ -398,28 +378,29 @@ async function showRows(page: Page, path: string, cards: number = FULL): Promise
 }
 
 /** The results of either route, measured by its own layout. */
-function showAny(page: Page, path: string, cards: number = FULL): Promise<Grid | Rows> {
+function showAny(page: Page, path: string, cards: number = FULL): Promise<AddRows | Rows> {
   return path.startsWith('/catalog/new')
     ? showResults(page, path, cards)
     : showRows(page, path, cards)
 }
 
-function expectSoundGrid(
-  found: Grid,
+/** The add search's row cover by the canvas: 44×66 on a phone, 52×78 from a tablet (48rem) up. */
+function addCoverBox(width: number): string {
+  return width >= 768 ? '52×78' : '44×66'
+}
+
+function expectSoundAddRows(
+  found: AddRows,
   expected: { width: (typeof WIDTHS)[number]; theme: string; cards: number },
 ): void {
   expect(found.theme).toBe(expected.theme)
   expect(found.viewport).toBe(expected.width)
   expect(found.pageOverflow).toBe(0)
   expect(found.cards).toBe(expected.cards)
-  expect(found.columns).toBe(EXPECTED_COLUMNS[expected.width])
-  expect(found.columns).toBe(columnsFor(found.listWidth, found.rootFont))
-  expect(found.laidOutColumns).toBe(Math.min(found.columns, found.cards))
-  expect(found.laidOutRows).toBe(Math.ceil(found.cards / found.columns))
+  expect(found.misplaced).toEqual([])
   expect(found.overflowing).toEqual([])
-  // One box for every cover: the picture, the missing one and the broken one alike — the vertical card's
-  // (docs/plan/vertical-search-cards.md).
-  expect(new Set(found.coverBoxes)).toEqual(new Set(['128×192']))
+  // One box for every cover: the picture, the missing one and the broken one alike.
+  expect(new Set(found.coverBoxes)).toEqual(new Set([addCoverBox(expected.width)]))
 }
 
 /** Requests the browser made for one page of the add-book search's local half. */
@@ -447,13 +428,11 @@ describe('BS-134: search results grid and paging', () => {
 
         const paged = await showResults(page, `/catalog/new?q=${token}`)
 
-        expectSoundGrid(paged, { width, theme, cards: FULL })
-        // The default 12 fills whole rows at every column count: 4×3 in the 1440 px container.
-        if (width === 1440) expect([paged.columns, paged.laidOutRows]).toEqual([4, 3])
+        expectSoundAddRows(paged, { width, theme, cards: FULL })
 
         const hard = await showResults(page, `/catalog/new?q=${hardToken}`, HARD_BOOKS)
 
-        expectSoundGrid(hard, { width, theme, cards: HARD_BOOKS })
+        expectSoundAddRows(hard, { width, theme, cards: HARD_BOOKS })
         // The good cover is a picture; the broken one and the missing ones are the placeholder.
         expect(hard.loadedImages).toBe(1)
         expect(hard.placeholders).toBe(HARD_BOOKS - 1)
@@ -472,14 +451,14 @@ describe('BS-134: search results grid and paging', () => {
     })
   }
 
-  it('typing runs the full search: the grid and the page controls at once, no «Показати всі результати»', async () => {
+  it('typing runs the full search: the results and the page controls at once, no «Показати всі результати»', async () => {
     const page = await signedIn('light')
     const asked = trackPages(page)
 
     await page.goto(`${WEB_ORIGIN}/catalog/new`)
     await page.getByLabel('Назва, автор або ISBN').fill(token)
     await page
-      .locator(".result-grid li[data-slot='result-card']")
+      .locator(".add-search__rows li[data-slot='result-card']")
       .nth(FULL - 1)
       .waitFor()
 
@@ -500,7 +479,7 @@ describe('BS-134: search results grid and paging', () => {
 
     await page.goto(`${WEB_ORIGIN}/catalog/new?q=${token}&auto=1`)
     await page
-      .locator(".result-grid li[data-slot='result-card']")
+      .locator(".add-search__rows li[data-slot='result-card']")
       .nth(FULL - 1)
       .waitFor()
     await page.waitForURL((address) => !address.searchParams.has('auto'))
@@ -542,16 +521,16 @@ describe('BS-134: search results grid and paging', () => {
       await expect(
         page.getByRole('link', { name: 'Сторінка 2, поточна' }).getAttribute('aria-current'),
       ).resolves.toBe('page')
-      await expect(page.locator(".result-grid li[data-slot='result-card']").count()).resolves.toBe(
-        BOOKS - FULL,
-      )
+      await expect(
+        page.locator(".add-search__rows li[data-slot='result-card']").count(),
+      ).resolves.toBe(BOOKS - FULL)
       // The prepared page was used: no second request for it.
       expect(asked.filter((number) => number === 2)).toHaveLength(before)
 
       await page.goBack()
       await page.waitForURL((address) => !address.searchParams.has('page'))
       await page.getByRole('link', { name: 'Сторінка 1, поточна' }).waitFor()
-      expect((await grid(page)).pageOverflow).toBe(0)
+      expect((await addRows(page)).pageOverflow).toBe(0)
     })
   }
 

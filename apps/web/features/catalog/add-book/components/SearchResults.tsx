@@ -12,7 +12,6 @@ import { useState, type ReactNode } from 'react'
 import { describeAddBookError } from '@/app/lib/catalog-errors'
 import { searchHref, type SearchAddress } from '@/app/lib/search-page'
 import type { KeyedState } from '@/app/lib/use-keyed-request'
-import { FormStatus } from '@/components/Form/FormStatus'
 import { addResultView, type AddResultSubject } from '../model/add-result-view'
 import type { ExternalSearchState } from '../model/external-search-state'
 import type { QuickAddSlot } from '../model/quick-add-slots'
@@ -25,10 +24,16 @@ import { ExternalEditionCard } from './ExternalEditionCard'
 import { ExternalSearchStatus } from './ExternalSearchStatus'
 import { ExternalWorkCard } from './ExternalWorkCard'
 import { LookupAddCard } from './LookupAddCard'
-import { ResultCardGrid } from './ResultCardShell'
-import { emptyClass, pendingStatusClass } from './screen-styles'
+import { ResultSection } from './ResultRow'
 import { SearchPagination } from './SearchPagination'
 import { WorkResultCard } from './WorkResultCard'
+
+/** The heading of each empty state: only a search that really looked everywhere says «нічого не знайдено». */
+const EMPTY_STATE_TITLE: Record<EmptyStateKind, (query: string) => string> = {
+  BLIND: () => 'Відкриті джерела не відповіли',
+  AUTO_IDLE: (query) => `У каталозі BookSwap немає «${query}»`,
+  PLAIN: (query) => `Нічого не знайдено за «${query}»`,
+}
 
 const EMPTY_STATE_TEXT: Record<EmptyStateKind, string> = {
   BLIND:
@@ -49,9 +54,15 @@ type SearchResultsProps = {
   parameters: URLSearchParams
   quick: QuickAddApi
   entryMethod: CopyEntryMethod
+  /** «Спробувати ще раз» after a failed search: the same full search as «Шукати». */
+  onRetry: () => void
 }
 
-/** Everything under the search bar: the card grid, statuses, the empty states and the page controls below them. */
+/**
+ * Everything under the search bar, as the canvas «Add Book Page upd» draws it: «У каталозі BookSwap» and
+ * «Знайдено у відкритих джерелах» as two sections of rows, the loading, error and empty states, and the
+ * page controls below them.
+ */
 export function SearchResults({
   view,
   request,
@@ -62,6 +73,7 @@ export function SearchResults({
   parameters,
   quick,
   entryMethod,
+  onRetry,
 }: SearchResultsProps) {
   const router = useRouter()
   const { response, items, externalItems, redundantLookup, lookupCard } = view
@@ -124,39 +136,87 @@ export function SearchResults({
     )
   }
 
+  const foundExternal = lookupCard !== undefined || externalItems.length > 0
+  const showSkeleton = view.localLoading && items.length === 0 && !foundExternal
+
   return (
     <>
-      {request.status === 'error' && <FormStatus error={describeAddBookError(request.error)} />}
-
-      {lookupCard !== undefined && isbn !== undefined && (
-        <ResultCardGrid>
-          <LookupAddCard
-            lookup={lookupCard}
-            slot={slotOf({ kind: 'LOOKUP', isbn, lookup: lookupCard })}
-            onSelect={choose({ kind: 'LOOKUP', isbn, lookup: lookupCard })}
-          />
-        </ResultCardGrid>
+      {request.status === 'error' && (
+        <div className="add-search__panel add-search__panel--error" role="alert">
+          <div>
+            <p className="add-search__panel-title">Пошук тимчасово недоступний</p>
+            <p>{describeAddBookError(request.error)}</p>
+          </div>
+          <button
+            type="button"
+            data-ui="button"
+            className="manual-button manual-button--secondary"
+            onClick={onRetry}
+          >
+            Спробувати ще раз
+          </button>
+        </div>
       )}
 
-      {(items.length > 0 || externalItems.length > 0) && (
-        <ResultCardGrid>
-          {/* Two lists, two key spaces: the halves are paged apart and may know the same edition. */}
+      {showSkeleton && (
+        <div className="add-search__rows" aria-busy="true" aria-label="Шукаємо книжки">
+          {[0, 1, 2].map((placeholder) => (
+            <div key={placeholder} className="add-result add-result--placeholder">
+              <span className="add-skeleton add-skeleton--cover" />
+              <span className="add-result__text">
+                <span className="add-skeleton add-skeleton--title" />
+                <span className="add-skeleton add-skeleton--line" />
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {items.length > 0 && (
+        <ResultSection id="add-search-catalog" title="У каталозі BookSwap">
           {items.map(card)}
+        </ResultSection>
+      )}
+
+      {/* Two lists, two key spaces: the halves are paged apart and may know the same edition. */}
+      {foundExternal && (
+        <ResultSection
+          id="add-search-external"
+          title="Знайдено у відкритих джерелах"
+          lede="Open Library і Google Books. Книжку, якої ще немає в каталозі, ми додамо для всіх."
+        >
+          {lookupCard !== undefined && isbn !== undefined && (
+            <LookupAddCard
+              lookup={lookupCard}
+              slot={slotOf({ kind: 'LOOKUP', isbn, lookup: lookupCard })}
+              onSelect={choose({ kind: 'LOOKUP', isbn, lookup: lookupCard })}
+            />
+          )}
           {externalItems.map(card)}
-        </ResultCardGrid>
+        </ResultSection>
       )}
 
       <ExternalSearchStatus state={external} localLoading={view.localLoading} />
 
       {lookup.status === 'error' && !redundantLookup && response !== undefined && (
-        <p className={pendingStatusClass}>{describeAddBookError(lookup.error)}</p>
+        <p className="add-search__note">{describeAddBookError(lookup.error)}</p>
       )}
 
       {view.emptyState !== undefined && (
-        <p className={emptyClass}>{EMPTY_STATE_TEXT[view.emptyState]}</p>
+        <section
+          className="add-search__panel add-search__panel--empty"
+          aria-labelledby="add-search-empty"
+        >
+          <h2 id="add-search-empty">{EMPTY_STATE_TITLE[view.emptyState](address.q)}</h2>
+          <p>{EMPTY_STATE_TEXT[view.emptyState]}</p>
+        </section>
       )}
 
-      {view.pageEmpty && <p className={emptyClass}>На цій сторінці результатів немає.</p>}
+      {view.pageEmpty && (
+        <p className="add-search__panel add-search__panel--empty">
+          На цій сторінці результатів немає.
+        </p>
+      )}
 
       <AddResultDialog
         view={chosen === undefined ? undefined : addResultView(chosen.subject)}

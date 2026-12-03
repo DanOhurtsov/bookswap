@@ -15,11 +15,11 @@ import { befriend, registerAccount, url, type Account } from '../loan.helpers'
 import { startWeb, stopWeb } from './web-server'
 
 /**
- * Vertical search cards (docs/plan/vertical-search-cards.md): the cover on top in one box, then the title,
- * the author and the year, then «+» at the bottom of the card. On `/catalog/new` «+», the title and the
- * cover open the result's dialog and send nothing. `/catalog` left the vertical card in its canvas
- * redesign («Catalog Page upd»): a row per work — the cover beside the text, the link to the work and
- * «Відкрити», and under them the owners with the loan request.
+ * Search results as the canvases draw them. `/catalog/new` («Add Book Page upd»): «У каталозі BookSwap» and
+ * «Знайдено у відкритих джерелах» as cards of rows — the cover beside the title, the author and the year,
+ * and «Додати» at the row's right edge; «Додати», the title and the cover open the result's dialog and
+ * send nothing. `/catalog` («Catalog Page upd»): a row per work — the cover beside the text, the link to
+ * the work and «Відкрити», and under them the owners with the loan request.
  *
  * Real Chromium, real web (`next dev`) and API (`createTestApp` in this process) over the test database.
  * Stand-ins: the external title search sources and the ISBN lookup are in-process fakes with fixed
@@ -40,8 +40,8 @@ const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
   'base64',
 )
-/** The one cover box of a vertical card, image and placeholder alike. */
-const CARD_COVER_BOX = '128×192'
+/** The one cover box of an add-search row (canvas «Add Book Page upd»), image and placeholder alike. */
+const rowCoverBox = (width: number): string => (width >= 768 ? '52×78' : '44×66')
 const LOOKUP_ISBN = '9780306406157'
 
 let app: INestApplication<App>
@@ -264,99 +264,80 @@ interface Cards {
   viewport: number
   pageOverflow: number
   cards: number
-  /** Cards, or anything inside one, sticking out of the card or the list. */
+  /** Rows, or anything inside one, sticking out of the row or its section's card. */
   overflowing: string[]
-  /** Every cover box (image or placeholder) in the grid, as `width×height`. */
+  /** Every cover box (image or placeholder) of the rows, as `width×height`. */
   coverBoxes: string[]
   placeholders: number
   loadedImages: number
-  /** Cards whose cover is not centered, or not above the text, or whose text is not below it. */
+  /** Rows whose cover is not beside the text, or whose lines overlap, or whose «Додати» is misplaced. */
   misplaced: string[]
-  /** Rows (by top edge) whose «+» buttons are not at the same place. */
+  /** «Додати» buttons that do not end at the same distance from their row's right edge. */
   misalignedRows: string[]
-  /** «+» buttons something else covers at their center. */
+  /** «Додати» buttons something else covers at their center. */
   coveredPlus: string[]
-  /** Covers whose center does not hit the card's title button (the stretched target). */
+  /** Covers whose center does not hit the row's title button (the stretched target). */
   deadCovers: string[]
 }
 
 /**
- * The geometry of every card in the grid. `withPlus` — `/catalog/new`, where each card ends in «+» and
- * its title is stretched over the card; `/catalog` has neither.
+ * The geometry of every result row of `/catalog/new` (canvas «Add Book Page upd»): the sections' cards
+ * hold rows of the cover beside the text, and «Додати» — beside the text from a tablet up, under it on a
+ * phone, always at the row's right edge. The title is stretched over the row.
  */
-function cards(page: Page, withPlus: boolean): Promise<Cards> {
-  return page.evaluate((plusExpected): Cards => {
-    const list = document.querySelector('.result-grid > ul')
+function cards(page: Page): Promise<Cards> {
+  return page.evaluate((): Cards => {
+    const lists = [...document.querySelectorAll<HTMLElement>('ul.add-search__rows')]
 
-    if (list === null) throw new Error('No result grid')
+    if (lists.length === 0) throw new Error('No result rows')
 
-    const listRect = list.getBoundingClientRect()
-    const items = [...list.querySelectorAll<HTMLElement>(":scope > li[data-slot='result-card']")]
+    const items = lists.flatMap((list) => [
+      ...list.querySelectorAll<HTMLElement>(":scope > li[data-slot='result-card']"),
+    ])
+    const phone = document.documentElement.clientWidth < 768
     const overflowing: string[] = []
     const misplaced: string[] = []
     const coveredPlus: string[] = []
     const deadCovers: string[] = []
-    const rows = new Map<number, { bottom: number; right: number }[]>()
+    const rightGaps: number[] = []
     const name = (card: HTMLElement): string => (card.textContent ?? '').slice(0, 40)
 
     for (const card of items) {
       card.scrollIntoView({ block: 'center', behavior: 'instant' })
 
       const rect = card.getBoundingClientRect()
+      const listRect = (card.parentElement ?? card).getBoundingClientRect()
 
       if (rect.left < listRect.left - 0.5 || rect.right > listRect.right + 0.5) {
-        overflowing.push(`card: ${name(card)}`)
+        overflowing.push(`row: ${name(card)}`)
       }
       if (card.scrollWidth > card.clientWidth) overflowing.push(`scroll: ${name(card)}`)
 
-      // What of an element is on screen: its box cut down by every ancestor inside the card that clips
-      // it horizontally (a scrolling rail), as the home page's check does. The clipping ancestor is
-      // checked as an element of its own, so a rail that itself runs past the card still counts.
-      const visibleBox = (element: Element): { left: number; right: number } => {
-        const box = element.getBoundingClientRect()
-        let { left, right } = box
-
-        for (let up = element.parentElement; up !== null && up !== card; up = up.parentElement) {
-          if (getComputedStyle(up).overflowX === 'visible') continue
-
-          const clip = up.getBoundingClientRect()
-
-          left = Math.max(left, clip.left + up.clientLeft)
-          right = Math.min(right, clip.left + up.clientLeft + up.clientWidth)
-        }
-
-        return { left, right }
-      }
-
       for (const inner of card.querySelectorAll('*')) {
-        const box = visibleBox(inner)
+        const box = inner.getBoundingClientRect()
 
-        if (
-          box.right - box.left > 0 &&
-          (box.left < rect.left - 0.5 || box.right > rect.right + 0.5)
-        ) {
+        if (box.width > 0 && (box.left < rect.left - 0.5 || box.right > rect.right + 0.5)) {
           overflowing.push(`inside: ${(inner.textContent ?? inner.tagName).slice(0, 40)}`)
         }
       }
 
-      const [coverSlot, text, footer] = [...card.children]
-      const cover = coverSlot?.querySelector<HTMLElement>(
-        "[data-slot='book-cover'], [data-slot='book-cover-placeholder']",
+      const cover = card.querySelector<HTMLElement>(
+        ":scope > [data-slot='book-cover'], :scope > [data-slot='book-cover-placeholder']",
       )
+      const text = card.querySelector<HTMLElement>(':scope > .add-result__text')
+      const plus = card.querySelector<HTMLElement>('button[aria-label^="Додати «"]')
 
-      if (cover === null || cover === undefined || text === undefined) {
+      if (cover === null || text === null || plus === null) {
         misplaced.push(`structure: ${name(card)}`)
         continue
       }
 
       const coverRect = cover.getBoundingClientRect()
       const textRect = text.getBoundingClientRect()
+      const plusRect = plus.getBoundingClientRect()
       const lines = [...text.children].map((line) => line.getBoundingClientRect())
 
-      if (Math.abs(coverRect.left + coverRect.width / 2 - (rect.left + rect.width / 2)) > 1) {
-        misplaced.push(`not centered: ${name(card)}`)
-      }
-      if (coverRect.bottom > textRect.top + 0.5) misplaced.push(`cover not on top: ${name(card)}`)
+      if (coverRect.right > textRect.left + 0.5) misplaced.push(`cover not beside: ${name(card)}`)
       // Title, author and year are separate lines, top to bottom.
       for (let index = 1; index < lines.length; index += 1) {
         const previous = lines[index - 1]
@@ -370,25 +351,11 @@ function cards(page: Page, withPlus: boolean): Promise<Cards> {
           misplaced.push(`lines overlap: ${name(card)}`)
         }
       }
-
-      if (!plusExpected) continue
-
-      const plus = footer?.querySelector<HTMLElement>('button[aria-label^="Додати «"]')
-
-      if (plus === null || plus === undefined) {
-        misplaced.push(`no plus: ${name(card)}`)
-        continue
+      if (phone ? plusRect.top < textRect.bottom - 0.5 : plusRect.left < textRect.right - 0.5) {
+        misplaced.push(`plus not ${phone ? 'under' : 'beside'} the text: ${name(card)}`)
       }
 
-      const plusRect = plus.getBoundingClientRect()
-
-      if (plusRect.top < textRect.bottom - 0.5) misplaced.push(`plus above text: ${name(card)}`)
-
-      const top = Math.round(rect.top + window.scrollY)
-      const row = rows.get(top) ?? []
-
-      row.push({ bottom: rect.bottom - plusRect.bottom, right: rect.right - plusRect.right })
-      rows.set(top, row)
+      rightGaps.push(rect.right - plusRect.right)
 
       const hit = document.elementFromPoint(
         plusRect.left + plusRect.width / 2,
@@ -406,20 +373,11 @@ function cards(page: Page, withPlus: boolean): Promise<Cards> {
       if (title === null || coverHit !== title) deadCovers.push(name(card))
     }
 
-    const misalignedRows = [...rows.entries()]
-      .filter(([, row]) =>
-        row.some(
-          (one) =>
-            Math.abs(one.bottom - (row[0]?.bottom ?? 0)) > 0.5 ||
-            Math.abs(one.right - (row[0]?.right ?? 0)) > 0.5,
-        ),
-      )
-      .map(([top]) => String(top))
-    const covers = [
+    const covers = lists.flatMap((list) => [
       ...list.querySelectorAll<HTMLElement>(
         "[data-slot='book-cover'], [data-slot='book-cover-placeholder']",
       ),
-    ]
+    ])
 
     window.scrollTo({ top: 0, behavior: 'instant' })
 
@@ -434,16 +392,19 @@ function cards(page: Page, withPlus: boolean): Promise<Cards> {
 
         return `${String(Math.round(box.width))}×${String(Math.round(box.height))}`
       }),
-      placeholders: list.querySelectorAll("[data-slot='book-cover-placeholder']").length,
-      loadedImages: [
-        ...list.querySelectorAll<HTMLImageElement>("img[data-slot='book-cover']"),
-      ].filter((image) => image.complete && image.naturalWidth > 0).length,
+      placeholders: covers.filter((cover) => cover.dataset.slot === 'book-cover-placeholder')
+        .length,
+      loadedImages: covers.filter(
+        (cover) => cover instanceof HTMLImageElement && cover.complete && cover.naturalWidth > 0,
+      ).length,
       misplaced,
-      misalignedRows,
+      misalignedRows: rightGaps
+        .filter((gap) => Math.abs(gap - (rightGaps[0] ?? 0)) > 0.5)
+        .map((gap) => String(gap)),
       coveredPlus,
       deadCovers,
     }
-  }, withPlus)
+  })
 }
 
 interface CatalogRows {
@@ -530,14 +491,14 @@ const CATALOG_CARDS = 3
 
 describe('vertical search cards', () => {
   for (const theme of THEMES) {
-    it(`/catalog/new and /catalog at every width: cover on top (beside in /catalog), one box, separate lines, «+» aligned, no overflow, ${theme} theme`, async () => {
+    it(`/catalog/new and /catalog at every width: rows with the cover beside the text, one box, separate lines, «Додати» aligned, no overflow, ${theme} theme`, async () => {
       const page = await signedIn(theme)
 
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 900 })
         await showCards(page, `/catalog/new?q=${token}`, ADD_CARDS)
 
-        const found = await cards(page, true)
+        const found = await cards(page)
 
         expect(found.theme).toBe(theme)
         expect(found.viewport).toBe(width)
@@ -549,7 +510,7 @@ describe('vertical search cards', () => {
         expect(found.coveredPlus).toEqual([])
         expect(found.deadCovers).toEqual([])
         // The picture, the missing cover and the broken one: one box.
-        expect(new Set(found.coverBoxes)).toEqual(new Set([CARD_COVER_BOX]))
+        expect(new Set(found.coverBoxes)).toEqual(new Set([rowCoverBox(width)]))
         // Good: the long local title and the external edition. Broken: the unbroken title and the
         // external work. Missing: the rest.
         expect(found.loadedImages).toBe(2)
@@ -594,8 +555,8 @@ describe('vertical search cards', () => {
       }
     }
 
-    // Nothing made up for a record that knows nothing: the title and «+» only.
-    await expect(card(page, titles.bare).innerText()).resolves.toBe(titles.bare)
+    // Nothing made up for a record that knows nothing: the title and «Додати» only.
+    await expect(card(page, titles.bare).innerText()).resolves.toBe(`${titles.bare}\nДодати`)
   })
 
   for (const [kind, title, path] of [

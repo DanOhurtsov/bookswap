@@ -3,10 +3,12 @@ import {
   addSearchRequestSchema,
   addSearchResponseSchema,
   bookLookupResponseSchema,
+  libraryResponseSchema,
   quickAddResponseSchema,
   type AddSearchExternalItem,
   type AddSearchResponse,
   type BookLookupResult,
+  type LibraryResponse,
   type QuickAddRequest,
   type QuickAddResponse,
 } from '@bookswap/shared'
@@ -81,4 +83,16 @@ export async function lookupIsbn(isbn: string, signal?: AbortSignal): Promise<Bo
   })
 
   return response.result
+}
+
+/**
+ * The person's active copies, grouped by edition: `GET /me/library` with no filter and without the archive.
+ * The one source the refine screen asks whether an edition is already on the shelf — whatever the search
+ * page happened to show.
+ */
+export function fetchOwnLibrary(signal?: AbortSignal): Promise<LibraryResponse> {
+  return apiRequest('/me/library', {
+    schema: libraryResponseSchema,
+    ...(signal === undefined ? {} : { signal }),
+  })
 }

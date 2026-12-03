@@ -18,7 +18,8 @@ import { startWeb, stopWeb } from './web-server'
  * at any width. The sign-in screens (canvas «Auth Page upd») are the exception: no app header, their
  * own frame — the form alone on a phone, a 480 px card on a tablet, the brand panel beside a 400 px
  * column on a desktop. The manual add form (canvas «Add Book Page NR») is a wide page with its own layout:
- * the form beside the preview on a desktop, the form alone in one column on a tablet and a phone.
+ * the form beside the preview on a desktop, the form alone in one column on a tablet and a phone. The add
+ * search and «Уточнити дані» (canvas «Add Book Page upd») are one centred 880 px column.
  *
  * Geometry is the subject, so this runs in a real Chromium against the real web (`next dev`) and API
  * (`createTestApp` in this process) over the test database. The only stand-ins: the external title
@@ -32,9 +33,13 @@ const WIDTHS = [320, 390, 768, 1024, 1280, 1440, 1600, 1920, 2560] as const
 const THEMES = ['light', 'dark'] as const
 
 const MAX_WIDTH = 1440
-/** Outer form widths in rem: 448 px and 672 px at the default 16 px root font. */
+/** The narrow forms' outer width in rem: 448 px at the default 16 px root font. */
 const NARROW_MEASURE = 28
-const MEDIUM_MEASURE = 42
+/**
+ * The add search and «Уточнити дані» (globals.css, `.add-search` / `.add-edition`): one centred column of
+ * 880 CSS px as the canvas «Add Book Page upd» draws it, gutters inside; a larger root font does not widen it.
+ */
+const ADD_COLUMN = 880
 /** The manual form's layout (globals.css, `.manual-add`), in CSS px as the canvas draws it. */
 const MANUAL = {
   /** The form and the preview together never grow past this; on a wide screen they keep left. */
@@ -313,10 +318,15 @@ function expectWidePage(found: Geometry, theme: string): void {
  * centred in the shared container and never outside the header's edges.
  */
 function expectMeasuredPage(found: Geometry, theme: string, measure: number): void {
+  expectCentredColumn(found, theme, measure * found.rootFont)
+}
+
+/** A centred column of `maxWidth` CSS px at most, the shared gutters inside, within the header's edges. */
+function expectCentredColumn(found: Geometry, theme: string, maxWidth: number): void {
   expectPageBasics(found, theme)
 
   const container = Math.min(found.viewport, MAX_WIDTH)
-  const outer = Math.min(measure * found.rootFont, container)
+  const outer = Math.min(maxWidth, container)
   const gutter = expectedGutter(found.viewport, found.rootFont)
   const content = found.main.contentRight - found.main.contentLeft
   const centre = (found.main.left + found.main.right) / 2
@@ -611,7 +621,7 @@ describe('BS-133: shared page container', () => {
         const add = new URLSearchParams({ q: token })
         const refine = new URLSearchParams(edition)
 
-        // Wide: the library, the catalog with a friend's long title, add-book results.
+        // Wide: the library and the catalog with a friend's long title.
         expectWidePage(await visit(page, '/library', 'Моя бібліотека'), theme)
         expectWidePage(await visit(page, `/catalog?q=${token}`, 'Каталог'), theme)
         await page
@@ -625,14 +635,13 @@ describe('BS-133: shared page container', () => {
           .first()
           .waitFor()
         await page.waitForLoadState('networkidle')
-        expectWidePage(await geometry(page), theme)
-
-        // Manual entry: the canvas layout. «Уточнити дані» keeps its 672 px outer width.
+        // The add search and «Уточнити дані»: the canvas column. Manual entry: its own canvas layout.
+        expectCentredColumn(await geometry(page), theme, ADD_COLUMN)
         await visitManual(page, theme)
-        expectMeasuredPage(
+        expectCentredColumn(
           await visit(page, `/catalog/new?${refine.toString()}`, 'Уточнити дані'),
           theme,
-          MEDIUM_MEASURE,
+          ADD_COLUMN,
         )
       })
     }
@@ -669,15 +678,15 @@ describe('BS-133: shared page container', () => {
           expect(library.rootFont).toBe(fontSize)
           expectWidePage(library, 'light')
           await visitManual(member, 'light')
-          // «Уточнити дані»: its rem measure grows with the font, inside the same 1440 px cap.
-          expectMeasuredPage(
+          // «Уточнити дані»: the canvas column is CSS px, so the larger font does not widen it.
+          expectCentredColumn(
             await visit(
               member,
               `/catalog/new?${new URLSearchParams(edition).toString()}`,
               'Уточнити дані',
             ),
             'light',
-            MEDIUM_MEASURE,
+            ADD_COLUMN,
           )
         } finally {
           await member.context().close()
