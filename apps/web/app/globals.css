@@ -2462,10 +2462,54 @@ body:has(.canvas-theme),
   display: contents;
 }
 
-.loans-guest-link {
+/* Canvas «Позичаєте людині без BookSwap?»: under the search, the question on its own line on a phone. */
+.loans-guest {
   display: flex;
-  justify-content: flex-end;
-  margin-bottom: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.loans-guest__label {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--canvas-muted);
+}
+
+.loans-guest__action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--canvas-field-border);
+  border-radius: 8px;
+  background: var(--canvas-surface);
+  color: var(--canvas-text);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.loans-guest__action:hover {
+  border-color: var(--canvas-field-hover-border);
+  background: var(--canvas-subtle);
+  color: var(--canvas-text);
+}
+
+.loans-guest__action:focus-visible {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: 2px;
+}
+
+.loans-guest__action > svg {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
 }
 
 .loans-tabs {
@@ -2534,6 +2578,32 @@ body:has(.canvas-theme),
 .loans-tabs__tab[data-active] .loans-tabs__count {
   background: var(--canvas-accent-subtle);
   color: var(--canvas-accent);
+}
+
+/* On a phone the canvas keeps the four tabs on one line, edge to edge, scrolled sideways rather than
+   wrapped. A scroller clips what spills out of it, so the focus ring is drawn inside the tab here. */
+@media (max-width: 47.99rem) {
+  .loans-tabs__list {
+    flex-wrap: nowrap;
+    width: auto;
+    max-width: none;
+    margin: 0 calc(-1 * var(--page-gutter));
+    padding: 0 var(--page-gutter);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .loans-tabs__list::-webkit-scrollbar {
+    display: none;
+  }
+
+  .loans-tabs__tab {
+    flex: 0 0 auto;
+  }
+
+  .loans-tabs__tab:focus-visible {
+    outline-offset: -2px;
+  }
 }
 
 .loans-toolbar {
@@ -4050,6 +4120,10 @@ a.loan-back__link:hover {
 @media (min-width: 48rem) {
   .loans-tabs__list {
     gap: 4px 28px;
+  }
+
+  .loans-guest__label {
+    flex-basis: auto;
   }
 
   .loans-tabs__tab {

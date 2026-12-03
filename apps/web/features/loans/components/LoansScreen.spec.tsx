@@ -426,29 +426,45 @@ describe('LoansScreen: порожні стани й «Нова позика»', 
   })
 })
 
-describe('LoansScreen: вхід у «Гостьові позики» (BS-104)', () => {
-  it('за ввімкненого guestLoans посилання стоїть над вкладками й веде на /loans/guest', async () => {
+describe('LoansScreen: блок «Позичаєте людині без BookSwap?» (BS-104, canvas)', () => {
+  const guestGroup = () => screen.queryByRole('group', { name: 'Позичаєте людині без BookSwap?' })
+
+  it('за ввімкненого guestLoans під пошуком дві дії: до книжок, звідки створюють гостьову позику, і до контактів', async () => {
     mockSession = { ...SIGNED_IN, features: { guestLoans: true } }
 
     render(<LoansScreen />)
     await rowTitles()
 
-    const link = screen.getByRole('link', { name: 'Гостьові позики' })
+    const group = guestGroup()
 
-    expect(link).toHaveAttribute('href', '/loans/guest')
-    expect(link.compareDocumentPosition(loansTablist())).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(group).not.toBeNull()
+    expect(
+      within(group as HTMLElement)
+        .getAllByRole('link')
+        .map((link) => [link.textContent, link.getAttribute('href')]),
+    ).toEqual([
+      ['Позичити без акаунта', '/library'],
+      ['Контакти', '/contacts'],
+    ])
+    expect(
+      screen
+        .getByRole('searchbox', { name: 'Пошук позик' })
+        .compareDocumentPosition(group as HTMLElement),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(screen.queryByRole('link', { name: 'Гостьові позики' })).not.toBeInTheDocument()
   })
 
   it.each([
     ['guestLoans=false', { guestLoans: false }],
     ['features unknown', undefined],
-  ])('без прапора (%s) посилання немає', async (_name, features) => {
+  ])('без прапора (%s) блоку немає', async (_name, features) => {
     mockSession = { ...SIGNED_IN, ...(features === undefined ? {} : { features }) }
 
     render(<LoansScreen />)
     await rowTitles()
 
-    expect(screen.queryByRole('link', { name: 'Гостьові позики' })).not.toBeInTheDocument()
+    expect(guestGroup()).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Контакти' })).not.toBeInTheDocument()
   })
 })
 
