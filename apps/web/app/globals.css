@@ -2581,9 +2581,14 @@ body:has(.canvas-theme),
 }
 
 /* On a phone the canvas keeps the four tabs on one line, edge to edge, scrolled sideways rather than
-   wrapped. A scroller clips what spills out of it, so the focus ring is drawn inside the tab here. */
+   wrapped. A scroller clips what spills out of it, so the focus ring is drawn inside the tab here.
+   Arrow keys, Home and End scroll the row through Base UI, which measures a tab by `offsetLeft` up to
+   the row: the row must be the tabs' offset parent, or the measure starts at the page and a far tab
+   stays cut off at the edge. The scroll padding stops a tab brought into view at the page gutter. */
 @media (max-width: 47.99rem) {
   .loans-tabs__list {
+    position: relative;
+    scroll-padding-inline: var(--page-gutter);
     flex-wrap: nowrap;
     width: auto;
     max-width: none;
