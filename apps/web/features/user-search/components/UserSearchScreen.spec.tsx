@@ -168,8 +168,18 @@ describe('/friends/search — the page', () => {
     expect(pageField()).not.toHaveFocus()
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
     expect(screen.getByText(/Введіть щонайменше два символи/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'До друзів' })).toHaveAttribute('href', '/friends')
+    expect(screen.getByRole('link', { name: 'Друзі' })).toHaveAttribute('href', '/friends')
     expect(searches()).toEqual([])
+  })
+
+  it('labels the field visibly and describes it with the hint', async () => {
+    await openPage('/friends/search')
+
+    expect(screen.getByText('Ім’я або email', { selector: 'label' })).toBeVisible()
+    expect(pageField()).toHaveAccessibleDescription(
+      'Щонайменше два символи імені або повна email-адреса.',
+    )
+    expect(within(pageForm()).getByRole('button', { name: 'Знайти' })).toBeEnabled()
   })
 
   it('opened with a query, fills the field and searches at once — the whole answer', async () => {
@@ -257,6 +267,27 @@ describe('/friends/search — the page', () => {
     expect(within(results()).getByText('Ольга Мельник')).toBeInTheDocument()
     // Within `USER_SEARCH_STALE_MS` every entry is answered from the cache.
     expect(searches()).toEqual([searchFor('Олена'), searchFor('Ольга')])
+  })
+
+  it('Back from a person’s page returns to the same search, answered from the cache', async () => {
+    const { client, view } = await openPage('/friends/search?query=Олена')
+
+    expect(within(results()).getByRole('link', { name: 'Олена Коваль' })).toHaveAttribute(
+      'href',
+      '/u/olena-koval',
+    )
+
+    // The app router leaves the page for the person's: the search unmounts, then Back remounts it.
+    view.unmount()
+    act(() => mockHistory.push('/u/olena-koval'))
+    act(() => mockHistory.back())
+    render(withQueryClient(<UserSearchScreen />, client))
+    await advance(0)
+
+    expect(mockHistory.current()).toBe('/friends/search?query=Олена')
+    expect(pageField()).toHaveValue('Олена')
+    expect(within(results()).getByText('Олена Коваль')).toBeInTheDocument()
+    expect(searches()).toEqual([searchFor('Олена')])
   })
 
   it('a late answer for an earlier text never replaces the current results', async () => {

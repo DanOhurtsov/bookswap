@@ -14255,3 +14255,361 @@ a.own-book-history__row:focus-visible {
     flex: 1 1 auto;
   }
 }
+
+/* --- Пошук людей (canvas «Search Page upd») ------------------------------------------ */
+/*
+ * /friends/search: «← Друзі», the title and the lead; the form — the label, the field with «Знайти»
+ * and the hint; then what the search answered. One 792 px column (the canvas's 840 px main less its
+ * padding) at every width: a tablet only shrinks the title, a phone turns «← Друзі» and the title
+ * into the canvas's bar.
+ *
+ * Every plain <button> here is styled by its class: the legacy `button:not([data-ui='button'])`
+ * look is cleared at that rule's own weight (`:where` adds none), so the classes below decide.
+ */
+.user-search-page {
+  --user-search-placeholder: #727b76;
+  --user-search-invalid-line: #b7473f;
+  --user-search-disabled-bg: #c7d1ca;
+  --user-search-disabled-text: #f5f7f5;
+
+  padding-block: 24px 80px;
+  color: var(--canvas-text);
+}
+
+.dark .user-search-page {
+  --user-search-placeholder: #93a096;
+  --user-search-invalid-line: #f2a59c;
+  --user-search-disabled-bg: #3b473e;
+  --user-search-disabled-text: #9aa59d;
+}
+
+:where(.user-search-page) button:not([data-ui='button']) {
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
+:where(.user-search-page) button:not([data-ui='button']):disabled {
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+.user-search-page > * {
+  max-width: 792px;
+  margin-inline: auto;
+}
+
+/* --- «← Друзі», the title and the lead --- */
+.user-search__head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 20px;
+}
+
+.user-search__bar {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 20px;
+}
+
+.user-search-page .user-search__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-left: -4px;
+  padding: 0 10px 0 4px;
+  border-radius: 8px;
+  color: var(--canvas-accent);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.user-search-page .user-search__back:hover {
+  background: var(--canvas-subtle);
+  color: var(--canvas-accent);
+}
+
+.user-search__back svg {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+}
+
+/* The phone bar's «‹»: the desktop draws an arrow and the word. */
+.user-search__back .user-search__back-chevron {
+  display: none;
+}
+
+.user-search__title {
+  margin: 0;
+  font-size: 36px;
+  line-height: 44px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.user-search__lead {
+  margin: 0;
+  color: var(--canvas-muted);
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.user-search__content {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* The session check and the address being read: one quiet line in a card. */
+.user-search__note {
+  margin: 0;
+  padding: 32px 24px;
+  border: 1px solid var(--canvas-border);
+  border-radius: 12px;
+  background: var(--canvas-surface);
+  color: var(--canvas-muted);
+  font-size: 15px;
+  line-height: 22px;
+  text-align: center;
+}
+
+/* --- Buttons: the canvas `.btn` pair --- */
+.user-search-page .user-search__button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+
+.user-search-page .user-search__button svg {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+}
+
+.user-search-page .user-search__button--primary {
+  background: var(--canvas-cta-bg);
+  color: var(--canvas-on-cta);
+}
+
+.user-search-page .user-search__button--primary:hover:not(:disabled) {
+  background: var(--canvas-cta-hover);
+  color: var(--canvas-on-cta);
+}
+
+.user-search-page .user-search__button--primary:disabled {
+  background: var(--user-search-disabled-bg);
+  color: var(--user-search-disabled-text);
+}
+
+/* Busy is not unavailable: the button keeps its colour and says what it is doing. */
+.user-search-page .user-search__button--primary[aria-busy='true'] {
+  background: var(--canvas-cta-hover);
+  color: var(--canvas-on-cta);
+  cursor: progress;
+}
+
+/* --- The form: the label, the field with «Знайти», the hint or the error --- */
+.user-search__form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.user-search__label {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.user-search__field-row {
+  display: flex;
+  gap: 8px;
+}
+
+.user-search__box {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+  height: 48px;
+  border: 1px solid var(--canvas-field-border);
+  border-radius: 8px;
+  background: var(--canvas-surface);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.user-search__box:hover {
+  border-color: var(--canvas-field-hover-border);
+}
+
+.user-search__box:focus-within {
+  border-color: var(--canvas-accent);
+  box-shadow: 0 0 0 3px rgba(40, 103, 71, 0.14);
+}
+
+.user-search__box:has([aria-invalid='true']) {
+  border-color: var(--user-search-invalid-line);
+}
+
+.user-search__box-icon {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin: 0 10px 0 14px;
+  color: var(--canvas-muted);
+}
+
+.user-search-page .user-search__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0 8px 0 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--canvas-text);
+  font: inherit;
+  /* 16 px everywhere: a smaller field makes iOS zoom the page when it takes the focus. */
+  font-size: 16px;
+  outline: none;
+}
+
+.user-search__input::placeholder {
+  color: var(--user-search-placeholder);
+}
+
+/* The canvas field has no «×»: Chrome's own would be the page's one blue control. Esc still clears. */
+.user-search__input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+/* The canvas draws «Знайти» 44 px beside a 48 px field; here it takes the field's height. */
+.user-search__field-row .user-search__button {
+  height: 48px;
+}
+
+.user-search__hint {
+  margin: 0;
+  color: var(--canvas-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.user-search__hint--error {
+  color: var(--canvas-danger-text);
+}
+
+/* --- A tablet: the canvas «Tablet / Пошук людей» --- */
+@media (max-width: 1023px) {
+  .user-search-page {
+    padding-block: 32px 48px;
+  }
+
+  .user-search__title {
+    font-size: 30px;
+    line-height: 38px;
+  }
+}
+
+/* --- A phone: the canvas «Mobile / Пошук людей» --- */
+@media (max-width: 640px) {
+  .user-search-page {
+    padding-block: 0 32px;
+  }
+
+  .user-search__head {
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+
+  /* The canvas bar: edge to edge under the app header, «‹» beside the title. */
+  .user-search__bar {
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    height: 56px;
+    margin-inline: calc(-1 * var(--page-gutter));
+    padding: 0 4px;
+    border-bottom: 1px solid var(--canvas-border);
+    background: var(--canvas-surface);
+  }
+
+  .user-search-page .user-search__back {
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    color: var(--canvas-text);
+  }
+
+  .user-search-page .user-search__back:hover {
+    color: var(--canvas-text);
+  }
+
+  .user-search__back .user-search__back-arrow {
+    display: none;
+  }
+
+  .user-search__back .user-search__back-chevron {
+    display: block;
+    width: 22px;
+    height: 22px;
+  }
+
+  /* The word stays the link's name. */
+  .user-search__back-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .user-search__title {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 17px;
+    line-height: 24px;
+    letter-spacing: 0;
+  }
+
+  .user-search__lead {
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .user-search__content {
+    gap: 16px;
+  }
+
+  .user-search__field-row .user-search__button {
+    padding: 0 14px;
+  }
+}

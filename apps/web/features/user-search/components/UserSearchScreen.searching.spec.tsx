@@ -80,7 +80,7 @@ const field = () =>
   })
 const results = () => screen.getByRole('region', { name: 'Результати пошуку людей' })
 const queryResults = () => screen.queryByRole('region', { name: 'Результати пошуку людей' })
-const submitButton = () => screen.getByRole('button', { name: /^(Знайти|Шукаю…)$/ })
+const submitButton = () => screen.getByRole('button', { name: /^(Знайти|Шукаємо…)$/ })
 
 async function findRow(user: ReturnType<typeof setupUser>, name: string) {
   await user.type(field(), name)
@@ -150,6 +150,8 @@ describe('/friends/search — searching while typing', () => {
     await user.click(submitButton())
     expect(screen.getByRole('alert')).toHaveTextContent('Мінімум два символи')
     expect(field()).toHaveAttribute('aria-invalid', 'true')
+    // The message takes the hint's place: the field is described by what is wrong with it.
+    expect(field()).toHaveAccessibleDescription('Мінімум два символи')
     expect(searches()).toEqual([])
   })
 

@@ -1,29 +1,27 @@
 'use client'
 
 import { useId, type FormEvent } from 'react'
-import { SearchIcon } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { LoaderCircleIcon, SearchIcon } from 'lucide-react'
 
 type UserSearchFormProps = {
   text: string
   loading: boolean
-  /** Where the validation message is rendered under the form, if shown. */
-  errorId: string | undefined
+  /** The validation message: shown in place of the hint, and the field is marked invalid. */
+  error: string | undefined
   onTextChange: (text: string) => void
   onSubmit: () => void
 }
 
-/** One field «Ім’я або email» and «Знайти». */
+/** The visible label «Ім’я або email», the field, «Знайти» and the hint under them. */
 export function UserSearchForm({
   text,
   loading,
-  errorId,
+  error,
   onTextChange,
   onSubmit,
 }: UserSearchFormProps) {
   const fieldId = useId()
-  const hintId = useId()
-  const buttonLabel = loading ? 'Шукаю…' : 'Знайти'
+  const noteId = useId()
 
   function handleSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault()
@@ -34,32 +32,49 @@ export function UserSearchForm({
     <form
       role="search"
       aria-label="Пошук людей"
-      className="flex flex-col gap-2 sm:flex-row"
+      className="user-search__form"
       onSubmit={handleSubmit}
       noValidate
     >
-      <label className="sr-only" htmlFor={fieldId}>
+      <label className="user-search__label" htmlFor={fieldId}>
         Ім’я або email
       </label>
-      <input
-        id={fieldId}
-        className="h-10 w-full min-w-0 rounded-lg border bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20"
-        type="search"
-        name="query"
-        autoComplete="off"
-        placeholder="Ім’я або email"
-        value={text}
-        aria-invalid={errorId !== undefined || undefined}
-        aria-describedby={errorId === undefined ? hintId : `${hintId} ${errorId}`}
-        onChange={(event) => onTextChange(event.target.value)}
-      />
-      <Button type="submit" size="lg" disabled={loading}>
-        <SearchIcon aria-hidden="true" />
-        {buttonLabel}
-      </Button>
-      <p id={hintId} className="sr-only">
-        Ім’я — щонайменше два символи; email — лише повна точна адреса.
-      </p>
+      <div className="user-search__field-row">
+        <div className="user-search__box">
+          <SearchIcon className="user-search__box-icon" aria-hidden="true" />
+          <input
+            id={fieldId}
+            className="user-search__input"
+            type="search"
+            name="query"
+            autoComplete="off"
+            placeholder="Наприклад, Олена або olena@mail.com"
+            value={text}
+            aria-invalid={error !== undefined || undefined}
+            aria-describedby={noteId}
+            onChange={(event) => onTextChange(event.target.value)}
+          />
+        </div>
+        <button
+          type="submit"
+          className="user-search__button user-search__button--primary"
+          disabled={loading}
+          aria-busy={loading || undefined}
+        >
+          {loading && <LoaderCircleIcon className="motion-safe:animate-spin" aria-hidden="true" />}
+          {loading ? 'Шукаємо…' : 'Знайти'}
+        </button>
+      </div>
+      {/* One place under the field: the hint, or what is wrong with the text instead of it. */}
+      {error === undefined ? (
+        <p id={noteId} className="user-search__hint">
+          Щонайменше два символи імені або повна email-адреса.
+        </p>
+      ) : (
+        <p id={noteId} className="user-search__hint user-search__hint--error" role="alert">
+          {error}
+        </p>
+      )}
     </form>
   )
 }

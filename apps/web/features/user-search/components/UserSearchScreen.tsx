@@ -1,18 +1,16 @@
 'use client'
 
-import Link from 'next/link'
-import { useId, type ReactNode } from 'react'
 import type { UserSearchResult } from '@bookswap/shared'
 import { describeError } from '@/app/lib/api'
 import { useSession } from '@/app/lib/use-session'
 import { useGuestRedirect } from '@/app/lib/use-login-redirect'
-import { Shell } from '@/components/Shell'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { useFoundUserActions, type FoundUserActions } from '../model/use-found-user-actions'
 import { useUserSearchAddress } from '../model/use-user-search-address'
 import type { UserSearchView } from '../model/user-search'
 import { FoundUserList } from './FoundUserList'
 import { UserSearchForm } from './UserSearchForm'
+import { UserSearchFrame } from './UserSearchFrame'
 
 const NO_RESULTS: readonly UserSearchResult[] = []
 const NOTE_CLASS =
@@ -27,21 +25,21 @@ export function UserSearchScreen() {
   switch (session.status) {
     case 'loading':
       return (
-        <ScreenShell>
+        <UserSearchFrame>
           <p className={NOTE_CLASS}>Перевіряю сесію…</p>
-        </ScreenShell>
+        </UserSearchFrame>
       )
     case 'guest':
       return (
-        <ScreenShell>
+        <UserSearchFrame>
           <p className={NOTE_CLASS}>Потрібен вхід. Переадресовую…</p>
-        </ScreenShell>
+        </UserSearchFrame>
       )
     case 'error':
       // Not a sign-out: the session could not be checked (5xx, network). Nowhere to redirect —
       // say what failed and let the person ask again.
       return (
-        <ScreenShell>
+        <UserSearchFrame>
           <div className="space-y-4">
             <div
               className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
@@ -53,28 +51,12 @@ export function UserSearchScreen() {
               Спробувати ще раз
             </Button>
           </div>
-        </ScreenShell>
+        </UserSearchFrame>
       )
     case 'authenticated':
       // Keyed by the person: another account never starts from the previous one's search.
       return <UserSearchPage key={session.user.id} viewerId={session.user.id} />
   }
-}
-
-function ScreenShell({ children }: { children: ReactNode }) {
-  return (
-    <Shell
-      title="Пошук людей"
-      description="Знаходьте людей серед усіх користувачів BookSwap і додавайте їх у друзі."
-      cta={
-        <Link href="/friends" className={buttonVariants({ variant: 'outline' })}>
-          До друзів
-        </Link>
-      }
-    >
-      {children}
-    </Shell>
-  )
 }
 
 function UserSearchPage({ viewerId }: { viewerId: string }) {
@@ -84,27 +66,21 @@ function UserSearchPage({ viewerId }: { viewerId: string }) {
     search.view.status === 'ready' ? search.view.results : NO_RESULTS,
     search.active,
   )
-  const errorId = useId()
   const error = search.errors.form
 
   return (
-    <ScreenShell>
-      <div className="space-y-4">
+    <UserSearchFrame>
+      <div className="user-search__content">
         <UserSearchForm
           text={search.text}
           loading={search.view.status === 'loading'}
-          errorId={error === undefined ? undefined : errorId}
+          error={error}
           onTextChange={(text) => {
             actions.dismissFailure()
             search.changeText(text)
           }}
           onSubmit={search.submit}
         />
-        {error !== undefined && (
-          <p id={errorId} className="text-sm text-destructive" role="alert">
-            {error}
-          </p>
-        )}
         {actions.failure !== undefined && (
           <p
             className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
@@ -120,7 +96,7 @@ function UserSearchPage({ viewerId }: { viewerId: string }) {
           onRetry={search.submit}
         />
       </div>
-    </ScreenShell>
+    </UserSearchFrame>
   )
 }
 
