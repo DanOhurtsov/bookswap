@@ -357,6 +357,61 @@ async function tabTo(where: Page, target: Locator): Promise<void> {
   throw new Error('Фокус так і не дійшов до потрібного елемента')
 }
 
+/** The loans tab row as it is drawn: what fits, what the user sees, where the focus is. */
+interface TabRow {
+  /** The tabs are wider than the row's box: the rest lies beyond its edge. */
+  overflows: boolean
+  /** The row's `overflow-x`: a row that overflows must scroll, or the tabs past its edge are lost. */
+  overflowX: string
+  /** Every tab on the same line: the row does not wrap. */
+  oneLine: boolean
+  /** The labels of the tabs wholly inside both the row's visible box and the viewport. */
+  visible: string[]
+  /** The label of the focused tab, if a tab holds the focus. */
+  focused: string | null
+}
+
+/**
+ * Measures the loans tab row. On a phone it is one line scrolled sideways (the canvas), so a tab may lie
+ * beyond the row's visible box — clipped by it — while the page itself does not overflow. Half a pixel
+ * of tolerance absorbs subpixel layout.
+ */
+async function tabRow(where: Page): Promise<TabRow> {
+  return where.getByRole('tablist', { name: 'Вкладки позичань' }).evaluate((list) => {
+    const box = list.getBoundingClientRect()
+    const left = Math.max(box.left + list.clientLeft, 0)
+    const right = Math.min(
+      box.left + list.clientLeft + list.clientWidth,
+      document.documentElement.clientWidth,
+    )
+    const tabs = [...list.querySelectorAll('[role="tab"]')]
+    // The label without the count badge beside it.
+    const label = (tab: Element): string =>
+      [...tab.childNodes]
+        .filter((node) => node.nodeType === Node.TEXT_NODE)
+        .map((node) => node.textContent)
+        .join('')
+        .trim()
+    const tops = new Set(tabs.map((tab) => Math.round(tab.getBoundingClientRect().top)))
+
+    return {
+      overflows: list.scrollWidth > list.clientWidth,
+      overflowX: getComputedStyle(list).overflowX,
+      oneLine: tops.size === 1,
+      visible: tabs
+        .filter((tab) => {
+          const tabBox = tab.getBoundingClientRect()
+
+          return tabBox.left >= left - 0.5 && tabBox.right <= right + 0.5
+        })
+        .map(label),
+      focused: tabs.includes(document.activeElement as Element)
+        ? label(document.activeElement as Element)
+        : null,
+    }
+  })
+}
+
 describe('BS-143/BS-142: особиста історія — третя вкладка «Позичань», один список (браузер)', () => {
   it('хедер → «Позичання» → «Історія» → спільний список за датою завершення → reload: стан в адресі, рамка одна', async () => {
     const tab = await newPage()
@@ -606,10 +661,23 @@ describe('BS-143/BS-142: особиста історія — третя вкла
           }),
         ).toBe(true)
 
+        // End moves the focus to the last tab; on a phone the row scrolls by itself to show it whole.
         await tab.keyboard.press('End')
+        const afterEnd = await tabRow(tab)
+
+        expect(afterEnd.focused).toBe('Історія')
+        expect(afterEnd.visible).toContain('Історія')
+
         await tab.keyboard.press('Enter')
         await tab.waitForURL(`${WEB_ORIGIN}/loans?tab=history`)
+        await expectSelected(loansTabs(tab).filter({ hasText: 'Історія' }))
         expect(await rowTitles(tab)).toEqual(expectedTitles())
+
+        // The history mounts the frame anew: the chosen tab takes the focus back and stays in view.
+        const afterEnter = await tabRow(tab)
+
+        expect(afterEnter.focused).toBe('Історія')
+        expect(afterEnter.visible).toContain('Історія')
 
         // From the tab into the list: the first row — one link — is reachable by keyboard and visibly focused.
         const firstTitle = historyRows(tab).first().getByRole('link')
@@ -640,11 +708,6 @@ describe('BS-143/BS-142: особиста історія — третя вкла
           return {
             theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
             pageOverflow: document.documentElement.scrollWidth - viewport,
-            tabsOutside: tabs.filter((element) => {
-              const box = element.getBoundingClientRect()
-
-              return box.left < 0 || box.right > viewport
-            }).length,
             rowsOutside: rows.filter((element) => {
               const box = element.getBoundingClientRect()
 
@@ -660,7 +723,19 @@ describe('BS-143/BS-142: особиста історія — третя вкла
 
         expect(layout.theme).toBe(theme)
         expect(layout.pageOverflow).toBeLessThanOrEqual(0)
-        expect(layout.tabsOutside).toBe(0)
+
+        const row = await tabRow(tab)
+
+        if (width >= 1024) {
+          // A wide screen shows every tab at once: nothing to scroll to.
+          expect(row).toMatchObject({ overflows: false, oneLine: true })
+          expect(row.visible).toEqual(['Усі', 'Я позичаю', 'У мене позичають', 'Історія'])
+        } else {
+          // A phone keeps one line, scrolled sideways if it must; the selected tab stays whole in view.
+          expect(row.oneLine).toBe(true)
+          expect(row.visible).toContain('Історія')
+          if (row.overflows) expect(['auto', 'scroll']).toContain(row.overflowX)
+        }
         expect(layout.rowsOutside).toBe(0)
         expect(layout.rowsOverflowing).toBe(0)
         // The active state is both programmatic (`aria-selected`) and visible (the underline).

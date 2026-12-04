@@ -1,7 +1,8 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { ContactIcon, LinkIcon } from 'lucide-react'
 import { useSession } from '@/app/lib/use-session'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { LibrarySectionPage } from '@/features/library/sections/index.client'
@@ -65,8 +66,6 @@ export function LoansTabsLayout({
 
   return (
     <LibrarySectionPage>
-      <GuestLoansLink />
-
       <Tabs
         className="loans-tabs"
         value={tab}
@@ -101,6 +100,8 @@ export function LoansTabsLayout({
           onFiltersChange={setFilters}
         />
 
+        <GuestLoanActions />
+
         <p className="loans-tabs__result" aria-live="polite">
           {resultLabel}
         </p>
@@ -113,17 +114,31 @@ export function LoansTabsLayout({
   )
 }
 
-function GuestLoansLink() {
-  // Stage 10 (10f.3): the route exists only behind the server's features.guestLoans — the same
-  // flag that hides the `/loans/guest` page itself.
+/**
+ * The canvas's «Позичаєте людині без BookSwap?» under the search. A guest loan is recorded from a copy
+ * in «Книжки» — its menu has «Позичити гостю» — so the first action leads there, as «Позичити свою
+ * книжку» in «Нова позика» does; the second opens the private contacts.
+ */
+function GuestLoanActions() {
+  // Stage 10 (10f.3): guest loans and `/contacts` exist only behind the server's features.guestLoans —
+  // the same flag that hides those pages themselves.
   const { state: session } = useSession()
+  const labelId = useId()
 
   if (session.status !== 'authenticated' || session.features?.guestLoans !== true) return null
 
   return (
-    <div className="loans-guest-link">
-      <Link href="/loans/guest" className="link-underline">
-        Гостьові позики
+    <div className="loans-guest" role="group" aria-labelledby={labelId}>
+      <p id={labelId} className="loans-guest__label">
+        Позичаєте людині без BookSwap?
+      </p>
+      <Link href="/library" className="loans-guest__action">
+        <LinkIcon aria-hidden="true" />
+        Позичити без акаунта
+      </Link>
+      <Link href="/contacts" className="loans-guest__action">
+        <ContactIcon aria-hidden="true" />
+        Контакти
       </Link>
     </div>
   )
