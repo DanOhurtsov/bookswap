@@ -49,8 +49,11 @@ interface AnswerHandlers {
   onFailure: (card: Card, failure: Error) => Promise<void>
 }
 
-/** The canvas `.btn`: 44 px, 15 px semibold; the call to action in the brand green in both themes. */
-const ACTION = 'h-11 gap-2 px-[18px] text-[15px] font-semibold'
+/**
+ * The canvas `.btn`: 44 px, 15 px semibold, 16 px aside on a phone and 18 px from a desktop up (on a
+ * tablet the two answers fill their columns); the call to action in the brand green in both themes.
+ */
+const ACTION = 'h-11 gap-2 px-4 text-[15px] font-semibold lg:px-[18px]'
 const CTA = `${ACTION} bg-(--canvas-cta-bg) text-(--canvas-on-cta) hover:bg-(--canvas-cta-hover) active:bg-(--canvas-cta-hover)`
 
 /**
@@ -316,7 +319,7 @@ function IncomingRequestCard({
           {card.proposedDue !== null && (
             <span className="incoming-request__due">
               <CalendarIcon aria-hidden="true" />
-              <span>
+              <span className="incoming-request__due-text">
                 Поверне до <time dateTime={card.proposedDue.date}>{card.proposedDue.label}</time>
               </span>
             </span>
