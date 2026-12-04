@@ -218,7 +218,7 @@ describe('FriendsPageContent', () => {
     mockFriendsState = { ...READY, revision: 2, incoming: [] }
     rerender(<FriendsPageContent />)
 
-    expect(screen.getByText('Нових запитів немає.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Нових запитів немає' })).toBeInTheDocument()
   })
 
   it('shows a failed answer as an alert and keeps the buttons', async () => {
@@ -331,13 +331,29 @@ describe('FriendsPageContent', () => {
     expect(tab(/^Знайти друзів/)).toHaveAttribute('data-short-label', 'Знайти')
   })
 
+  it('dates both request lists in digits', () => {
+    window.history.replaceState(null, '', '/friends?tab=requests')
+
+    render(<FriendsPageContent />)
+
+    const incomingSection = screen.getByRole('region', { name: 'Хочуть додати вас' })
+    const outgoingSection = screen.getByRole('region', { name: 'Ви надіслали' })
+
+    expect(within(incomingSection).getByRole('listitem')).toHaveTextContent(
+      'Хоче додати вас у друзі · 24.08.26',
+    )
+    expect(within(outgoingSection).getByRole('listitem')).toHaveTextContent(
+      'Надіслано 23.08.26 · чекає відповіді',
+    )
+  })
+
   it('says each request list is empty instead of leaving a gap', () => {
     mockFriendsState = { ...READY, incoming: [], outgoing: [] }
     window.history.replaceState(null, '', '/friends?tab=requests')
 
     render(<FriendsPageContent />)
 
-    expect(screen.getByText('Нових запитів немає.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Нових запитів немає' })).toBeInTheDocument()
     expect(screen.getByText('Ви не чекаєте відповіді на жоден запит.')).toBeInTheDocument()
     expect(tab(/^Запити/)).toHaveTextContent(/^Запити$/)
   })

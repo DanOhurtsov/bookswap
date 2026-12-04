@@ -1,4 +1,5 @@
 import type { FriendRequest } from '@bookswap/shared'
+import { BellIcon } from 'lucide-react'
 import { IncomingRequestRow, OutgoingRequestRow } from '@/components/Friends/FriendRequestRow'
 import type { IncomingRow } from '@/components/Friends/friends-view'
 
@@ -25,7 +26,13 @@ function FriendRequestsPanel({
           Хочуть додати вас
         </h2>
         {incoming.length === 0 ? (
-          <p className="friends-note">Нових запитів немає.</p>
+          <div className="friends-empty friends-empty--start">
+            <span className="friends-empty__icon friends-empty__icon--neutral" aria-hidden="true">
+              <BellIcon />
+            </span>
+            <h3 className="friends-empty__title">Нових запитів немає</h3>
+            <p className="friends-empty__text">Запити у друзі з’являться тут.</p>
+          </div>
         ) : (
           <ul className="request-rows">
             {incoming.map((row) => (

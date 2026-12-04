@@ -6578,6 +6578,38 @@ a.loan-back__link:hover {
     width: 100%;
   }
 
+  /* The canvas phone «Ви надіслали»: one line — who, «Надіслано 20.10.26», «Скасувати» as a link. */
+  .request-row.request-row--outgoing {
+    flex-wrap: nowrap;
+    padding: 12px 8px 12px 14px;
+  }
+
+  .request-row--outgoing .request-row__who {
+    flex-basis: auto;
+  }
+
+  .request-row--outgoing .request-row__actions {
+    display: flex;
+    flex: 0 0 auto;
+  }
+
+  .friends-page .request-row--outgoing .request-row__cancel {
+    width: auto;
+    padding: 0 8px;
+    border-color: transparent;
+    background: transparent;
+    color: var(--canvas-text);
+    font-size: 14px;
+  }
+
+  .friends-page .request-row--outgoing .request-row__cancel:hover {
+    background: var(--canvas-subtle);
+  }
+
+  .request-row__wide-only {
+    display: none;
+  }
+
   .request-row__outcome {
     min-height: 44px;
   }
