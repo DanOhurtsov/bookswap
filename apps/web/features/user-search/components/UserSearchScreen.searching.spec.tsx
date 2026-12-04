@@ -237,7 +237,7 @@ describe('/friends/search — searching while typing', () => {
     server.flags.holdSearches = true
     await user.type(field(), 'Ол')
     await advancePastPause()
-    expect(screen.getByRole('status')).toHaveTextContent('Шукаю людей…')
+    expect(screen.getByRole('status')).toHaveTextContent('Шукаємо людей…')
     expect(submitButton()).toBeDisabled()
     expect(field()).toBeEnabled()
 

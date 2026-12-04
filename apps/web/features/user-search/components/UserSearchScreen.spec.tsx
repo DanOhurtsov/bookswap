@@ -126,6 +126,7 @@ describe('/friends/search — the page', () => {
       `/login?returnTo=${encodeURIComponent('/friends/search?query=%D0%9E%D0%BB')}`,
     )
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Потрібен вхід' })).toBeInTheDocument()
     expect(searches()).toEqual([])
   })
 
@@ -140,7 +141,7 @@ describe('/friends/search — the page', () => {
     await advance(0)
 
     expect(screen.getByRole('alert')).toHaveTextContent('Сервер тимчасово недоступний')
-    expect(screen.queryByText(/Переадресовую/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Переадресовуємо/)).not.toBeInTheDocument()
     expect(mockHistory.replace).not.toHaveBeenCalled()
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
     expect(searches()).toEqual([])
@@ -167,7 +168,9 @@ describe('/friends/search — the page', () => {
     expect(pageField()).toHaveValue('')
     expect(pageField()).not.toHaveFocus()
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
-    expect(screen.getByText(/Введіть щонайменше два символи/)).toBeInTheDocument()
+    // The hint under the field is the whole first state: nothing searching, nothing found.
+    expect(screen.getByText('Щонайменше два символи імені або повна email-адреса.')).toBeVisible()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Друзі' })).toHaveAttribute('href', '/friends')
     expect(searches()).toEqual([])
   })
@@ -314,13 +317,24 @@ describe('/friends/search — the page', () => {
   it('shows an empty answer and a failure with a retry', async () => {
     const { user } = await openPage('/friends/search?query=Невідомий')
 
-    expect(screen.getByText(/Нікого не знайдено/)).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Нікого не знайдено за «Невідомий»' }),
+    ).toBeInTheDocument()
+    // The invitations are on the friends page's «Знайти друзів» tab.
+    expect(screen.getByRole('link', { name: 'Запросити за посиланням' })).toHaveAttribute(
+      'href',
+      '/friends?tab=find',
+    )
 
     server.flags.failSearches = true
     await user.clear(pageField())
     await user.type(pageField(), 'Ольга{Enter}')
     await advance(0)
     expect(await screen.findByRole('button', { name: 'Спробувати ще раз' })).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Не вдалося виконати пошук')
+    // The request never reached the API: the canvas's advice, not the transport's message.
+    expect(screen.getByRole('alert')).toHaveTextContent('Перевірте з’єднання й спробуйте ще раз.')
+    expect(screen.queryByRole('link', { name: 'Запросити за посиланням' })).not.toBeInTheDocument()
 
     server.flags.failSearches = false
     await user.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
@@ -361,7 +375,7 @@ describe('/friends/search — the page', () => {
     expect(pageField()).toHaveValue('Ольга')
     expect(queryResults()).not.toBeInTheDocument()
     expect(screen.queryByText('Ольга Мельник')).not.toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('Шукаю людей…')
+    expect(screen.getByRole('status')).toHaveTextContent('Шукаємо людей…')
 
     server.held[0]?.answer()
     await advance(0)

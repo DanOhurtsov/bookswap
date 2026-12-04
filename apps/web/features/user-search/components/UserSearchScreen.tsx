@@ -5,18 +5,16 @@ import { describeError } from '@/app/lib/api'
 import { countNoun } from '@/app/lib/time-ago'
 import { useSession } from '@/app/lib/use-session'
 import { useGuestRedirect } from '@/app/lib/use-login-redirect'
-import { Button } from '@/components/ui/button'
 import { useFoundUserActions, type FoundUserActions } from '../model/use-found-user-actions'
 import { useUserSearchAddress } from '../model/use-user-search-address'
-import type { UserSearchView } from '../model/user-search'
+import { searchFailureDetail, type UserSearchView } from '../model/user-search'
 import { FoundUserList } from './FoundUserList'
+import { FailureCard, NobodyFound, SearchSkeleton } from './UserSearchFeedback'
 import { UserSearchForm } from './UserSearchForm'
 import { UserSearchFrame } from './UserSearchFrame'
 
 const NO_RESULTS: readonly UserSearchResult[] = []
 const PEOPLE = ['людина', 'людини', 'людей'] as const
-const NOTE_CLASS =
-  'rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground'
 
 /** `/friends/search`: the whole answer of the people search, for signed-in people only. */
 export function UserSearchScreen() {
@@ -28,13 +26,18 @@ export function UserSearchScreen() {
     case 'loading':
       return (
         <UserSearchFrame>
-          <p className={NOTE_CLASS}>Перевіряю сесію…</p>
+          <p className="user-search__note">Перевіряємо сесію…</p>
         </UserSearchFrame>
       )
     case 'guest':
       return (
         <UserSearchFrame>
-          <p className={NOTE_CLASS}>Потрібен вхід. Переадресовую…</p>
+          <section className="user-search__panel" aria-labelledby="user-search-guest">
+            <h2 id="user-search-guest" className="user-search__panel-title">
+              Потрібен вхід
+            </h2>
+            <p className="user-search__panel-text">Переадресовуємо…</p>
+          </section>
         </UserSearchFrame>
       )
     case 'error':
@@ -42,17 +45,7 @@ export function UserSearchScreen() {
       // say what failed and let the person ask again.
       return (
         <UserSearchFrame>
-          <div className="space-y-4">
-            <div
-              className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-              role="alert"
-            >
-              {session.message}
-            </div>
-            <Button type="button" variant="outline" onClick={reload}>
-              Спробувати ще раз
-            </Button>
-          </div>
+          <FailureCard title={session.message} onRetry={reload} />
         </UserSearchFrame>
       )
     case 'authenticated':
@@ -88,12 +81,7 @@ function UserSearchPage({ viewerId }: { viewerId: string }) {
             {describeError(actions.failure)}
           </p>
         )}
-        <ScreenBody
-          view={search.view}
-          hasError={error !== undefined}
-          actions={actions}
-          onRetry={search.submit}
-        />
+        <ScreenBody view={search.view} actions={actions} onRetry={search.submit} />
       </div>
     </UserSearchFrame>
   )
@@ -101,42 +89,29 @@ function UserSearchPage({ viewerId }: { viewerId: string }) {
 
 type ScreenBodyProps = {
   view: UserSearchView
-  hasError: boolean
   actions: FoundUserActions
   onRetry: () => void
 }
 
-function ScreenBody({ view, hasError, actions, onRetry }: ScreenBodyProps) {
+function ScreenBody({ view, actions, onRetry }: ScreenBodyProps) {
   switch (view.status) {
     case 'idle':
-      // The validation message already says what is wrong with the text.
-      return hasError ? null : (
-        <p className={NOTE_CLASS}>Введіть щонайменше два символи імені або повну email-адресу.</p>
-      )
+      // The hint under the field (or the validation message in its place) says what to type.
+      return null
     case 'waiting':
     case 'loading':
-      return (
-        <p className={NOTE_CLASS} role="status">
-          Шукаю людей…
-        </p>
-      )
+      return <SearchSkeleton />
     case 'failed':
       return (
-        <div
-          className="space-y-3 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm"
-          role="alert"
-        >
-          <p className="text-destructive">{describeError(view.error)}</p>
-          <Button type="button" variant="outline" onClick={onRetry}>
-            Спробувати ще раз
-          </Button>
-        </div>
+        <FailureCard
+          title="Не вдалося виконати пошук"
+          detail={searchFailureDetail(view.error)}
+          onRetry={onRetry}
+        />
       )
     case 'ready':
       return view.results.length === 0 ? (
-        <p className={NOTE_CLASS} role="status">
-          Нікого не знайдено. Спробуйте інше ім’я або перевірте email.
-        </p>
+        <NobodyFound query={view.query} />
       ) : (
         <section aria-label="Результати пошуку людей" className="user-search__results">
           <p className="user-search__count" role="status">

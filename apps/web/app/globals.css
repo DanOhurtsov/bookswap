@@ -14277,6 +14277,8 @@ a.own-book-history__row:focus-visible {
   --user-search-secondary-text: #3a433e;
   --user-search-error-border: #edc4bf;
   --user-search-error-bg: #fdf3f2;
+  --user-search-sk: #eeeeeb;
+  --user-search-sk-shine: #f6f6f3;
 
   padding-block: 24px 80px;
   color: var(--canvas-text);
@@ -14292,6 +14294,8 @@ a.own-book-history__row:focus-visible {
   --user-search-secondary-text: #cbd3ca;
   --user-search-error-border: #6a3530;
   --user-search-error-bg: #2e1b19;
+  --user-search-sk: #2a322c;
+  --user-search-sk-shine: #29312b;
 }
 
 :where(.user-search-page) button:not([data-ui='button']) {
@@ -14758,6 +14762,145 @@ a.own-book-history__row:focus-visible {
   line-height: 20px;
 }
 
+/* --- The pause and the request: three skeleton rows --- */
+.user-search__sk {
+  display: block;
+  flex: 0 0 auto;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--user-search-sk) 25%,
+    var(--user-search-sk-shine) 50%,
+    var(--user-search-sk) 75%
+  );
+  background-size: 200% 100%;
+  animation: user-search-sk 1.4s ease-in-out infinite;
+}
+
+.user-search__sk--avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+}
+
+.user-search__sk-lines {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.user-search__sk--name {
+  width: 45%;
+  height: 14px;
+}
+
+.user-search__sk--relation {
+  width: 30%;
+  height: 12px;
+}
+
+.user-search__sk--action {
+  width: 96px;
+  height: 40px;
+  border-radius: 8px;
+}
+
+@keyframes user-search-sk {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .user-search__sk {
+    animation: none;
+  }
+}
+
+/* --- Nobody found, and «Потрібен вхід» while the guest is sent to sign in --- */
+.user-search__panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 32px 24px;
+  border: 1px solid var(--canvas-border);
+  border-radius: 12px;
+  background: var(--canvas-surface);
+  text-align: center;
+}
+
+.user-search__panel-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 4px;
+  border-radius: 9999px;
+  background: var(--canvas-subtle);
+  color: var(--canvas-muted);
+}
+
+.user-search__panel-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.user-search__panel-title {
+  margin: 0;
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 600;
+}
+
+.user-search__panel-text {
+  max-width: 440px;
+  margin: 0;
+  color: var(--canvas-muted);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.user-search__panel .user-search__button {
+  margin-top: 10px;
+}
+
+/* --- A failure with «Спробувати ще раз»: the search, or the session check --- */
+.user-search__failure {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--user-search-error-border);
+  border-radius: 12px;
+  background: var(--user-search-error-bg);
+}
+
+.user-search__failure-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.user-search__failure-title {
+  margin: 0;
+  color: var(--canvas-danger-text);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.user-search__failure-detail {
+  margin: 0;
+  color: var(--user-search-secondary-text);
+  font-size: 14px;
+  line-height: 20px;
+}
+
 /* --- A tablet: the canvas «Tablet / Пошук людей» --- */
 @media (max-width: 1023px) {
   .user-search-page {
@@ -14881,5 +15024,16 @@ a.own-book-history__row:focus-visible {
 
   .user-search__sent .user-search__sent-short {
     display: inline;
+  }
+
+  .user-search__sk--avatar {
+    width: 40px;
+    height: 40px;
+  }
+
+  /* The phone's failure: the words, then the retry across the card. */
+  .user-search__failure {
+    flex-direction: column;
+    align-items: stretch;
   }
 }
