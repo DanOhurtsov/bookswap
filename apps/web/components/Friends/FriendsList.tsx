@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import type { Friend, PublicUser } from '@bookswap/shared'
-import { SearchIcon, XIcon } from 'lucide-react'
+import { SearchIcon, UserPlusIcon, XIcon } from 'lucide-react'
 import { FriendRow } from '@/components/Friends/FriendRow'
 import {
   DEFAULT_FRIENDS_SORT,
@@ -54,18 +54,19 @@ function FriendsList({
 
   if (friends.length === 0) {
     return (
-      <div className="friends-empty">
-        <h2 className="friends-empty__title">Тут поки нікого</h2>
-        <p className="friends-empty__text">
-          Знайдіть людину й надішліть запит у друзі або запросіть друзів за посиланням.
-        </p>
+      <div className="friends-empty friends-empty--start">
+        <span className="friends-empty__icon" aria-hidden="true">
+          <UserPlusIcon />
+        </span>
+        <h2 className="friends-empty__title">Ще немає друзів</h2>
+        <p className="friends-empty__text">Знайдіть знайомих або надішліть запрошення.</p>
         <div className="friends-empty__actions">
           <button
             type="button"
             className="friends-button friends-button--primary"
             onClick={onFindFriends}
           >
-            Знайти нових друзів
+            Знайти людей
           </button>
         </div>
       </div>

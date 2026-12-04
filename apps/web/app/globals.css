@@ -5941,6 +5941,39 @@ a.loan-back__link:hover {
   text-align: center;
 }
 
+/* The first visit and an empty «Запити»: the canvas draws an icon over the sentence. */
+.friends-empty--start {
+  padding: 40px 24px;
+}
+
+.friends-empty__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 4px;
+  border-radius: 9999px;
+  background: var(--canvas-accent-subtle);
+  color: var(--canvas-accent);
+}
+
+.friends-empty__icon--neutral {
+  background: var(--canvas-neutral-subtle);
+  color: var(--canvas-muted);
+}
+
+.friends-empty__icon > svg {
+  width: 26px;
+  height: 26px;
+  stroke-width: 1.75;
+}
+
+.friends-empty--start .friends-empty__title {
+  font-size: 18px;
+  line-height: 26px;
+}
+
 .friends-empty__title {
   margin: 0;
   color: var(--canvas-text);
@@ -5966,21 +5999,36 @@ a.loan-back__link:hover {
   margin-top: 12px;
 }
 
+/* The canvas error card: what failed in red, why under it, and the retry. */
 .friends-load-error {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 12px;
-  padding: 16px 20px;
-  border: 1px solid var(--canvas-danger-subtle);
+  padding: 20px;
+  border: 1px solid color-mix(in srgb, var(--canvas-danger-text) 30%, var(--canvas-surface));
   border-radius: 12px;
-  background: var(--canvas-danger-subtle);
-  color: var(--canvas-danger-text);
-  font-size: 15px;
+  background: color-mix(in srgb, var(--canvas-danger-subtle) 50%, var(--canvas-surface));
+  color: var(--canvas-text);
+  font-size: 14px;
+  line-height: 20px;
 }
 
 .friends-load-error p {
   margin: 0;
+}
+
+.friends-load-error__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.friends-load-error__title {
+  color: var(--canvas-danger-text);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
 }
 
 .friends-heading {
@@ -6312,6 +6360,25 @@ a.loan-back__link:hover {
     color: var(--canvas-text);
   }
 
+  /*
+   * The canvas segments are named short («Друзі», «Знайти»). The full label stays for assistive
+   * technology; the short one is drawn with empty alt text, so the tab is not named twice. A browser
+   * without the alt syntax keeps the first declaration.
+   */
+  .friends-tabs__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .friends-tabs__tab::before {
+    content: attr(data-short-label);
+    content: attr(data-short-label) / '';
+  }
+
   .friends-tabs__tab:focus-visible {
     border-radius: 7px;
     outline-offset: 0;
@@ -6415,11 +6482,17 @@ a.loan-back__link:hover {
     height: 7px;
   }
 
-  .friends-empty {
+  .friends-empty,
+  .friends-empty--start {
     padding: 24px 16px;
   }
 
-  .friends-empty__title {
+  .friends-load-error {
+    align-items: stretch;
+  }
+
+  .friends-empty__title,
+  .friends-empty--start .friends-empty__title {
     font-size: 16px;
     line-height: 22px;
   }

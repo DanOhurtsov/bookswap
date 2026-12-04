@@ -53,10 +53,10 @@ describe('FriendsList', () => {
     const user = userEvent.setup()
     const handlers = renderList()
 
-    expect(screen.getByRole('heading', { name: 'Тут поки нікого' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Ще немає друзів' })).toBeInTheDocument()
     expect(screen.queryByRole('searchbox', { name: 'Пошук серед друзів' })).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Знайти нових друзів' }))
+    await user.click(screen.getByRole('button', { name: 'Знайти людей' }))
     expect(handlers.onFindFriends).toHaveBeenCalledTimes(1)
   })
 
@@ -168,7 +168,7 @@ describe('FriendsList', () => {
     expect(screen.queryByText('Видалити з друзів')).not.toBeInTheDocument()
     expect(screen.queryByText('Заблокувати')).not.toBeInTheDocument()
 
-    const trigger = screen.getByRole('button', { name: 'Дії з другом Олена Коваль' })
+    const trigger = screen.getByRole('button', { name: 'Дії: Олена Коваль' })
 
     // The trigger goes along: the confirmation gives the focus back to it.
     await user.click(trigger)

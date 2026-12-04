@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { ApiRequestError } from '@/app/lib/api'
 import { assertNever } from '@/app/lib/assert-never'
 import { useFriends, type FriendsState } from '@/app/lib/use-friends'
@@ -25,6 +25,13 @@ const TAB_LABELS: Readonly<Record<FriendsTab, string>> = {
   find: 'Знайти друзів',
 }
 
+/** The canvas phone segments: the same tabs, named short. Drawn by CSS, so the name stays full. */
+const SHORT_TAB_LABELS: Readonly<Record<FriendsTab, string>> = {
+  friends: 'Друзі',
+  requests: 'Запити',
+  find: 'Знайти',
+}
+
 /**
  * BS-154, canvas «Friends Page»: three tabs over one read of the friends and the requests. The tab
  * row is drawn in every state, so the page does not jump when the lists arrive; «Знайти друзів»
@@ -33,8 +40,11 @@ const TAB_LABELS: Readonly<Record<FriendsTab, string>> = {
 function FriendsPageContent() {
   const friends = useFriends()
   const { state, reload } = friends
-  const actions = useFriendActions(friends)
   const { tab, selectTab } = useFriendsTab()
+  const tabTriggers = useRef<Partial<Record<FriendsTab, HTMLElement | null>>>({})
+  // A removed friend or a cancelled request takes its row away, and the focus with it: the open
+  // tab takes the focus instead, and reads its new count.
+  const actions = useFriendActions(friends, () => tabTriggers.current[tab] ?? null)
   const counts = tabCounts(state, actions)
 
   return (
@@ -51,8 +61,16 @@ function FriendsPageContent() {
       >
         <TabsList variant="line" aria-label="Розділи друзів" className="friends-tabs__list">
           {FRIENDS_TABS.map((value) => (
-            <TabsTrigger key={value} value={value} className="friends-tabs__tab">
-              {TAB_LABELS[value]}
+            <TabsTrigger
+              key={value}
+              ref={(element: HTMLElement | null) => {
+                tabTriggers.current[value] = element
+              }}
+              value={value}
+              className="friends-tabs__tab"
+              data-short-label={SHORT_TAB_LABELS[value]}
+            >
+              <span className="friends-tabs__label">{TAB_LABELS[value]}</span>
               <TabCount tab={value} counts={counts} />
             </TabsTrigger>
           ))}
@@ -151,7 +169,10 @@ function ListsBody({ state, onRetry, children }: ListsBodyProps) {
     case 'error':
       return (
         <div className="friends-load-error" role="alert">
-          <p>{state.message}</p>
+          <p className="friends-load-error__text">
+            <strong className="friends-load-error__title">Не вдалося завантажити друзів</strong>
+            <span>{state.message}</span>
+          </p>
           <button
             type="button"
             className="friends-button friends-button--secondary"

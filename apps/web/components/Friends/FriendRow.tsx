@@ -14,8 +14,6 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 
@@ -61,17 +59,17 @@ function FriendRow({ friend, busy, onRemove, onBlock }: FriendRowProps) {
               type="button"
               className="friend-card__menu"
               disabled={busy}
-              aria-label={`Дії з другом ${user.displayName}`}
+              aria-label={`Дії: ${user.displayName}`}
             >
               <EllipsisIcon aria-hidden="true" />
             </button>
           }
         />
-        <DropdownMenuContent align="end" className="w-56">
+        {/* The canvas menu: both actions break the friendship, so both are drawn in red. */}
+        <DropdownMenuContent align="end" className="w-58">
           <DropdownMenuGroup>
-            <DropdownMenuLabel className="truncate">{user.displayName}</DropdownMenuLabel>
-            <DropdownMenuSeparator />
             <DropdownMenuItem
+              variant="destructive"
               disabled={busy}
               onClick={() => {
                 onRemove(trigger.current)
