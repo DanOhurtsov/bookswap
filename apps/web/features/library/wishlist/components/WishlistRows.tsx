@@ -11,6 +11,8 @@ type WishlistRowsProps = {
   /** The works in the order they are shown. */
   items: readonly WishlistItem[]
   listRef: RefObject<HTMLUListElement | null>
+  /** A newer list is on its way: the rows stay on screen until it comes. */
+  isRefreshing: boolean
   onRemove: (workId: string, index: number) => void
 }
 
@@ -19,9 +21,9 @@ type WishlistRowsProps = {
  * link to the work's page; the heart beside it takes the work off the list. `GET /me/wishlist` carries
  * no cover URL, so every cover is the one drawn from the title, in the work's own colours.
  */
-export function WishlistRows({ items, listRef, onRemove }: WishlistRowsProps) {
+export function WishlistRows({ items, listRef, isRefreshing, onRemove }: WishlistRowsProps) {
   return (
-    <ul ref={listRef} className="wishlist-rows">
+    <ul ref={listRef} className="wishlist-rows" aria-busy={isRefreshing}>
       {items.map((item, index) => {
         const row = wishlistRowView(item)
         const titleId = `wishlist-row-${row.workId}`

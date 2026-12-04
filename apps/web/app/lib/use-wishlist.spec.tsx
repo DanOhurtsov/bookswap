@@ -902,3 +902,36 @@ it('розмонтування під час CONFIRMATION reload (не само�
   expect(errorSpy).not.toHaveBeenCalled()
   errorSpy.mockRestore()
 })
+
+it('reload після провалу першого GET читає список знову тим самим запитом', async () => {
+  const items = [item(workA)]
+  let fail = true
+
+  mockApiRequest.mockImplementation(async (path: string): Promise<unknown> => {
+    if (fail) throw new Error('мережа')
+
+    return path === '/me/wishlist' ? { items } : undefined
+  })
+
+  const { result } = renderHook(() => useWishlist())
+
+  await waitFor(() => {
+    expect(result.current.state.status).toBe('error')
+  })
+  expect(result.current.items).toBeUndefined()
+
+  fail = false
+  // Not awaited inside `act`: it flushes the new request only when its callback returns.
+  act(() => {
+    void result.current.reload()
+  })
+
+  await waitFor(() => {
+    expect(result.current.state.status).toBe('ready')
+  })
+  expect(result.current.items?.map((one) => one.workId)).toEqual([workA.id])
+  expect(mockApiRequest.mock.calls.map(([path]) => String(path))).toEqual([
+    '/me/wishlist',
+    '/me/wishlist',
+  ])
+})

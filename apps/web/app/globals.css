@@ -15347,3 +15347,30 @@ a.own-book-history__row:focus-visible {
     line-height: 20px;
   }
 }
+
+/* --- Loading, empty and failed: the shelf's skeleton and notices --- */
+.wishlist-skeleton__cover {
+  display: block;
+  aspect-ratio: 2 / 3;
+  border-radius: 3px 6px 6px 3px;
+}
+
+.wishlist-skeleton__title {
+  width: 45%;
+  height: 16px;
+  margin-bottom: 6px;
+}
+
+.wishlist-skeleton__line {
+  width: 30%;
+  height: 13px;
+}
+
+.wishlist-notice {
+  margin-top: 16px;
+}
+
+/* The heading takes the focus when the last work leaves the list; it is not a control. */
+.wishlist-notice > .shelf-notice__title:focus {
+  outline: none;
+}

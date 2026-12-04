@@ -23,17 +23,22 @@ jest.mock('@/app/lib/api', () => {
   return { ...actual, apiRequest: jest.fn() }
 })
 
+const SIGNED_IN = {
+  status: 'authenticated',
+  user: { id: 'me', name: 'Тест', email: 't@example.com' },
+} as const
+
+let mockSessionState: { status: string } = SIGNED_IN
+
 jest.mock('@/app/lib/use-session', () => ({
-  useSession: () => ({
-    state: { status: 'authenticated', user: { id: 'me', name: 'Тест', email: 't@example.com' } },
-    reload: jest.fn(),
-    setUser: jest.fn(),
-  }),
+  useSession: () => ({ state: mockSessionState, reload: jest.fn(), setUser: jest.fn() }),
 }))
+
+const mockReplace = jest.fn()
 
 jest.mock('next/navigation', () => ({
   usePathname: () => '/wishlist',
-  useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
+  useRouter: () => ({ push: jest.fn(), replace: mockReplace }),
 }))
 
 const { apiRequest: mockApiRequest } = jest.requireMock<{ apiRequest: jest.Mock }>('@/app/lib/api')
@@ -103,6 +108,8 @@ function rowTitles(): string[] {
 
 beforeEach(() => {
   mockApiRequest.mockReset()
+  mockReplace.mockReset()
+  mockSessionState = SIGNED_IN
 })
 
 it('паралельне «Прибрати» на двох різних рядках: успіх одного не воскрешає провал іншого', async () => {
@@ -353,8 +360,7 @@ describe('рядки і прибирання (canvas «Рядок вішліст
     await waitFor(() => {
       expect(screen.queryAllByRole('button', { name: HEART_NAME })).toHaveLength(0)
     })
-    expect(document.activeElement).not.toBe(document.body)
-    expect(document.activeElement).toHaveTextContent(/порожньо|порожній/)
+    expect(screen.getByRole('heading', { name: 'Вішліст порожній' })).toHaveFocus()
     expect(deletes()).toEqual([
       '/me/wishlist/w-amadoka',
       '/me/wishlist/w-dotsia',
@@ -398,5 +404,157 @@ describe('рядки і прибирання (canvas «Рядок вішліст
 
     expect(await screen.findByRole('link', { name: 'Felix Austria' })).toBeInTheDocument()
     expect(await screen.findByText(/Сервер недоступний/)).toBeInTheDocument()
+  })
+})
+
+describe('стани: завантаження, помилка, порожньо, фонове оновлення (canvas «Вішліст — стани»)', () => {
+  const amadoka = wish('w-amadoka', 'Амадока', '2026-09-18T12:00:00.000Z')
+  const felix = wish('w-felix', 'Felix Austria', '2026-10-02T12:00:00.000Z')
+
+  const failure = new ApiRequestError(500, {
+    code: 'INTERNAL_ERROR',
+    message: 'Сервер недоступний',
+  })
+
+  it('the first read shows a skeleton, not rows and not the order', () => {
+    mockApiRequest.mockImplementation(() => new Promise(() => undefined))
+
+    render(<WishlistPage />)
+
+    expect(screen.getByRole('status')).toHaveTextContent('Завантажую вішліст…')
+    expect(screen.queryByRole('button', { name: HEART_NAME })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Сортування' })).not.toBeInTheDocument()
+  })
+
+  it('a first read that fails offers a retry, which reads the list again through the same request', async () => {
+    const user = userEvent.setup()
+    let fail = true
+
+    mockApiRequest.mockImplementation(async (): Promise<unknown> => {
+      if (fail) throw failure
+
+      return { items: [felix] }
+    })
+
+    render(<WishlistPage />)
+
+    const alert = await screen.findByRole('alert')
+
+    expect(alert).toHaveTextContent('Не вдалося завантажити вішліст')
+    expect(alert).toHaveTextContent('Сервер недоступний')
+
+    fail = false
+    await user.click(within(alert).getByRole('button', { name: 'Спробувати ще раз' }))
+
+    expect(await screen.findByRole('link', { name: 'Felix Austria' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(mockApiRequest.mock.calls.map(([path]) => String(path))).toEqual([
+      '/me/wishlist',
+      '/me/wishlist',
+    ])
+  })
+
+  it('an empty wishlist says so and leads to the catalog', async () => {
+    serveWishlist([])
+
+    render(<WishlistPage />)
+
+    expect(
+      await screen.findByRole('heading', { level: 3, name: 'Вішліст порожній' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Перейти до каталогу' })).toHaveAttribute(
+      'href',
+      '/catalog',
+    )
+    expect(screen.queryByRole('combobox', { name: 'Сортування' })).not.toBeInTheDocument()
+  })
+
+  it('while the list is read again after a removal, the remaining rows stay on screen', async () => {
+    const user = userEvent.setup()
+    const items = [felix, amadoka]
+    let gets = 0
+    let releaseReload: (() => void) | undefined
+
+    mockApiRequest.mockImplementation(
+      async (_path: string, options: { method?: string } = {}): Promise<unknown> => {
+        if ((options.method ?? 'GET') === 'DELETE') {
+          items.splice(0, 1)
+
+          return undefined
+        }
+
+        gets += 1
+        if (gets > 1) {
+          await new Promise<void>((resolve) => {
+            releaseReload = resolve
+          })
+        }
+
+        return { items: [...items] }
+      },
+    )
+
+    render(<WishlistPage />)
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Прибрати з вішліста: Felix Austria' }),
+    )
+
+    await waitFor(() => {
+      expect(releaseReload).toBeDefined()
+    })
+    const list = screen.getByRole('link', { name: 'Амадока' }).closest('ul')
+
+    expect(list).toHaveAttribute('aria-busy', 'true')
+    expect(screen.queryByText('Завантажую вішліст…')).not.toBeInTheDocument()
+
+    releaseReload?.()
+
+    await waitFor(() => {
+      expect(list).toHaveAttribute('aria-busy', 'false')
+    })
+    expect(screen.getByRole('link', { name: 'Амадока' })).toBeInTheDocument()
+  })
+
+  it('a later read that fails keeps the list and says the refresh failed', async () => {
+    const user = userEvent.setup()
+    let gets = 0
+
+    mockApiRequest.mockImplementation(
+      async (_path: string, options: { method?: string } = {}): Promise<unknown> => {
+        if ((options.method ?? 'GET') === 'DELETE') return undefined
+
+        gets += 1
+        if (gets > 1) throw failure
+
+        return { items: [felix, amadoka] }
+      },
+    )
+
+    render(<WishlistPage />)
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Прибрати з вішліста: Felix Austria' }),
+    )
+
+    expect(await screen.findByText(/Не вдалося оновити: Сервер недоступний/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Амадока' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Felix Austria' })).not.toBeInTheDocument()
+  })
+})
+
+describe('гість', () => {
+  it('is sent to sign in and back to the wishlist afterwards (BS-146 returnTo)', async () => {
+    window.history.replaceState(null, '', '/wishlist')
+    mockSessionState = { status: 'guest' }
+    serveWishlist([])
+
+    render(<WishlistPage />)
+
+    expect(screen.getByText('Потрібен вхід. Переадресовую…')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(mockReplace).toHaveBeenCalledWith('/login?returnTo=%2Fwishlist')
+    })
+    expect(screen.queryByRole('link', { name: 'Додати у вішліст' })).not.toBeInTheDocument()
   })
 })

@@ -10,6 +10,7 @@ import { useWishlist, type WishlistController } from '@/app/lib/use-wishlist'
 import { LibrarySectionPage } from '@/features/library/sections/index.client'
 import { useRemovalFocus } from '../model/use-removal-focus'
 import { sortWishlist, wishlistCountLabel, type WishlistSort } from '../model/wishlist-view'
+import { WishlistEmpty, WishlistLoadError, WishlistSkeleton } from './WishlistFeedback'
 import { WishlistRows } from './WishlistRows'
 import { WishlistSortSelect } from './WishlistSortSelect'
 
@@ -85,8 +86,6 @@ function WishlistContent({ wishlist }: { wishlist: WishlistController }) {
             </div>
           )}
 
-          {wishlist.refreshing && <p className="status status--pending">Оновлюю…</p>}
-
           {wishlist.backgroundErrorMessage !== undefined && (
             <FormStatus
               error={new Error(`Не вдалося оновити: ${wishlist.backgroundErrorMessage}`)}
@@ -96,13 +95,12 @@ function WishlistContent({ wishlist }: { wishlist: WishlistController }) {
           <FormStatus error={wishlist.actionError} />
 
           {wishlist.items.length === 0 ? (
-            <p ref={emptyRef} className="empty" tabIndex={-1}>
-              Тут поки порожньо. Додайте твір кнопкою «Додати у вішлист» на сторінці книжки.
-            </p>
+            <WishlistEmpty headingRef={emptyRef} />
           ) : (
             <WishlistRows
               items={shown}
               listRef={listRef}
+              isRefreshing={wishlist.refreshing}
               onRemove={(workId, index) => {
                 removeKeepingFocus(workId, index, () => {
                   void wishlist.remove(workId)
@@ -116,13 +114,23 @@ function WishlistContent({ wishlist }: { wishlist: WishlistController }) {
   )
 }
 
-/** Before the first answer: the wait, or the failure that left nothing to show. */
+/**
+ * Before the first answer: the skeleton, or the failure that left nothing to show, with a retry
+ * through the list's own reader. A later read that fails keeps the list and says so above it.
+ */
 function WishlistFirstRead({ wishlist }: { wishlist: WishlistController }) {
   if (wishlist.state.status === 'error') {
-    return <FormStatus error={new Error(wishlist.state.message)} />
+    return (
+      <WishlistLoadError
+        message={wishlist.state.message}
+        onRetry={() => {
+          void wishlist.reload()
+        }}
+      />
+    )
   }
 
-  return <p className="status status--pending">Завантажую…</p>
+  return <WishlistSkeleton />
 }
 
 /** The canvas puts «Додати у вішліст» beside the title: wishes are made from the catalog. */

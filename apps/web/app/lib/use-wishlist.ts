@@ -36,6 +36,11 @@ export interface WishlistController {
   isMember: (workId: string) => boolean
   add: (work: Work, authors: WorkAuthor[]) => Promise<void>
   remove: (workId: string) => Promise<void>
+  /**
+   * The same `GET /me/wishlist` again, through `useApiResource`: the retry of the list page's
+   * failure card. Nothing reads the list again on its own after a failure; the person asks.
+   */
+  reload: () => Promise<void>
 }
 
 /**
@@ -224,5 +229,6 @@ export function useWishlist(): WishlistController {
     isMember: (workId) => items !== undefined && isInWishlist(items, workId),
     add,
     remove,
+    reload,
   }
 }
