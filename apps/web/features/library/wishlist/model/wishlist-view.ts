@@ -44,3 +44,40 @@ export function wishlistCountLabel(count: number): string {
 
   return `${String(count)} ${word} у вішлісті`
 }
+
+/** What a row of the wishlist shows (canvas «Рядок вішліста»), worked out from the item alone. */
+export interface WishlistRowView {
+  workId: string
+  /** The work's page: the whole card is the link. */
+  href: string
+  title: string
+  /** The authors, comma-separated; `''` when the catalog has none. */
+  authors: string
+  /** «Софія Андрухович · додано 02.10.26»: the parts that are known. */
+  meta: string
+  /** The heart's name: the button says which work it takes off the list. */
+  removeLabel: string
+}
+
+export function wishlistRowView(item: WishlistItem): WishlistRowView {
+  const authors = item.authors.map((author) => author.name).join(', ')
+  const added = `додано ${addedOn(item.createdAt)}`
+
+  return {
+    workId: item.workId,
+    href: `/works/${item.workId}`,
+    title: item.work.title,
+    authors,
+    meta: authors === '' ? added : `${authors} · ${added}`,
+    removeLabel: `Прибрати з вішліста: ${item.work.title}`,
+  }
+}
+
+/** The canvas's short date, «02.10.26», in the reader's own time zone. */
+function addedOn(iso: string): string {
+  return new Date(iso).toLocaleDateString('uk-UA', {
+    day: '2-digit',
+    month: '2-digit',
+    year: '2-digit',
+  })
+}

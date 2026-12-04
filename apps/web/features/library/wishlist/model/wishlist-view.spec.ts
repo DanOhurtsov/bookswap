@@ -1,5 +1,5 @@
 import type { WishlistItem } from '@bookswap/shared'
-import { sortWishlist, wishlistCountLabel } from './wishlist-view'
+import { sortWishlist, wishlistCountLabel, wishlistRowView } from './wishlist-view'
 
 function item(workId: string, title: string, createdAt: string): WishlistItem {
   return {
@@ -75,5 +75,33 @@ describe('wishlistCountLabel', () => {
     [22, '22 книжки у вішлісті'],
   ])('%i → «%s»', (count, label) => {
     expect(wishlistCountLabel(count)).toBe(label)
+  })
+})
+
+describe('wishlistRowView', () => {
+  it('names the authors and the day the work was added, and leads to the work', () => {
+    const row = wishlistRowView({
+      ...felix,
+      authors: [
+        { id: 'a-1', name: 'Софія Андрухович', nameLatin: null, role: 'AUTHOR', position: 0 },
+        { id: 'a-2', name: 'Остап Сливинський', nameLatin: null, role: 'EDITOR', position: 1 },
+      ],
+    })
+
+    expect(row).toEqual({
+      workId: 'w-felix',
+      href: '/works/w-felix',
+      title: 'Felix Austria',
+      authors: 'Софія Андрухович, Остап Сливинський',
+      meta: 'Софія Андрухович, Остап Сливинський · додано 02.10.26',
+      removeLabel: 'Прибрати з вішліста: Felix Austria',
+    })
+  })
+
+  it('a work without authors says only when it was added', () => {
+    const row = wishlistRowView(dotsia)
+
+    expect(row.authors).toBe('')
+    expect(row.meta).toBe('додано 11.09.26')
   })
 })

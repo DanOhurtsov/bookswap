@@ -4,6 +4,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import '@testing-library/jest-dom'
 import type { Work, WorkAuthor } from '@bookswap/shared'
+import { ApiRequestError } from '@/app/lib/api'
 import { chooseOption } from '@/components/Form/test-choose-option'
 import { NAVBAR_LINKS_AUTH, NAVBAR_PROFILE_LINKS } from '@/constants/navigation'
 import { currentLibrarySection } from '@/features/library/sections'
@@ -91,11 +92,13 @@ function serveWishlist(items: ReturnType<typeof wish>[]): void {
   )
 }
 
-/** The works' titles in the order the rows show them. */
+const HEART_NAME = /^Прибрати з вішліста: /
+
+/** The works' titles in the order the rows show them, read from the hearts' names. */
 function rowTitles(): string[] {
   return screen
-    .getAllByRole('listitem')
-    .map((row) => within(row).getAllByRole('link')[0]?.textContent ?? '')
+    .getAllByRole('button', { name: HEART_NAME })
+    .map((heart) => (heart.getAttribute('aria-label') ?? '').replace(HEART_NAME, ''))
 }
 
 beforeEach(() => {
@@ -134,21 +137,21 @@ it('паралельне «Прибрати» на двох різних ряд�
 
   render(<WishlistPage />)
 
-  await screen.findByText('Твір А')
-  await screen.findByText('Твір Б')
+  await screen.findByRole('link', { name: 'Твір А' })
+  await screen.findByRole('link', { name: 'Твір Б' })
 
-  const rowA = screen.getByText('Твір А').closest('li')
-  const rowB = screen.getByText('Твір Б').closest('li')
+  const rowA = screen.getByRole('link', { name: 'Твір А' }).closest('li')
+  const rowB = screen.getByRole('link', { name: 'Твір Б' }).closest('li')
 
   if (rowA === null || rowB === null) throw new Error('рядки вішлиста не знайдено')
 
-  await user.click(within(rowA).getByRole('button', { name: 'Прибрати' }))
-  await user.click(within(rowB).getByRole('button', { name: 'Прибрати' }))
+  await user.click(within(rowA).getByRole('button', { name: 'Прибрати з вішліста: Твір А' }))
+  await user.click(within(rowB).getByRole('button', { name: 'Прибрати з вішліста: Твір Б' }))
 
   // Обидва рядки оптимістично зникають одразу, до відповіді сервера.
   await waitFor(() => {
-    expect(screen.queryByText('Твір А')).not.toBeInTheDocument()
-    expect(screen.queryByText('Твір Б')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Твір А' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Твір Б' })).not.toBeInTheDocument()
   })
 
   // B успішний.
@@ -162,8 +165,8 @@ it('паралельне «Прибрати» на двох різних ряд�
   deferredByWorkId.get(workA.id)?.reject(new Error('boom'))
 
   // A повертається (відкат ЛИШЕ своєї операції), B успішно видалений не воскресає.
-  await screen.findByText('Твір А')
-  expect(screen.queryByText('Твір Б')).not.toBeInTheDocument()
+  await screen.findByRole('link', { name: 'Твір А' })
+  expect(screen.queryByRole('link', { name: 'Твір Б' })).not.toBeInTheDocument()
 })
 
 it('page is a section of «Моя бібліотека», not an entry of the header or the profile menu', () => {
@@ -190,7 +193,7 @@ describe('компонування і сортування (canvas «Wishlist Pa
       'aria-current',
       'page',
     )
-    await screen.findByText('Амадока')
+    await screen.findByRole('link', { name: 'Амадока' })
   })
 
   it('«Додати у вішліст» beside the title leads to the catalog', async () => {
@@ -202,7 +205,7 @@ describe('компонування і сортування (canvas «Wishlist Pa
       'href',
       '/catalog',
     )
-    await screen.findByText('Амадока')
+    await screen.findByRole('link', { name: 'Амадока' })
   })
 
   it('counts the works and shows the newest wish first by default', async () => {
@@ -224,7 +227,7 @@ describe('компонування і сортування (canvas «Wishlist Pa
 
     render(<WishlistPage />)
 
-    await screen.findByText('Амадока')
+    await screen.findByRole('link', { name: 'Амадока' })
     await chooseOption(user, 'Сортування', 'Назва А–Я')
 
     expect(rowTitles()).toEqual(['Амадока', 'Доця', 'Felix Austria'])
@@ -248,5 +251,152 @@ describe('компонування і сортування (canvas «Wishlist Pa
       'Нещодавно додані',
       'Назва А–Я',
     ])
+  })
+})
+
+describe('рядки і прибирання (canvas «Рядок вішліста»)', () => {
+  const amadoka = wish('w-amadoka', 'Амадока', '2026-09-18T12:00:00.000Z')
+  const felix = wish('w-felix', 'Felix Austria', '2026-10-02T12:00:00.000Z')
+  const dotsia = wish('w-dotsia', 'Доця', '2026-09-11T12:00:00.000Z')
+
+  /** Serves the list and answers every DELETE at once, taking the work off what the next GET returns. */
+  function serveRemovable(items: ReturnType<typeof wish>[]): void {
+    mockApiRequest.mockImplementation(
+      async (path: string, options: { method?: string } = {}): Promise<unknown> => {
+        const method = options.method ?? 'GET'
+
+        if (path === '/me/wishlist' && method === 'GET') return { items: [...items] }
+
+        const match = /^\/me\/wishlist\/(.+)$/.exec(path)
+
+        if (match && method === 'DELETE') {
+          const workId = decodeURIComponent(match[1] ?? '')
+
+          items.splice(
+            items.findIndex((item) => item.workId === workId),
+            1,
+          )
+
+          return undefined
+        }
+
+        throw new Error(`Немає фейкової відповіді для ${path} ${method}`)
+      },
+    )
+  }
+
+  function deletes(): string[] {
+    return mockApiRequest.mock.calls
+      .filter(([, options]) => (options as { method?: string } | undefined)?.method === 'DELETE')
+      .map(([path]) => String(path))
+  }
+
+  it('a row is one link to the work: the title names it, the authors and the day describe it', async () => {
+    serveWishlist([felix])
+
+    render(<WishlistPage />)
+
+    const link = await screen.findByRole('link', { name: 'Felix Austria' })
+
+    expect(link).toHaveAttribute('href', '/works/w-felix')
+    expect(link).toHaveAccessibleDescription('Автор · додано 02.10.26')
+    // The wishlist contract carries no cover URL: the cover is the one drawn from the title.
+    expect(link.querySelector('[data-slot="drawn-cover"]')).toHaveAttribute('aria-hidden', 'true')
+    expect(link.querySelector('img')).toBeNull()
+  })
+
+  it('the heart is its own button, named after the work, and takes it off the list at once', async () => {
+    const user = userEvent.setup()
+
+    serveRemovable([felix, amadoka])
+
+    render(<WishlistPage />)
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Прибрати з вішліста: Felix Austria' }),
+    )
+
+    expect(screen.queryByRole('link', { name: 'Felix Austria' })).not.toBeInTheDocument()
+    await waitFor(() => {
+      expect(deletes()).toEqual(['/me/wishlist/w-felix'])
+    })
+    expect(screen.getByRole('link', { name: 'Амадока' })).toBeInTheDocument()
+  })
+
+  it("the focus goes to the heart that took the removed row's place, then to the previous one, then to the empty state", async () => {
+    const user = userEvent.setup()
+
+    serveRemovable([felix, amadoka, dotsia])
+
+    render(<WishlistPage />)
+
+    // Newest first: Felix Austria, Амадока, Доця. The keyboard removes the middle one.
+    ;(await screen.findByRole('button', { name: 'Прибрати з вішліста: Амадока' })).focus()
+    await user.keyboard('{Enter}')
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Прибрати з вішліста: Доця' })).toHaveFocus()
+    })
+
+    // The last row: the focus steps back to the one before it.
+    await user.keyboard('{Enter}')
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: 'Прибрати з вішліста: Felix Austria' }),
+      ).toHaveFocus()
+    })
+
+    // Nothing left: the focus lands on the empty state, not on the page.
+    await user.keyboard('{Enter}')
+
+    await waitFor(() => {
+      expect(screen.queryAllByRole('button', { name: HEART_NAME })).toHaveLength(0)
+    })
+    expect(document.activeElement).not.toBe(document.body)
+    expect(document.activeElement).toHaveTextContent(/порожньо|порожній/)
+    expect(deletes()).toEqual([
+      '/me/wishlist/w-amadoka',
+      '/me/wishlist/w-dotsia',
+      '/me/wishlist/w-felix',
+    ])
+  })
+
+  it('a double click on a heart removes that one work, not the next one that moved under the pointer', async () => {
+    const user = userEvent.setup()
+
+    serveRemovable([felix, amadoka])
+
+    render(<WishlistPage />)
+
+    await user.dblClick(
+      await screen.findByRole('button', { name: 'Прибрати з вішліста: Felix Austria' }),
+    )
+
+    await waitFor(() => {
+      expect(deletes()).toEqual(['/me/wishlist/w-felix'])
+    })
+    expect(screen.getByRole('link', { name: 'Амадока' })).toBeInTheDocument()
+  })
+
+  it('a removal that fails brings the row back and says why', async () => {
+    const user = userEvent.setup()
+
+    mockApiRequest.mockImplementation(
+      async (_path: string, options: { method?: string } = {}): Promise<unknown> => {
+        if ((options.method ?? 'GET') === 'GET') return { items: [felix] }
+
+        throw new ApiRequestError(500, { code: 'INTERNAL_ERROR', message: 'Сервер недоступний' })
+      },
+    )
+
+    render(<WishlistPage />)
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Прибрати з вішліста: Felix Austria' }),
+    )
+
+    expect(await screen.findByRole('link', { name: 'Felix Austria' })).toBeInTheDocument()
+    expect(await screen.findByText(/Сервер недоступний/)).toBeInTheDocument()
   })
 })

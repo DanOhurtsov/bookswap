@@ -3,13 +3,14 @@
 import Link from 'next/link'
 import { PlusIcon } from 'lucide-react'
 import { useState } from 'react'
-import { AuthorLine } from '@/components/BookParts'
 import { FormStatus } from '@/components/Form/FormStatus'
 import { useGuestRedirect } from '@/app/lib/use-login-redirect'
 import { useSession } from '@/app/lib/use-session'
 import { useWishlist, type WishlistController } from '@/app/lib/use-wishlist'
 import { LibrarySectionPage } from '@/features/library/sections/index.client'
+import { useRemovalFocus } from '../model/use-removal-focus'
 import { sortWishlist, wishlistCountLabel, type WishlistSort } from '../model/wishlist-view'
+import { WishlistRows } from './WishlistRows'
 import { WishlistSortSelect } from './WishlistSortSelect'
 
 /**
@@ -66,6 +67,8 @@ function WishlistSession() {
 /** The order lives here, above the list's states, so a reload does not reset it. */
 function WishlistContent({ wishlist }: { wishlist: WishlistController }) {
   const [sort, setSort] = useState<WishlistSort>('recent')
+  const shown = wishlist.items === undefined ? [] : sortWishlist(wishlist.items, sort)
+  const { listRef, emptyRef, removeKeepingFocus } = useRemovalFocus(shown)
 
   return (
     <LibrarySectionPage actions={<WishlistActions />}>
@@ -93,33 +96,19 @@ function WishlistContent({ wishlist }: { wishlist: WishlistController }) {
           <FormStatus error={wishlist.actionError} />
 
           {wishlist.items.length === 0 ? (
-            <p className="empty">
+            <p ref={emptyRef} className="empty" tabIndex={-1}>
               Тут поки порожньо. Додайте твір кнопкою «Додати у вішлист» на сторінці книжки.
             </p>
           ) : (
-            <ul className="books">
-              {sortWishlist(wishlist.items, sort).map((item) => (
-                <li className="book" key={item.workId}>
-                  <Link className="book__title" href={`/works/${item.workId}`}>
-                    {item.work.title}
-                  </Link>
-                  <AuthorLine authors={item.authors} />
-
-                  <div className="person__actions">
-                    <button
-                      type="button"
-                      className="button--danger"
-                      disabled={wishlist.isPending(item.workId)}
-                      onClick={() => {
-                        void wishlist.remove(item.workId)
-                      }}
-                    >
-                      {wishlist.isPending(item.workId) ? 'Прибираю…' : 'Прибрати'}
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <WishlistRows
+              items={shown}
+              listRef={listRef}
+              onRemove={(workId, index) => {
+                removeKeepingFocus(workId, index, () => {
+                  void wishlist.remove(workId)
+                })
+              }}
+            />
           )}
         </>
       )}
