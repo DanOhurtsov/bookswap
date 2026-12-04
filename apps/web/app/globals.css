@@ -14271,6 +14271,12 @@ a.own-book-history__row:focus-visible {
   --user-search-invalid-line: #b7473f;
   --user-search-disabled-bg: #c7d1ca;
   --user-search-disabled-text: #f5f7f5;
+  --user-search-disabled-secondary: #9ca39f;
+  /* The canvas rows' own tones: the line between rows, the settled «sent» relation, a failure. */
+  --user-search-row-line: #eeefeb;
+  --user-search-secondary-text: #3a433e;
+  --user-search-error-border: #edc4bf;
+  --user-search-error-bg: #fdf3f2;
 
   padding-block: 24px 80px;
   color: var(--canvas-text);
@@ -14281,6 +14287,11 @@ a.own-book-history__row:focus-visible {
   --user-search-invalid-line: #f2a59c;
   --user-search-disabled-bg: #3b473e;
   --user-search-disabled-text: #9aa59d;
+  --user-search-disabled-secondary: #7f8a82;
+  --user-search-row-line: #323b34;
+  --user-search-secondary-text: #cbd3ca;
+  --user-search-error-border: #6a3530;
+  --user-search-error-bg: #2e1b19;
 }
 
 :where(.user-search-page) button:not([data-ui='button']) {
@@ -14431,6 +14442,30 @@ a.own-book-history__row:focus-visible {
   cursor: progress;
 }
 
+.user-search-page .user-search__button--secondary {
+  border-color: var(--canvas-field-border);
+  background: var(--canvas-surface);
+  color: var(--canvas-text);
+}
+
+.user-search-page .user-search__button--secondary:hover:not(:disabled) {
+  border-color: var(--canvas-field-hover-border);
+  background: var(--canvas-subtle);
+  color: var(--canvas-text);
+}
+
+.user-search-page .user-search__button--secondary:disabled {
+  border-color: var(--canvas-border);
+  background: var(--canvas-subtle);
+  color: var(--user-search-disabled-secondary);
+}
+
+.user-search-page .user-search__button--secondary[aria-busy='true'] {
+  background: var(--canvas-subtle);
+  color: var(--canvas-text);
+  cursor: progress;
+}
+
 /* --- The form: the label, the field with «Знайти», the hint or the error --- */
 .user-search__form {
   display: flex;
@@ -14524,6 +14559,205 @@ a.own-book-history__row:focus-visible {
   color: var(--canvas-danger-text);
 }
 
+/* --- Results: the count, then one card of rows --- */
+.user-search__results {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.user-search__count {
+  margin: 0;
+  color: var(--canvas-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.user-search__card {
+  overflow: hidden;
+  border: 1px solid var(--canvas-border);
+  border-radius: 12px;
+  background: var(--canvas-surface);
+  box-shadow: var(--canvas-card-shadow);
+}
+
+.user-search__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.user-search__row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 76px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--user-search-row-line);
+}
+
+.user-search__row:first-child {
+  border-top: 0;
+}
+
+.user-search__who {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  min-height: 44px;
+  border-radius: 8px;
+}
+
+.user-search__row .user-search__avatar {
+  width: 44px;
+  height: 44px;
+}
+
+.user-search__avatar [data-slot='avatar-fallback'] {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.user-search__who-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.user-search__name {
+  margin: 0;
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.user-search-page .user-search__name-link {
+  color: inherit;
+  text-decoration: none;
+  outline: none;
+}
+
+/* The link covers the whole «who»: the avatar and both lines are one target, as the canvas draws. */
+.user-search__name-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+}
+
+.user-search__name-link:focus-visible::after {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: 2px;
+}
+
+.user-search__who:hover .user-search__name-link {
+  color: var(--canvas-accent-hover);
+  text-decoration: underline;
+}
+
+.user-search__handle {
+  color: var(--canvas-muted);
+  font-weight: 400;
+}
+
+/* The relation: a dot and the words. The colour only repeats what the words say. */
+.user-search__relation {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--user-search-relation-text, var(--canvas-muted));
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.user-search__relation::before {
+  content: '';
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: var(--user-search-relation-dot, var(--canvas-neutral-dot));
+}
+
+.user-search__row[data-relation='REQUEST_SENT'] {
+  --user-search-relation-dot: var(--canvas-warning-dot);
+  --user-search-relation-text: var(--user-search-secondary-text);
+}
+
+.user-search__row[data-relation='REQUEST_RECEIVED'] {
+  --user-search-relation-dot: var(--canvas-warning-dot);
+  --user-search-relation-text: var(--canvas-warning-text);
+}
+
+/* The dark canvas writes «Уже друзі» in the light theme's green, under 3:1 on its card: the token instead. */
+.user-search__row[data-relation='FRIENDS'] {
+  --user-search-relation-dot: var(--canvas-cta-bg);
+  --user-search-relation-text: var(--canvas-accent);
+}
+
+.user-search__row[data-relation='BLOCKED_BY_ME'] {
+  --user-search-relation-dot: var(--canvas-danger-solid);
+  --user-search-relation-text: var(--canvas-danger-text);
+}
+
+.user-search__row[data-relation='BLOCKED_ME'] {
+  --user-search-relation-dot: var(--canvas-danger-solid);
+}
+
+.user-search__row-error {
+  margin: 0;
+  color: var(--canvas-danger-text);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* «Запит надіслано»: the canvas's settled `.btn-sent`, a status rather than a control. */
+.user-search__sent {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 8px;
+  background: var(--canvas-accent-subtle);
+  color: var(--canvas-accent-hover);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.user-search__sent svg {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+}
+
+.user-search__sent .user-search__sent-short {
+  display: none;
+}
+
+/* A failed «Додати» or «Розблокувати»: above the results, until the text changes. */
+.user-search__alert {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--user-search-error-border);
+  border-radius: 12px;
+  background: var(--user-search-error-bg);
+  color: var(--canvas-danger-text);
+  font-size: 14px;
+  line-height: 20px;
+}
+
 /* --- A tablet: the canvas «Tablet / Пошук людей» --- */
 @media (max-width: 1023px) {
   .user-search-page {
@@ -14611,5 +14845,41 @@ a.own-book-history__row:focus-visible {
 
   .user-search__field-row .user-search__button {
     padding: 0 14px;
+  }
+
+  /* The canvas's compact row: a smaller avatar and name, no nickname, the short «Надіслано». */
+  .user-search__row {
+    gap: 12px;
+    padding: 12px 14px;
+  }
+
+  .user-search__row .user-search__avatar {
+    width: 40px;
+    height: 40px;
+  }
+
+  .user-search__avatar [data-slot='avatar-fallback'] {
+    font-size: 16px;
+  }
+
+  .user-search__name {
+    font-size: 15px;
+  }
+
+  .user-search__handle {
+    display: none;
+  }
+
+  .user-search__row .user-search__button,
+  .user-search__sent {
+    padding: 0 14px;
+  }
+
+  .user-search__sent .user-search__sent-long {
+    display: none;
+  }
+
+  .user-search__sent .user-search__sent-short {
+    display: inline;
   }
 }

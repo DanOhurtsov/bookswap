@@ -2,6 +2,7 @@
 
 import type { UserSearchResult } from '@bookswap/shared'
 import { describeError } from '@/app/lib/api'
+import { countNoun } from '@/app/lib/time-ago'
 import { useSession } from '@/app/lib/use-session'
 import { useGuestRedirect } from '@/app/lib/use-login-redirect'
 import { Button } from '@/components/ui/button'
@@ -13,6 +14,7 @@ import { UserSearchForm } from './UserSearchForm'
 import { UserSearchFrame } from './UserSearchFrame'
 
 const NO_RESULTS: readonly UserSearchResult[] = []
+const PEOPLE = ['людина', 'людини', 'людей'] as const
 const NOTE_CLASS =
   'rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground'
 
@@ -82,10 +84,7 @@ function UserSearchPage({ viewerId }: { viewerId: string }) {
           onSubmit={search.submit}
         />
         {actions.failure !== undefined && (
-          <p
-            className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-            role="alert"
-          >
+          <p className="user-search__alert" role="alert">
             {describeError(actions.failure)}
           </p>
         )}
@@ -139,11 +138,11 @@ function ScreenBody({ view, hasError, actions, onRetry }: ScreenBodyProps) {
           Нікого не знайдено. Спробуйте інше ім’я або перевірте email.
         </p>
       ) : (
-        <section aria-label="Результати пошуку людей" className="space-y-2">
-          <p className="text-sm text-muted-foreground" role="status">
-            Знайдено людей: {view.results.length}
+        <section aria-label="Результати пошуку людей" className="user-search__results">
+          <p className="user-search__count" role="status">
+            Знайдено: {countNoun(view.results.length, PEOPLE)}
           </p>
-          <div className="overflow-hidden rounded-xl border bg-card text-card-foreground">
+          <div className="user-search__card">
             <FoundUserList results={view.results} actions={actions} />
           </div>
         </section>

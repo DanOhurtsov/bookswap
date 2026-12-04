@@ -189,7 +189,7 @@ describe('/friends/search — the page', () => {
     expect(searches()).toEqual([searchFor('Ол')])
     // Seven people: the whole answer, not a preview.
     expect(within(results()).getAllByRole('listitem')).toHaveLength(2 + OLEKSAS.length)
-    expect(within(results()).getByText('Знайдено людей: 7')).toBeInTheDocument()
+    expect(within(results()).getByText('Знайдено: 7 людей')).toBeInTheDocument()
   })
 
   it('opened with an invalid query, explains it and sends nothing', async () => {
