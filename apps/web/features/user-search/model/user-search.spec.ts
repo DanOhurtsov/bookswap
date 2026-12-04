@@ -1,5 +1,6 @@
 import type { UserSearchResult } from '@bookswap/shared'
-import { isBlankSearch, userSearchView, validateSearch } from './user-search'
+import { ApiRequestError, describeError } from '@/app/lib/api'
+import { isBlankSearch, searchFailureDetail, userSearchView, validateSearch } from './user-search'
 
 const olena: UserSearchResult = {
   user: { id: 'olena', displayName: 'Олена Коваль', handle: 'olena', avatarUrl: null },
@@ -22,6 +23,29 @@ describe('validateSearch', () => {
   it('treats whitespace-only text as blank, not as a search', () => {
     expect(isBlankSearch('   ')).toBe(true)
     expect(isBlankSearch(' О ')).toBe(false)
+  })
+})
+
+describe('searchFailureDetail', () => {
+  it('a request that never reached the API: the advice to check the connection', () => {
+    expect(searchFailureDetail(new TypeError('Failed to fetch'))).toBe(
+      'Перевірте з’єднання й спробуйте ще раз.',
+    )
+  })
+
+  it('an answer of the API keeps its own reason', () => {
+    const error = new ApiRequestError(429, {
+      code: 'TOO_MANY_REQUESTS',
+      message: 'Забагато запитів',
+    })
+
+    expect(searchFailureDetail(error)).toBe('Забагато запитів')
+  })
+
+  it('anything else is described as the rest of the app describes it', () => {
+    const error = new Error('Відповідь API не відповідає спільному контракту')
+
+    expect(searchFailureDetail(error)).toBe(describeError(error))
   })
 })
 
@@ -69,13 +93,13 @@ describe('userSearchView', () => {
         pending: false,
         query: { data: [olena], error: null, isFetching: false },
       }),
-    ).toEqual({ status: 'ready', results: [olena] })
+    ).toEqual({ status: 'ready', query: active, results: [olena] })
     expect(
       userSearchView({
         active,
         pending: false,
         query: { data: [], error: null, isFetching: false },
       }),
-    ).toEqual({ status: 'ready', results: [] })
+    ).toEqual({ status: 'ready', query: active, results: [] })
   })
 })

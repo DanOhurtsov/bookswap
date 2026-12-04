@@ -1,4 +1,5 @@
 import { userSearchQuerySchema, type UserSearchResult } from '@bookswap/shared'
+import { describeError } from '@/app/lib/api'
 import { validate, type FieldErrors } from '@/app/lib/validation'
 
 /** Pause after the last keystroke before the typed text is searched on its own. */
@@ -20,6 +21,17 @@ export function userSearchPageHref(query: string | undefined): string {
   if (query === undefined || isBlankSearch(query)) return USER_SEARCH_PATH
 
   return `${USER_SEARCH_PATH}?${new URLSearchParams({ [USER_SEARCH_QUERY_PARAM]: query }).toString()}`
+}
+
+/**
+ * The line under «Не вдалося виконати пошук». A request that never reached the API — `fetch` rejects
+ * with a `TypeError` — gets the canvas's advice; an answer of the API (or one that broke the
+ * contract) keeps the words `describeError` gives it, so the server's reason is not lost.
+ */
+export function searchFailureDetail(error: unknown): string {
+  return error instanceof TypeError
+    ? 'Перевірте з’єднання й спробуйте ще раз.'
+    : describeError(error)
 }
 
 export function isBlankSearch(text: string): boolean {
@@ -49,7 +61,8 @@ export type UserSearchView =
   | { status: 'waiting' }
   | { status: 'loading' }
   | { status: 'failed'; error: unknown }
-  | { status: 'ready'; results: UserSearchResult[] }
+  /** `query` is the text the results answer: the empty answer names it. */
+  | { status: 'ready'; query: string; results: UserSearchResult[] }
 
 export interface UserSearchViewInput {
   /** The search for the current text; `undefined` until it is due, or when there is none. */
@@ -68,7 +81,7 @@ export function userSearchView({ active, pending, query }: UserSearchViewInput):
   if (query.error !== null && query.error !== undefined) {
     return { status: 'failed', error: query.error }
   }
-  if (query.data !== undefined) return { status: 'ready', results: query.data }
+  if (query.data !== undefined) return { status: 'ready', query: active, results: query.data }
 
   return { status: 'loading' }
 }

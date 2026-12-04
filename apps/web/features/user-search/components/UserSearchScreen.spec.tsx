@@ -126,6 +126,7 @@ describe('/friends/search — the page', () => {
       `/login?returnTo=${encodeURIComponent('/friends/search?query=%D0%9E%D0%BB')}`,
     )
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Потрібен вхід' })).toBeInTheDocument()
     expect(searches()).toEqual([])
   })
 
@@ -140,7 +141,7 @@ describe('/friends/search — the page', () => {
     await advance(0)
 
     expect(screen.getByRole('alert')).toHaveTextContent('Сервер тимчасово недоступний')
-    expect(screen.queryByText(/Переадресовую/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Переадресовуємо/)).not.toBeInTheDocument()
     expect(mockHistory.replace).not.toHaveBeenCalled()
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
     expect(searches()).toEqual([])
@@ -167,9 +168,21 @@ describe('/friends/search — the page', () => {
     expect(pageField()).toHaveValue('')
     expect(pageField()).not.toHaveFocus()
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
-    expect(screen.getByText(/Введіть щонайменше два символи/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'До друзів' })).toHaveAttribute('href', '/friends')
+    // The hint under the field is the whole first state: nothing searching, nothing found.
+    expect(screen.getByText('Щонайменше два символи імені або повна email-адреса.')).toBeVisible()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Друзі' })).toHaveAttribute('href', '/friends')
     expect(searches()).toEqual([])
+  })
+
+  it('labels the field visibly and describes it with the hint', async () => {
+    await openPage('/friends/search')
+
+    expect(screen.getByText('Ім’я або email', { selector: 'label' })).toBeVisible()
+    expect(pageField()).toHaveAccessibleDescription(
+      'Щонайменше два символи імені або повна email-адреса.',
+    )
+    expect(within(pageForm()).getByRole('button', { name: 'Знайти' })).toBeEnabled()
   })
 
   it('opened with a query, fills the field and searches at once — the whole answer', async () => {
@@ -179,7 +192,7 @@ describe('/friends/search — the page', () => {
     expect(searches()).toEqual([searchFor('Ол')])
     // Seven people: the whole answer, not a preview.
     expect(within(results()).getAllByRole('listitem')).toHaveLength(2 + OLEKSAS.length)
-    expect(within(results()).getByText('Знайдено людей: 7')).toBeInTheDocument()
+    expect(within(results()).getByText('Знайдено: 7 людей')).toBeInTheDocument()
   })
 
   it('opened with an invalid query, explains it and sends nothing', async () => {
@@ -259,6 +272,27 @@ describe('/friends/search — the page', () => {
     expect(searches()).toEqual([searchFor('Олена'), searchFor('Ольга')])
   })
 
+  it('Back from a person’s page returns to the same search, answered from the cache', async () => {
+    const { client, view } = await openPage('/friends/search?query=Олена')
+
+    expect(within(results()).getByRole('link', { name: 'Олена Коваль' })).toHaveAttribute(
+      'href',
+      '/u/olena-koval',
+    )
+
+    // The app router leaves the page for the person's: the search unmounts, then Back remounts it.
+    view.unmount()
+    act(() => mockHistory.push('/u/olena-koval'))
+    act(() => mockHistory.back())
+    render(withQueryClient(<UserSearchScreen />, client))
+    await advance(0)
+
+    expect(mockHistory.current()).toBe('/friends/search?query=Олена')
+    expect(pageField()).toHaveValue('Олена')
+    expect(within(results()).getByText('Олена Коваль')).toBeInTheDocument()
+    expect(searches()).toEqual([searchFor('Олена')])
+  })
+
   it('a late answer for an earlier text never replaces the current results', async () => {
     server.flags.holdSearches = true
     const { user } = await openPage('/friends/search?query=Ол')
@@ -283,13 +317,24 @@ describe('/friends/search — the page', () => {
   it('shows an empty answer and a failure with a retry', async () => {
     const { user } = await openPage('/friends/search?query=Невідомий')
 
-    expect(screen.getByText(/Нікого не знайдено/)).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Нікого не знайдено за «Невідомий»' }),
+    ).toBeInTheDocument()
+    // The invitations are on the friends page's «Знайти друзів» tab.
+    expect(screen.getByRole('link', { name: 'Запросити за посиланням' })).toHaveAttribute(
+      'href',
+      '/friends?tab=find',
+    )
 
     server.flags.failSearches = true
     await user.clear(pageField())
     await user.type(pageField(), 'Ольга{Enter}')
     await advance(0)
     expect(await screen.findByRole('button', { name: 'Спробувати ще раз' })).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Не вдалося виконати пошук')
+    // The request never reached the API: the canvas's advice, not the transport's message.
+    expect(screen.getByRole('alert')).toHaveTextContent('Перевірте з’єднання й спробуйте ще раз.')
+    expect(screen.queryByRole('link', { name: 'Запросити за посиланням' })).not.toBeInTheDocument()
 
     server.flags.failSearches = false
     await user.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
@@ -330,7 +375,7 @@ describe('/friends/search — the page', () => {
     expect(pageField()).toHaveValue('Ольга')
     expect(queryResults()).not.toBeInTheDocument()
     expect(screen.queryByText('Ольга Мельник')).not.toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('Шукаю людей…')
+    expect(screen.getByRole('status')).toHaveTextContent('Шукаємо людей…')
 
     server.held[0]?.answer()
     await advance(0)

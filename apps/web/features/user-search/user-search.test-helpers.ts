@@ -239,6 +239,8 @@ export function createServer() {
     heldActions,
     heldRequestLists,
     flags,
+    /** Who is who to the viewer: a spec sets a relation no action here reaches (`BLOCKED_ME`). */
+    relations,
     /** The next `count` loads of `GET /friends/requests` fail. */
     failRequestList: (count: number) => {
       requestListFailures = count

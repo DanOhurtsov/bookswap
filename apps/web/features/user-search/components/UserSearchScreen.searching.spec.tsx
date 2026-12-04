@@ -80,7 +80,7 @@ const field = () =>
   })
 const results = () => screen.getByRole('region', { name: 'Результати пошуку людей' })
 const queryResults = () => screen.queryByRole('region', { name: 'Результати пошуку людей' })
-const submitButton = () => screen.getByRole('button', { name: /^(Знайти|Шукаю…)$/ })
+const submitButton = () => screen.getByRole('button', { name: /^(Знайти|Шукаємо…)$/ })
 
 async function findRow(user: ReturnType<typeof setupUser>, name: string) {
   await user.type(field(), name)
@@ -150,6 +150,8 @@ describe('/friends/search — searching while typing', () => {
     await user.click(submitButton())
     expect(screen.getByRole('alert')).toHaveTextContent('Мінімум два символи')
     expect(field()).toHaveAttribute('aria-invalid', 'true')
+    // The message takes the hint's place: the field is described by what is wrong with it.
+    expect(field()).toHaveAccessibleDescription('Мінімум два символи')
     expect(searches()).toEqual([])
   })
 
@@ -235,7 +237,7 @@ describe('/friends/search — searching while typing', () => {
     server.flags.holdSearches = true
     await user.type(field(), 'Ол')
     await advancePastPause()
-    expect(screen.getByRole('status')).toHaveTextContent('Шукаю людей…')
+    expect(screen.getByRole('status')).toHaveTextContent('Шукаємо людей…')
     expect(submitButton()).toBeDisabled()
     expect(field()).toBeEnabled()
 
@@ -273,13 +275,47 @@ describe('/friends/search — searching while typing', () => {
   })
 })
 
+describe('/friends/search — found people', () => {
+  it('shows each person’s nickname and what they are to the viewer, in words', async () => {
+    const user = renderPage()
+    const row = await findRow(user, 'Марко')
+
+    expect(row).toHaveTextContent('Марко Левченко @marko')
+    expect(within(row).getByText('Хоче додати вас у друзі')).toBeInTheDocument()
+  })
+
+  it('a sent request is settled: «Запит надіслано», no button to press again', async () => {
+    const user = renderPage()
+    const row = await findRow(user, 'Олена')
+
+    await user.click(within(row).getByRole('button', { name: 'Додати в друзі: Олена Коваль' }))
+    await advance(0)
+
+    const sentRow = within(results()).getByText('Олена Коваль').closest('li') as HTMLElement
+
+    expect(sentRow).toHaveTextContent('Запит надіслано — чекає на відповідь')
+    expect(within(sentRow).getByText('Запит надіслано')).toBeInTheDocument()
+    expect(within(sentRow).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('a person who blocked the viewer: no link to their library and nothing to press', async () => {
+    server.relations.olena = 'BLOCKED_ME'
+    const user = renderPage()
+    const row = await findRow(user, 'Олена')
+
+    expect(within(row).getByText('Ця людина вас заблокувала')).toBeInTheDocument()
+    expect(within(row).queryByRole('link')).not.toBeInTheDocument()
+    expect(within(row).queryByRole('button')).not.toBeInTheDocument()
+  })
+})
+
 describe('/friends/search — actions on found people', () => {
   it('sends a friend request, refreshes the relation once and the mounted friends lists', async () => {
     const user = renderPage()
     const row = await findRow(user, 'Олена')
     const friendsLoads = requests('/friends').filter((path) => path === '/friends').length
 
-    await user.click(within(row).getByRole('button', { name: 'Додати' }))
+    await user.click(within(row).getByRole('button', { name: 'Додати в друзі: Олена Коваль' }))
     await advance(0)
 
     expect(within(results()).getByText('Запит надіслано — чекає на відповідь')).toBeInTheDocument()
@@ -297,7 +333,9 @@ describe('/friends/search — actions on found people', () => {
     const row = await findRow(user, 'Марко')
 
     // Its request id comes from the friend-request list the notifications share.
-    await user.click(await within(row).findByRole('button', { name: 'Прийняти' }))
+    await user.click(
+      await within(row).findByRole('button', { name: 'Прийняти запит: Марко Левченко' }),
+    )
     await advance(0)
 
     expect(apiRequest).toHaveBeenCalledWith(
@@ -311,7 +349,7 @@ describe('/friends/search — actions on found people', () => {
     const user = renderPage()
     const row = await findRow(user, 'Ірина')
 
-    await user.click(within(row).getByRole('button', { name: 'Розблокувати' }))
+    await user.click(within(row).getByRole('button', { name: 'Розблокувати: Ірина Бондар' }))
     await advance(0)
 
     expect(apiRequest).toHaveBeenCalledWith(
@@ -326,7 +364,7 @@ describe('/friends/search — actions on found people', () => {
     const row = await findRow(user, 'Олена')
 
     server.flags.failActions = true
-    await user.click(within(row).getByRole('button', { name: 'Додати' }))
+    await user.click(within(row).getByRole('button', { name: 'Додати в друзі: Олена Коваль' }))
     await advance(0)
     expect(screen.getByRole('alert')).toHaveTextContent(NETWORK_ERROR)
 
@@ -343,29 +381,31 @@ describe('/friends/search — review regressions', () => {
     const row = await findRow(user, 'Олена')
 
     server.flags.holdActions = true
-    await user.click(within(row).getByRole('button', { name: 'Додати' }))
+    await user.click(within(row).getByRole('button', { name: 'Додати в друзі: Олена Коваль' }))
 
     // Only whitespace: the same query, the same row, still blocked.
     await user.type(field(), ' ')
     const sameRow = within(results()).getByText('Олена Коваль').closest('li')
 
-    expect(within(sameRow as HTMLElement).getByRole('button', { name: 'Надсилаю…' })).toBeDisabled()
-    await user.click(within(sameRow as HTMLElement).getByRole('button', { name: 'Надсилаю…' }))
+    expect(
+      within(sameRow as HTMLElement).getByRole('button', { name: 'Надсилаємо…' }),
+    ).toBeDisabled()
+    await user.click(within(sameRow as HTMLElement).getByRole('button', { name: 'Надсилаємо…' }))
 
     // Another query that finds the same person: still the same pending action.
     await user.type(field(), 'К')
     await advancePastPause()
     const otherQueryRow = within(results()).getByText('Олена Коваль').closest('li') as HTMLElement
 
-    expect(within(otherQueryRow).getByRole('button', { name: 'Надсилаю…' })).toBeDisabled()
-    await user.click(within(otherQueryRow).getByRole('button', { name: 'Надсилаю…' }))
+    expect(within(otherQueryRow).getByRole('button', { name: 'Надсилаємо…' })).toBeDisabled()
+    await user.click(within(otherQueryRow).getByRole('button', { name: 'Надсилаємо…' }))
     expect(posts()).toHaveLength(1)
 
     // The block lasts until the request AND the refreshed relation are in.
     server.flags.holdSearches = true
     server.heldActions[0]?.answer()
     await advance(0)
-    expect(screen.queryByRole('button', { name: 'Додати' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Додати/ })).not.toBeInTheDocument()
     server.held.forEach((search) => search.answer())
     await advance(0)
 
@@ -378,7 +418,7 @@ describe('/friends/search — review regressions', () => {
     const row = await findRow(user, 'Олена')
 
     server.flags.holdActions = true
-    await user.dblClick(within(row).getByRole('button', { name: 'Додати' }))
+    await user.dblClick(within(row).getByRole('button', { name: 'Додати в друзі: Олена Коваль' }))
 
     expect(posts()).toHaveLength(1)
   })
@@ -388,7 +428,7 @@ describe('/friends/search — review regressions', () => {
     const row = await findRow(user, 'Олена')
 
     server.flags.holdActions = true
-    await user.click(within(row).getByRole('button', { name: 'Додати' }))
+    await user.click(within(row).getByRole('button', { name: 'Додати в друзі: Олена Коваль' }))
     await user.clear(field())
     await user.type(field(), 'Ольга')
     await advancePastPause()
@@ -407,11 +447,11 @@ describe('/friends/search — review regressions', () => {
     server.flags.holdRequestList = true
     const row = await findRow(user, 'Марко')
 
-    expect(within(row).getByRole('button', { name: 'Перевіряю…' })).toBeDisabled()
+    expect(within(row).getByRole('button', { name: 'Перевіряємо…' })).toBeDisabled()
 
     server.heldRequestLists[0]?.answer()
     await advance(0)
-    expect(within(row).getByRole('button', { name: 'Прийняти' })).toBeEnabled()
+    expect(within(row).getByRole('button', { name: /^Прийняти/ })).toBeEnabled()
   })
 
   it('a failed request list says so; its retry reloads only the list, then «Прийняти» works', async () => {
@@ -427,7 +467,7 @@ describe('/friends/search — review regressions', () => {
     )
     const listLoads = requests('/friends/requests').length
 
-    expect(within(row).queryByRole('button', { name: 'Прийняти' })).not.toBeInTheDocument()
+    expect(within(row).queryByRole('button', { name: /^Прийняти/ })).not.toBeInTheDocument()
 
     await user.click(within(row).getByRole('button', { name: 'Повторити' }))
     await advance(0)
@@ -436,7 +476,7 @@ describe('/friends/search — review regressions', () => {
     expect(requests('/friends/requests/', 'PATCH')).toEqual([])
     expect(within(row).queryByRole('alert')).not.toBeInTheDocument()
 
-    await user.click(within(row).getByRole('button', { name: 'Прийняти' }))
+    await user.click(within(row).getByRole('button', { name: /^Прийняти/ }))
     await advance(0)
 
     expect(requests('/friends/requests/', 'PATCH')).toEqual(['/friends/requests/request-marko'])
