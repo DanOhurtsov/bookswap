@@ -15,6 +15,7 @@ const KNOWN_FEATURES = [
   'features/library/own-library',
   'features/library/own-book',
   'features/library/sections',
+  'features/library/wishlist',
   'features/loans',
   'features/network',
   'features/contacts',
