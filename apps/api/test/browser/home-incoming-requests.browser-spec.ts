@@ -418,6 +418,8 @@ describe('BS-147: «Потребує вашої дії» на головній (
     { width: 834, card: 786, rows: 3, toEdges: false, first: 0, cover: '48x72', beside: true },
     { width: 390, card: 300, rows: 1, toEdges: true, first: 16, cover: '48x72', beside: false },
   ] as const
+  /** The badge's height by width: the canvas «Main Page upd» draws it smaller on a tablet than on a desktop. */
+  const BADGE_HEIGHT: Record<number, number> = { 1440: 26, 834: 23, 390: 22 }
 
   for (const theme of THEMES) {
     it(`картки на 1440/834/390, ${theme} тема: три новіші з п’яти, лічильник, вміст картки, без горизонтального скролу`, async () => {
@@ -454,6 +456,43 @@ describe('BS-147: «Потребує вашої дії» на головній (
         expect(
           await card(page, asked[0]!.title).locator('.incoming-request__message').isVisible(),
         ).toBe(layout.width >= 1024)
+
+        const newest = card(page, asked[0]!.title)
+        const badge = await newest.getByText('Новий запит').boundingBox()
+
+        expect({ width: layout.width, badge: Math.round(badge!.height) }).toEqual({
+          width: layout.width,
+          badge: BADGE_HEIGHT[layout.width],
+        })
+
+        // On a tablet the date reads on after the authors in one muted line, 4 px under the title:
+        // «Авторка · поверне до 15.11.26». The text itself stays «Поверне до …».
+        if (layout.width === 834) {
+          const line = await newest.evaluate((article) => {
+            const part = (name: string) =>
+              article.querySelector<HTMLElement>(`.incoming-request__${name}`)!
+            const text = part('due-text')
+
+            return {
+              // The 4 px gap and the 18 px line under the title.
+              below: Math.round(
+                part('text').getBoundingClientRect().bottom -
+                  part('title').getBoundingClientRect().bottom,
+              ),
+              sameColour:
+                getComputedStyle(part('due')).color === getComputedStyle(part('authors')).color,
+              firstLetter: getComputedStyle(text, '::first-letter').textTransform,
+              text: text.textContent?.trim().slice(0, 10),
+            }
+          })
+
+          expect(line).toEqual({
+            below: 22,
+            sameColour: true,
+            firstLetter: 'lowercase',
+            text: 'Поверне до',
+          })
+        }
       }
 
       const page = await newPage(1440, theme, now)
