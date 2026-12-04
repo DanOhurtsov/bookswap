@@ -134,6 +134,18 @@ export function shortDate(iso: string): string {
   return `${day}.${month}.${year.slice(2)}`
 }
 
+/**
+ * «04.12.26»: the day a request was sent, in the reader's own calendar. Unlike `shortDate`, this is a
+ * moment, not a due day: a request sent at 00:30 in Kyiv belongs to that day, not to the UTC one.
+ */
+export function sentDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('uk-UA', {
+    day: '2-digit',
+    month: '2-digit',
+    year: '2-digit',
+  })
+}
+
 /** What the card, and the profile's banner, say about the most urgent loan between us. */
 export function loanStatusView(loan: FriendLoanSummary | null): LoanStatusView {
   if (loan === null) return { tone: 'none', text: 'Немає активних позик' }

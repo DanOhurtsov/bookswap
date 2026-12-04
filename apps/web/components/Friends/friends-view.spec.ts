@@ -11,6 +11,7 @@ import {
   pendingIncomingCount,
   readFriendsTab,
   loanStatusView,
+  sentDate,
   visibleFriends,
   type AnsweredRequest,
   type LoanStatusView,
@@ -272,6 +273,16 @@ describe('bookCountLabel', () => {
     [null, 'Бібліотека прихована'],
   ])('%o → %s', (count, label) => {
     expect(bookCountLabel(count)).toBe(label)
+  })
+})
+
+describe('sentDate', () => {
+  it('writes the day in digits, as the canvas does', () => {
+    expect(sentDate(new Date(2026, 9, 20, 15, 0).toISOString())).toBe('20.10.26')
+  })
+
+  it('takes the reader’s day, not the UTC one, for a request sent just after midnight', () => {
+    expect(sentDate(new Date(2026, 0, 2, 0, 30).toISOString())).toBe('02.01.26')
   })
 })
 

@@ -4,17 +4,22 @@ import Link from 'next/link'
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { FriendRequest } from '@bookswap/shared'
 import { CheckIcon, LoaderCircleIcon } from 'lucide-react'
-import { formatDate } from '@/app/lib/labels'
 import { personHref } from '@/app/lib/person-href'
 import { UserAvatar } from '@/components/Friends/UserAvatar'
-import type { IncomingRow } from '@/components/Friends/friends-view'
+import { sentDate, type IncomingRow } from '@/components/Friends/friends-view'
 
-type RequestRowFrameProps = { request: FriendRequest; meta: string; children: ReactNode }
+type RequestRowFrameProps = {
+  request: FriendRequest
+  meta: ReactNode
+  /** «Ви надіслали» keeps its one control beside the name on a phone too. */
+  outgoing?: boolean
+  children: ReactNode
+}
 
 /** Avatar, «Ім’я @нік» and one line about the request; the row's controls go on the right. */
-function RequestRowFrame({ request, meta, children }: RequestRowFrameProps) {
+function RequestRowFrame({ request, meta, outgoing = false, children }: RequestRowFrameProps) {
   return (
-    <li className="request-row">
+    <li className={outgoing ? 'request-row request-row--outgoing' : 'request-row'}>
       <UserAvatar user={request.user} variant="pastel" className="request-row__avatar" />
       <div className="request-row__who">
         <p className="request-row__name">
@@ -43,7 +48,8 @@ type IncomingRequestRowProps = {
 function IncomingRequestRow({ row, busyKey, onAccept, onDecline }: IncomingRequestRowProps) {
   const { request } = row
   const name = request.user.displayName
-  const meta = `Хоче додати вас у друзі · ${formatDate(request.createdAt)}`
+  // The canvas rule: dates in digits («20.10.26»).
+  const meta = `Хоче додати вас у друзі · ${sentDate(request.createdAt)}`
 
   if (row.kind === 'answered') {
     return (
@@ -130,25 +136,38 @@ type OutgoingRequestRowProps = {
   onCancel: () => void
 }
 
-/** «Ви надіслали»: the request waits; «Скасувати запит» asks first (`confirmCancelRequest`). */
+/**
+ * «Ви надіслали»: the request waits; «Скасувати запит» asks first (`confirmCancelRequest`). A phone
+ * draws the canvas's short row — «Надіслано 20.10.26» and «Скасувати» beside the name — so the
+ * rest of both is marked to drop there; the button's name stays whole.
+ */
 function OutgoingRequestRow({ request, busyKey, onCancel }: OutgoingRequestRowProps) {
   const cancelling = busyKey === `remove:${request.user.id}`
 
   return (
     <RequestRowFrame
       request={request}
-      meta={`Надіслано ${formatDate(request.createdAt)} · чекає відповіді`}
+      outgoing
+      meta={
+        <>
+          Надіслано {sentDate(request.createdAt)}
+          <span className="request-row__wide-only"> · чекає відповіді</span>
+        </>
+      }
     >
       <button
         type="button"
-        className="friends-button friends-button--secondary"
+        className="friends-button friends-button--secondary request-row__cancel"
         disabled={busyKey !== undefined}
         aria-busy={cancelling || undefined}
         aria-label={`Скасувати запит до ${request.user.displayName}`}
         onClick={onCancel}
       >
         {cancelling && <Spinner />}
-        Скасувати запит
+        {/* One inline label: as flex items of the button, the two words would get its gap. */}
+        <span>
+          Скасувати<span className="request-row__wide-only"> запит</span>
+        </span>
       </button>
     </RequestRowFrame>
   )

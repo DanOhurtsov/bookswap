@@ -218,7 +218,7 @@ describe('FriendsPageContent', () => {
     mockFriendsState = { ...READY, revision: 2, incoming: [] }
     rerender(<FriendsPageContent />)
 
-    expect(screen.getByText('Нових запитів немає.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Нових запитів немає' })).toBeInTheDocument()
   })
 
   it('shows a failed answer as an alert and keeps the buttons', async () => {
@@ -255,7 +255,7 @@ describe('FriendsPageContent', () => {
     apiRequest.mockResolvedValue(undefined)
 
     render(<FriendsPageContent />)
-    await user.click(screen.getByRole('button', { name: 'Дії з другом Олена Коваль' }))
+    await user.click(screen.getByRole('button', { name: 'Дії: Олена Коваль' }))
     await user.click(await screen.findByRole('menuitem', { name: 'Видалити з друзів' }))
 
     const remove = screen.getByRole('alertdialog', { name: 'Видалити Олена Коваль з друзів?' })
@@ -263,9 +263,9 @@ describe('FriendsPageContent', () => {
     await user.click(within(remove).getByRole('button', { name: 'Скасувати' }))
     expect(apiRequest).not.toHaveBeenCalled()
     // The menu item that opened it is gone: the focus goes back to «⋯».
-    expect(screen.getByRole('button', { name: 'Дії з другом Олена Коваль' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Дії: Олена Коваль' })).toHaveFocus()
 
-    await user.click(screen.getByRole('button', { name: 'Дії з другом Олена Коваль' }))
+    await user.click(screen.getByRole('button', { name: 'Дії: Олена Коваль' }))
     await user.click(await screen.findByRole('menuitem', { name: 'Заблокувати' }))
 
     const block = screen.getByRole('alertdialog', { name: 'Заблокувати Олена Коваль?' })
@@ -274,13 +274,86 @@ describe('FriendsPageContent', () => {
     expect(apiRequest).toHaveBeenCalledWith('/friends/friend-1/block', { method: 'POST' })
   })
 
+  it('gives the focus to the open tab once a removed friend leaves the list', async () => {
+    const user = userEvent.setup()
+    apiRequest.mockResolvedValue(undefined)
+
+    render(<FriendsPageContent />)
+    await user.click(screen.getByRole('button', { name: 'Дії: Олена Коваль' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Видалити з друзів' }))
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Видалити' }),
+    )
+
+    expect(apiRequest).toHaveBeenCalledWith('/friends/friend-1', { method: 'DELETE' })
+    // The card, «⋯» with it, goes with the reload: the focus does not fall to the page.
+    await waitFor(() => expect(tab(/^Мої друзі/)).toHaveFocus())
+  })
+
+  it('gives the focus to «Запити» once a cancelled request leaves the list', async () => {
+    const user = userEvent.setup()
+    apiRequest.mockResolvedValue(undefined)
+    window.history.replaceState(null, '', '/friends?tab=requests')
+
+    render(<FriendsPageContent />)
+    await user.click(screen.getByRole('button', { name: 'Скасувати запит до Ірина Бондар' }))
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Скасувати запит' }),
+    )
+
+    await waitFor(() => expect(tab(/^Запити/)).toHaveFocus())
+  })
+
+  it('keeps the focus on the row when a confirmed removal fails', async () => {
+    const user = userEvent.setup()
+    apiRequest.mockRejectedValue(
+      new ApiRequestError(409, { code: 'CONFLICT', message: 'Запит уже не чинний' }),
+    )
+    window.history.replaceState(null, '', '/friends?tab=requests')
+
+    render(<FriendsPageContent />)
+    const cancel = screen.getByRole('button', { name: 'Скасувати запит до Ірина Бондар' })
+
+    await user.click(cancel)
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Скасувати запит' }),
+    )
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Запит уже не чинний')
+    expect(tab(/^Запити/)).not.toHaveFocus()
+  })
+
+  it('names the phone segments short and keeps the full tab names', () => {
+    render(<FriendsPageContent />)
+
+    expect(tab(/^Мої друзі/)).toHaveAttribute('data-short-label', 'Друзі')
+    expect(tab(/^Запити/)).toHaveAttribute('data-short-label', 'Запити')
+    expect(tab(/^Знайти друзів/)).toHaveAttribute('data-short-label', 'Знайти')
+  })
+
+  it('dates both request lists in digits', () => {
+    window.history.replaceState(null, '', '/friends?tab=requests')
+
+    render(<FriendsPageContent />)
+
+    const incomingSection = screen.getByRole('region', { name: 'Хочуть додати вас' })
+    const outgoingSection = screen.getByRole('region', { name: 'Ви надіслали' })
+
+    expect(within(incomingSection).getByRole('listitem')).toHaveTextContent(
+      'Хоче додати вас у друзі · 24.08.26',
+    )
+    expect(within(outgoingSection).getByRole('listitem')).toHaveTextContent(
+      'Надіслано 23.08.26 · чекає відповіді',
+    )
+  })
+
   it('says each request list is empty instead of leaving a gap', () => {
     mockFriendsState = { ...READY, incoming: [], outgoing: [] }
     window.history.replaceState(null, '', '/friends?tab=requests')
 
     render(<FriendsPageContent />)
 
-    expect(screen.getByText('Нових запитів немає.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Нових запитів немає' })).toBeInTheDocument()
     expect(screen.getByText('Ви не чекаєте відповіді на жоден запит.')).toBeInTheDocument()
     expect(tab(/^Запити/)).toHaveTextContent(/^Запити$/)
   })
@@ -297,6 +370,7 @@ describe('FriendsPageContent', () => {
     mockFriendsState = { status: 'error', message: 'Друзів не завантажено' }
     rerender(<FriendsPageContent />)
 
+    expect(screen.getByRole('alert')).toHaveTextContent('Не вдалося завантажити друзів')
     expect(screen.getByRole('alert')).toHaveTextContent('Друзів не завантажено')
     await user.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
     expect(mockReload).toHaveBeenCalledTimes(1)
@@ -320,7 +394,7 @@ describe('FriendsPageContent', () => {
     render(<FriendsPageContent />)
     // The canvas draws no count at zero.
     expect(tab(/^Мої друзі/)).toHaveTextContent(/^Мої друзі$/)
-    await user.click(screen.getByRole('button', { name: 'Знайти нових друзів' }))
+    await user.click(screen.getByRole('button', { name: 'Знайти людей' }))
 
     await act(async () => undefined)
     expect(window.location.search).toBe('?tab=find')

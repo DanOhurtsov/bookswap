@@ -67,11 +67,14 @@ function useAnsweredRequests(snapshot: IncomingSnapshot | undefined) {
  * Every friend action of `/friends`: the request, the busy key, the failure and the follow-up.
  * One place owns «after a change, announce it»: the lists here reload, and so do the relations in
  * the header people search.
+ *
+ * `focusAfterRemoval`: where the focus goes once a friend is removed or blocked, or a request is
+ * cancelled — the row that held the focus leaves with the reload.
  */
-export function useFriendActions({
-  state,
-  latestRevision,
-}: Pick<FriendsResource, 'state' | 'latestRevision'>): FriendActions {
+export function useFriendActions(
+  { state, latestRevision }: Pick<FriendsResource, 'state' | 'latestRevision'>,
+  focusAfterRemoval: () => HTMLElement | null,
+): FriendActions {
   const [failure, setFailure] = useState<unknown>()
   const [busyKey, setBusyKey] = useState<string>()
   const [confirmation, setConfirmation] = useState<Confirmation>()
@@ -80,7 +83,8 @@ export function useFriendActions({
 
   // The modal dialog gives the focus back to what had it when it opened. Opened from a «⋯» menu,
   // that is a menu item that no longer exists, so the trigger is focused here once the dialog has
-  // closed (this effect runs after the dialog's own). A trigger removed with its friend is skipped.
+  // closed (this effect runs after the dialog's own). After a removal the row still stands until
+  // the reload takes it away, so `run` points this at `focusAfterRemoval` instead.
   useEffect(() => {
     if (confirmation !== undefined) return
 
@@ -94,12 +98,17 @@ export function useFriendActions({
     setConfirmation(next)
   }
 
-  async function run(key: string, action: () => Promise<void>): Promise<void> {
+  async function run(
+    key: string,
+    action: () => Promise<void>,
+    { removesRow = false }: { removesRow?: boolean } = {},
+  ): Promise<void> {
     setFailure(undefined)
     setBusyKey(key)
 
     try {
       await action()
+      if (removesRow) returnFocus.current = focusAfterRemoval()
       announceResourceChanged('friends')
     } catch (error) {
       setFailure(error instanceof ApiRequestError ? error : new Error(describeError(error)))
@@ -110,14 +119,22 @@ export function useFriendActions({
   }
 
   const removeLink = (userId: string): Promise<void> =>
-    run(`remove:${userId}`, async () => {
-      await apiRequest(`/friends/${userId}`, { method: 'DELETE' })
-    })
+    run(
+      `remove:${userId}`,
+      async () => {
+        await apiRequest(`/friends/${userId}`, { method: 'DELETE' })
+      },
+      { removesRow: true },
+    )
 
   const block = (userId: string): Promise<void> =>
-    run(`block:${userId}`, async () => {
-      await apiRequest(`/friends/${userId}/block`, { method: 'POST' })
-    })
+    run(
+      `block:${userId}`,
+      async () => {
+        await apiRequest(`/friends/${userId}/block`, { method: 'POST' })
+      },
+      { removesRow: true },
+    )
 
   return {
     busyKey,
