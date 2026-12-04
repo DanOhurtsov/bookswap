@@ -28,7 +28,7 @@ const GUARDED: Record<string, string> = {
   '/profile/edit': 'features/profile/components/ProfileScreen.tsx',
   '/u/[handle]': 'features/library/person-library/components/PersonScreen.tsx',
   '/users/[id]/library': 'features/library/person-library/components/PersonScreen.tsx',
-  '/wishlist': 'app/(pages)/wishlist/page.tsx',
+  '/wishlist': 'features/library/wishlist/components/WishlistScreen.tsx',
   '/works/[id]': 'features/catalog/work/components/WorkScreen.tsx',
 }
 

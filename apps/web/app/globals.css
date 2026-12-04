@@ -15142,3 +15142,41 @@ a.own-book-history__row:focus-visible {
     align-items: stretch;
   }
 }
+
+/* --- Вішлист (canvas «Wishlist Page upd») ------------------------------------------------------ */
+/*
+ * A section of «Моя бібліотека»: the library's buttons, order select, count and notices
+ * (`.library-button`, `.shelf-select`, `.shelf-result`, `.shelf-notice`), with the wishlist's own
+ * toolbar and rows. On a phone the order fills the width and the count is under it; from a tablet up
+ * the count is on the left of the same row and the order on the right.
+ */
+.wishlist-toolbar {
+  display: flex;
+  flex-direction: column;
+}
+
+/* In a column the shelf's `flex-basis` would be a height. */
+.wishlist-toolbar__sort {
+  flex: 0 0 auto;
+}
+
+.wishlist-toolbar__count {
+  margin-top: 14px;
+}
+
+@media (min-width: 48rem) {
+  .wishlist-toolbar {
+    flex-direction: row-reverse;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .wishlist-toolbar__sort {
+    flex: 0 0 220px;
+  }
+
+  .wishlist-toolbar__count {
+    margin: 0;
+  }
+}
