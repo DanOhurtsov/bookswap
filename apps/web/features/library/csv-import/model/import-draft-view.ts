@@ -140,6 +140,16 @@ function describeRows(rowNumbers: readonly number[]): string {
   return rowNumbers.length > 5 ? `рядки ${shown} й інші` : `рядки ${shown}`
 }
 
+/**
+ * The done state's heading: «Додано 3 примірники». The commit sets `createdCopyCount`; the type
+ * still allows null (it is null while the import is a draft), and then the heading claims no number.
+ */
+export function committedHeading(createdCopyCount: number | null): string {
+  return createdCopyCount === null
+    ? 'Імпорт завершено'
+    : `Додано ${counted(createdCopyCount, COPIES)}`
+}
+
 /** The colour family of a row's result; the words are always beside it. */
 export type ImportRowTone = 'ready' | 'new' | 'review' | 'invalid' | 'skipped'
 

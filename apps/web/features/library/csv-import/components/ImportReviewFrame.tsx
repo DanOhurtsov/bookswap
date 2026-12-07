@@ -1,3 +1,4 @@
+import { LoaderCircleIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { ImportPageHead } from './ImportPageHead'
 
@@ -30,7 +31,10 @@ export function ImportReviewFrame({ lede, actions, children }: ImportReviewFrame
 export function ImportDraftPending() {
   return (
     <ImportReviewFrame>
-      <p className="status status--pending">Завантажую чернетку…</p>
+      <p className="import-loading" role="status">
+        <LoaderCircleIcon aria-hidden="true" className="motion-safe:animate-spin" />
+        Завантажую чернетку…
+      </p>
     </ImportReviewFrame>
   )
 }

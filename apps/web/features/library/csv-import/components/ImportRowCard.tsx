@@ -86,7 +86,7 @@ export function ImportRowCard({
   }
 
   return (
-    <li className={cn('import-row', `import-row--${view.tone}`)}>
+    <li className={cn('import-row', `import-row--${view.tone}`)} data-row-number={row.rowNumber}>
       <span className="sr-only">Рядок {row.rowNumber}</span>
       <span className="import-row__number" aria-hidden="true">
         {row.rowNumber}

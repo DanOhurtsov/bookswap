@@ -1,6 +1,7 @@
 import { buildDraft, buildRow } from '../library-import.test-helpers'
 import {
   commitBarView,
+  committedHeading,
   describeNotReady,
   draftLede,
   importRowView,
@@ -108,6 +109,18 @@ describe('commitBarView', () => {
       detail: 'Примірників у чернетці більше, ніж можна імпортувати за раз: 501.',
       isReady: false,
     })
+  })
+})
+
+describe('committedHeading', () => {
+  it('names what the commit created, in copies', () => {
+    expect(committedHeading(1)).toBe('Додано 1 примірник')
+    expect(committedHeading(12)).toBe('Додано 12 примірників')
+    expect(committedHeading(22)).toBe('Додано 22 примірники')
+  })
+
+  it('claims no number it does not have', () => {
+    expect(committedHeading(null)).toBe('Імпорт завершено')
   })
 })
 
