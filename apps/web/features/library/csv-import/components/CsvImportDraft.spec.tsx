@@ -101,7 +101,7 @@ function deferredResponse<T>() {
 }
 
 function rowCard(rowNumber: number): HTMLElement {
-  return screen.getByText(`№${String(rowNumber)}`).closest('li') as HTMLElement
+  return screen.getByText(`Рядок ${String(rowNumber)}`).closest('li') as HTMLElement
 }
 
 /** What `/me/activation` answers for the checklist the committed screen shows. */
@@ -123,7 +123,7 @@ it('names every status in words, not only by colour', async () => {
 
   renderDraft()
 
-  expect(await screen.findByText('Готово — видання вже в каталозі')).toBeInTheDocument()
+  expect(await screen.findByText('Є в каталозі')).toBeInTheDocument()
   expect(screen.getByText('Потребує уваги')).toBeInTheDocument()
   expect(screen.getByText('Помилка в даних')).toBeInTheDocument()
   expect(screen.getByText('Пропущено')).toBeInTheDocument()
@@ -134,10 +134,10 @@ it('shows the server counts and readiness instead of counting readiness itself',
 
   renderDraft()
 
-  await screen.findByText('Готові рядки')
-  expect(screen.getByRole('button', { name: /Потребують уваги \(2\)/ })).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: /Готові \(1\)/ })).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: /Пропущені \(1\)/ })).toBeInTheDocument()
+  await screen.findByRole('group', { name: 'Фільтр рядків' })
+  expect(screen.getByRole('button', { name: /Потребують уваги 2/ })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /Готові 1/ })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /Пропущені 1/ })).toBeInTheDocument()
   expect(screen.getByText(/Ще треба розібратися з рядками: 2/)).toBeInTheDocument()
 })
 
@@ -414,7 +414,7 @@ it('skips a row with the version it was shown, and applies the whole returned dr
   })
   // Row 2 changed too — a PATCH answers with the whole recomputed draft.
   await waitFor(() => {
-    expect(within(rowCard(2)).getByText('Готово — буде створено в каталозі')).toBeInTheDocument()
+    expect(within(rowCard(2)).getByText('Нова в каталозі')).toBeInTheDocument()
   })
   expect(within(rowCard(1)).getByRole('button', { name: 'Повернути рядок' })).toBeInTheDocument()
 })
@@ -565,7 +565,7 @@ it('keeps an open form on the version it was opened with, whatever a refresh bri
     await view.refreshInBackground()
   })
   await waitFor(() => {
-    expect(screen.getByText(/ISBN 456/)).toBeInTheDocument()
+    expect(screen.getByText('456')).toBeInTheDocument()
   })
 
   await user.click(screen.getByRole('button', { name: 'Зберегти рядок' }))
@@ -1242,3 +1242,252 @@ it('BS-104: offers sending another file from the draft, not only from a footer',
     '/library/imports',
   )
 })
+
+describe('canvas «Imports Page upd»: the review step', () => {
+  it('puts the draft on the second of two real steps, under a way back to the file step', async () => {
+    mockApiRequest.mockResolvedValue(mixedDraft())
+
+    renderDraft()
+
+    // The heading is there while the draft loads too; the lede only comes with the draft.
+    expect(await screen.findByText('4 рядки · завантажено 19.09.26')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Перевірка імпорту' })).toBeVisible()
+
+    const steps = within(screen.getByRole('list', { name: 'Кроки імпорту' })).getAllByRole(
+      'listitem',
+    )
+    expect(steps).toHaveLength(2)
+    expect(steps[0]).toHaveTextContent('Файл — готово')
+    expect(steps[1]).toHaveAttribute('aria-current', 'step')
+
+    const trail = screen.getByRole('navigation', { name: 'Навігація' })
+    expect(within(trail).getByRole('link', { name: 'Імпорт' })).toHaveAttribute(
+      'href',
+      '/library/imports',
+    )
+  })
+
+  it('opens the same filter from a count card as from its chip', async () => {
+    mockApiRequest.mockResolvedValue(mixedDraft())
+    const user = userEvent.setup()
+
+    renderDraft()
+    await user.click(await screen.findByRole('button', { name: '2 рядки потребують уваги' }))
+
+    expect(mockReplace).toHaveBeenCalledWith('/library/imports/import-1?rows=attention', {
+      scroll: false,
+    })
+  })
+
+  it('counts rows and copies apart: a row of three copies is one row', async () => {
+    mockApiRequest.mockResolvedValue(
+      buildDraft({
+        rows: [
+          buildRow({
+            rowNumber: 1,
+            status: 'READY_EXISTING_EDITION',
+            rowVersion: 'v1',
+            cells: { title: 'Шантарам', quantity: '3' },
+          }),
+          buildRow({ rowNumber: 2, status: 'READY_CREATE_CHAIN', rowVersion: 'v2' }),
+        ],
+        copyCount: 4,
+      }),
+    )
+
+    renderDraft()
+
+    expect(await screen.findByText('Буде додано: 4 примірники')).toBeInTheDocument()
+    expect(screen.getByText('з 2 готових рядків')).toBeInTheDocument()
+    expect(within(rowCard(1)).getByText(/3 примірники/)).toBeInTheDocument()
+    expect(screen.getByText('Показано 2 з 2 рядків')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Імпортувати до бібліотеки' })).toBeEnabled()
+  })
+
+  it('names the book each row action is about', async () => {
+    mockApiRequest.mockResolvedValue(mixedDraft())
+
+    renderDraft()
+
+    const row = await screen.findByText('Шантарам')
+    const edit = within(row.closest('li') as HTMLElement).getByRole('button', {
+      name: 'Виправити',
+    })
+    expect(edit).toHaveAccessibleDescription('Шантарам')
+    expect(within(rowCard(3)).getByText('123').closest('.import-row__isbn')).toHaveTextContent(
+      'ISBN 123',
+    )
+  })
+})
+
+describe('canvas «Imports Page upd»: states and focus', () => {
+  function committedFlow(createdCopyCount: number) {
+    const ready = buildDraft({
+      rows: [buildRow({ rowNumber: 1, status: 'READY_EXISTING_EDITION', rowVersion: 'v1' })],
+    })
+    const committed = buildDraft({ rows: [], status: 'COMMITTED', createdCopyCount })
+    const commit = deferredResponse<LibraryImportDraftResponse>()
+
+    mockApiRequest.mockImplementation((path: string) => {
+      if (String(path) === '/me/activation') return Promise.resolve(ACTIVATION_PROGRESS)
+
+      return String(path).includes('/commit') ? commit.promise : Promise.resolve(ready)
+    })
+
+    return { finish: () => commit.resolve(committed) }
+  }
+
+  it('keeps the page frame while the draft loads', async () => {
+    mockApiRequest.mockReturnValue(new Promise(() => undefined))
+
+    renderDraft()
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Завантажую чернетку…')
+    expect(screen.getByRole('heading', { level: 1, name: 'Перевірка імпорту' })).toBeVisible()
+  })
+
+  it('says it is importing while the commit runs, and invents no progress', async () => {
+    committedFlow(1)
+    const user = userEvent.setup()
+
+    renderDraft()
+    const commit = await screen.findByRole('button', { name: 'Імпортувати до бібліотеки' })
+    await user.click(commit)
+
+    expect(await screen.findByText('Імпортуємо…')).toHaveAttribute('role', 'status')
+    expect(commit).toBeDisabled()
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+    expect(screen.queryByText(/%/)).not.toBeInTheDocument()
+  })
+
+  it('hands focus to what the commit made, once the rows are gone', async () => {
+    const { finish } = committedFlow(3)
+    const user = userEvent.setup()
+
+    renderDraft()
+    await user.click(await screen.findByRole('button', { name: 'Імпортувати до бібліотеки' }))
+    await act(async () => {
+      finish()
+      await Promise.resolve()
+    })
+
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Додано 3 примірники' })
+    await waitFor(() => {
+      expect(heading).toHaveFocus()
+    })
+    expect(screen.getByRole('link', { name: 'До бібліотеки' })).toHaveAttribute('href', '/library')
+  })
+
+  it('leaves focus alone on a draft that was opened already committed', async () => {
+    mockApiRequest.mockImplementation((path: string) =>
+      Promise.resolve(
+        String(path) === '/me/activation'
+          ? ACTIVATION_PROGRESS
+          : buildDraft({ rows: [], status: 'COMMITTED', createdCopyCount: 2 }),
+      ),
+    )
+
+    renderDraft()
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Додано 2 примірники' }),
+    ).not.toHaveFocus()
+  })
+
+  it('keeps focus in the rows when a skipped row leaves the open filter', async () => {
+    searchParams = new URLSearchParams('rows=attention')
+    const draft = mixedDraft()
+    const after = {
+      ...draft,
+      rows: draft.rows.map((row) =>
+        row.rowNumber === 3 ? { ...row, status: 'SKIPPED' as const, rowVersion: 'v3-next' } : row,
+      ),
+    }
+    mockApiRequest.mockResolvedValueOnce(draft).mockResolvedValueOnce(after)
+    const user = userEvent.setup()
+
+    renderDraft()
+    await user.click(within(await findRowCard(3)).getByRole('button', { name: 'Пропустити' }))
+
+    await waitFor(() => {
+      expect(screen.queryByText('Рядок 3')).not.toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(screen.getByRole('list', { name: 'Рядки імпорту' })).toHaveFocus()
+    })
+  })
+
+  it('gives focus back to the pressed control when the browser drops it', async () => {
+    const draft = mixedDraft()
+    const after = {
+      ...draft,
+      rows: draft.rows.map((row) =>
+        row.rowNumber === 1 ? { ...row, status: 'SKIPPED' as const, rowVersion: 'v1-next' } : row,
+      ),
+    }
+    const patch = deferredResponse<LibraryImportDraftResponse>()
+    mockApiRequest.mockResolvedValueOnce(draft).mockReturnValueOnce(patch.promise)
+    const user = userEvent.setup()
+
+    renderDraft()
+    await user.click(within(await findRowCard(1)).getByRole('button', { name: 'Пропустити' }))
+
+    // Chromium drops focus to <body> the moment a focused button becomes disabled; jsdom keeps it
+    // there (and ignores `blur()` on a disabled button). Focus passes through a field that then
+    // leaves the document, which is how jsdom can be made to land on <body>.
+    act(() => {
+      const elsewhere = document.createElement('input')
+      document.body.append(elsewhere)
+      elsewhere.focus()
+      elsewhere.remove()
+    })
+    expect(document.body).toHaveFocus()
+    await act(async () => {
+      patch.resolve(after)
+      await Promise.resolve()
+    })
+
+    await waitFor(() => {
+      expect(within(rowCard(1)).getByRole('button', { name: 'Повернути рядок' })).toHaveFocus()
+    })
+  })
+
+  it('gives focus back to the commit button when the commit fails', async () => {
+    const ready = buildDraft({
+      rows: [buildRow({ rowNumber: 1, status: 'READY_EXISTING_EDITION', rowVersion: 'v1' })],
+    })
+    let fail!: (error: unknown) => void
+    const commit = new Promise<never>((_, reject) => {
+      fail = reject
+    })
+    mockApiRequest.mockImplementation((path: string) =>
+      String(path).includes('/commit') ? commit : Promise.resolve(ready),
+    )
+    const user = userEvent.setup()
+
+    renderDraft()
+    const button = await screen.findByRole('button', { name: 'Імпортувати до бібліотеки' })
+    await user.click(button)
+
+    // As in Chromium: the button, disabled while the commit runs, has lost focus.
+    act(() => {
+      const elsewhere = document.createElement('input')
+      document.body.append(elsewhere)
+      elsewhere.focus()
+      elsewhere.remove()
+    })
+    await act(async () => {
+      fail(new TypeError('Failed to fetch'))
+      await Promise.resolve()
+    })
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(button).toHaveFocus()
+    })
+  })
+})
+
+async function findRowCard(rowNumber: number): Promise<HTMLElement> {
+  return (await screen.findByText(`Рядок ${String(rowNumber)}`)).closest('li') as HTMLElement
+}

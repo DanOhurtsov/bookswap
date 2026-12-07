@@ -140,7 +140,7 @@ it('після коміту бібліотека, відкрита наново,
   await screen.findByText(/Цей імпорт уже завершено/)
 
   // The route the owner is sent to.
-  expect(screen.getByRole('link', { name: 'Моя бібліотека' })).toHaveAttribute('href', '/library')
+  expect(screen.getByRole('link', { name: 'До бібліотеки' })).toHaveAttribute('href', '/library')
 
   // Arriving there mounts the legacy resource, which fetches — the book the
   // commit created is on screen because the server was asked, not because

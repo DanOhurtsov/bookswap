@@ -7,13 +7,13 @@ import type {
   LibraryImportRowPatchRequest,
   LibraryImportRowResponse,
 } from '@bookswap/shared'
+import { cn } from '@/lib/utils'
 import type { ImportFailure } from '../model/import-draft-state'
+import { importRowView } from '../model/import-draft-view'
 import type { ConfirmedRowAction } from '../model/use-library-import-draft'
 import {
   IMPORT_CATALOG_RETRY_LABEL,
   IMPORT_LOOKUP_RETRY_LABEL,
-  IMPORT_ROW_STATUS_BADGES,
-  IMPORT_ROW_STATUS_LABELS,
   describeRejectedCell,
   describeRowError,
 } from '../model/import-labels'
@@ -42,11 +42,12 @@ type ImportRowCardProps = {
 type OpenPanel = 'edit' | 'choose' | undefined
 
 /**
- * Stage 8f-3: one row of the preview.
+ * Stage 8f-3, drawn after canvas «Imports Page upd»: one row of the review.
  *
- * Compact by default and detailed on demand — 200 of these have to stay usable
- * on a phone, and 200 open forms would not be. The status is spelled out in
- * words next to its colour, and every error is a sentence rather than a code.
+ * A row of the table from a tablet up, a card of its own on a phone — one markup, laid out by CSS,
+ * so 200 rows read without sideways scrolling at any width. Compact by default and detailed on
+ * demand: 200 open forms would not be usable. The status is spelled out in words next to its
+ * colour, and every error is a sentence rather than a code.
  */
 export function ImportRowCard({
   row,
@@ -61,6 +62,9 @@ export function ImportRowCard({
   const [panel, setPanel] = useState<OpenPanel>()
   const editRef = useRef<HTMLButtonElement>(null)
   const chooseRef = useRef<HTMLButtonElement>(null)
+  const view = importRowView(row)
+  // Not `-title`: the edit form names its fields `import-row-N-<column>`, and `title` is a column.
+  const titleId = `import-row-${String(row.rowNumber)}-book`
 
   const ambiguous = row.errors.find((error) => error.code === 'AMBIGUOUS_CATALOG_MATCH')
   const lookupFailed = row.errors.some((error) => error.code === 'LOOKUP_UNAVAILABLE')
@@ -69,9 +73,12 @@ export function ImportRowCard({
   // refused commit that re-read is still on its way.
   const retryable = lookupFailed || (awaitsRetry && canReapply)
   const hasConflict = failure?.kind === 'conflict'
-  const isbn = row.values?.isbn13 ?? row.cells.isbn13
-  const title = row.values?.title ?? row.cells.title
-  const quantity = row.values?.quantity ?? row.cells.quantity
+  // A row that needs nothing gets quiet actions, so the ones that do need a hand stand out.
+  const isSettled = view.tone === 'ready' || view.tone === 'new' || view.tone === 'skipped'
+  const actionClass = cn(
+    'import-button import-button--small',
+    isSettled && 'import-row__quiet-action',
+  )
 
   function close(focus: HTMLButtonElement | null): void {
     setPanel(undefined)
@@ -79,26 +86,34 @@ export function ImportRowCard({
   }
 
   return (
-    <li className={`import-row import-row--${row.status.toLowerCase()}`}>
-      <div className="import-row__head">
-        <span className="import-row__number">№{row.rowNumber}</span>
-        <span className={`import-row__badge import-row__badge--${row.status.toLowerCase()}`}>
-          {IMPORT_ROW_STATUS_BADGES[row.status]}
-        </span>
+    <li className={cn('import-row', `import-row--${view.tone}`)} data-row-number={row.rowNumber}>
+      <span className="sr-only">Рядок {row.rowNumber}</span>
+      <span className="import-row__number" aria-hidden="true">
+        {row.rowNumber}
+      </span>
+
+      <div className="import-row__book">
+        <p className="import-row__title" id={titleId}>
+          {view.title}
+        </p>
+        <p className="import-row__meta">
+          {view.authors}
+          {view.copies !== undefined && ` · ${view.copies}`}
+        </p>
+        {view.note !== undefined && <p className="import-row__meta">Нотатка: {view.note}</p>}
       </div>
 
-      <p className="import-row__title">{title === '' ? 'Без назви' : title}</p>
-      <p className="book__meta">
-        ISBN {isbn === '' ? '—' : isbn} · примірників: {quantity === '' ? '1' : quantity}
-      </p>
-      {/* Only when it says more than the badge already does — repeating
-          "Потребує уваги" twice in one card is noise, not clarity. */}
-      {IMPORT_ROW_STATUS_LABELS[row.status] !== IMPORT_ROW_STATUS_BADGES[row.status] && (
-        <p className="book__meta">{IMPORT_ROW_STATUS_LABELS[row.status]}</p>
-      )}
+      {/* Label and value in one element: the tablet hides the column, and both go together. */}
+      <span className="import-row__isbn">
+        <span className="sr-only">ISBN </span>
+        {view.isbn}
+      </span>
 
-      {row.cells.note !== '' && <p className="book__meta">Нотатка: {row.cells.note}</p>}
+      <span className="import-row__status">
+        <span className={cn('import-pill', `import-pill--${view.tone}`)}>{view.status}</span>
+      </span>
 
+      {/* What is wrong comes before what to do about it, for the eye and for a screen reader. */}
       {row.errors.length > 0 && (
         <ul className="import-row__errors">
           {row.errors.map((error) => (
@@ -107,43 +122,45 @@ export function ImportRowCard({
         </ul>
       )}
 
-      {failure !== undefined && failure.kind !== 'conflict' && (
-        <ImportFailureNotice failure={failure} />
-      )}
-
-      <div className="import-actions">
+      <div className="import-row__actions">
         <button
           type="button"
+          data-ui="button"
           ref={editRef}
-          className="import-action button--ghost"
+          className={actionClass}
           aria-expanded={panel === 'edit'}
+          aria-describedby={titleId}
           disabled={isBusy}
           onClick={() => {
             setPanel(panel === 'edit' ? undefined : 'edit')
           }}
         >
-          {panel === 'edit' ? 'Згорнути' : 'Виправити'}
+          Виправити
         </button>
 
         {ambiguous !== undefined && (
           <button
             type="button"
+            data-ui="button"
             ref={chooseRef}
-            className="import-action button--ghost"
+            className="import-button import-button--small"
             aria-expanded={panel === 'choose'}
+            aria-describedby={titleId}
             disabled={isBusy}
             onClick={() => {
               setPanel(panel === 'choose' ? undefined : 'choose')
             }}
           >
-            {panel === 'choose' ? 'Згорнути' : 'Обрати твір'}
+            Обрати твір
           </button>
         )}
 
         {retryable && (
           <button
             type="button"
-            className="import-action button--ghost"
+            data-ui="button"
+            className="import-button import-button--small"
+            aria-describedby={titleId}
             disabled={isBusy}
             onClick={() => {
               onAction({ action: 'RETRY', expectedRowVersion: row.rowVersion })
@@ -156,7 +173,9 @@ export function ImportRowCard({
         {row.status === 'SKIPPED' ? (
           <button
             type="button"
-            className="import-action button--ghost"
+            data-ui="button"
+            className={actionClass}
+            aria-describedby={titleId}
             disabled={isBusy}
             onClick={() => {
               onAction({ action: 'RESTORE', expectedRowVersion: row.rowVersion })
@@ -167,7 +186,9 @@ export function ImportRowCard({
         ) : (
           <button
             type="button"
-            className="import-action button--ghost"
+            data-ui="button"
+            className={actionClass}
+            aria-describedby={titleId}
             disabled={isBusy}
             onClick={() => {
               onAction({ action: 'SKIP', expectedRowVersion: row.rowVersion })
@@ -177,8 +198,14 @@ export function ImportRowCard({
           </button>
         )}
 
-        {isPending && <span className="book__meta">Зберігаю…</span>}
+        {isPending && <span className="import-row__pending">Зберігаю…</span>}
       </div>
+
+      {failure !== undefined && failure.kind !== 'conflict' && (
+        <div className="import-row__extra">
+          <ImportFailureNotice failure={failure} />
+        </div>
+      )}
 
       {panel === 'edit' && (
         <ImportRowEditForm

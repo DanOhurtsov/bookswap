@@ -2,7 +2,12 @@
 
 import { TextDecoder, TextEncoder } from 'node:util'
 import { LIBRARY_IMPORT_LIMITS, LIBRARY_IMPORT_XLSX_LIMITS } from '@bookswap/shared'
-import { bytesToBase64, importFormatOf, readImportFileAsBase64 } from './import-file'
+import {
+  bytesToBase64,
+  formatFileSize,
+  importFormatOf,
+  readImportFileAsBase64,
+} from './import-file'
 
 /**
  * The rules under test are byte rules, not text rules: R6a defines the size
@@ -165,5 +170,18 @@ describe('size, per format', () => {
       reason: 'EMPTY',
       size: 0,
     })
+  })
+})
+
+describe('naming the size of the chosen file', () => {
+  it.each([
+    [0, '0 Б'],
+    [812, '812 Б'],
+    [1023, '1023 Б'],
+    [1024, '1 КіБ'],
+    [2458, '2,4 КіБ'],
+    [LIBRARY_IMPORT_LIMITS.maxBytes, '48 КіБ'],
+  ])('shows %i bytes as «%s»', (bytes, expected) => {
+    expect(formatFileSize(bytes)).toBe(expected)
   })
 })

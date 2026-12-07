@@ -43,6 +43,20 @@ const FORMAT_BY_EXTENSION: Readonly<Record<string, LibraryImportFormat>> = {
 export const IMPORT_FILE_ACCEPT =
   '.csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
+const BYTES_PER_KIB = 1024
+
+/**
+ * The chosen file's size, for the row that names it: «812 Б», «2,4 КіБ», «48 КіБ». Read from the
+ * `File` itself — what the browser knows before anything is sent — so it is never a guess.
+ */
+export function formatFileSize(bytes: number): string {
+  if (bytes < BYTES_PER_KIB) return `${String(bytes)} Б`
+
+  const kib = (bytes / BYTES_PER_KIB).toLocaleString('uk-UA', { maximumFractionDigits: 1 })
+
+  return `${kib} КіБ`
+}
+
 export function importFormatOf(fileName: string): LibraryImportFormat | undefined {
   const extension = fileName.slice(fileName.lastIndexOf('.') + 1).toLowerCase()
 
