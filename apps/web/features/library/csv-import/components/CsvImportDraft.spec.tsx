@@ -101,7 +101,7 @@ function deferredResponse<T>() {
 }
 
 function rowCard(rowNumber: number): HTMLElement {
-  return screen.getByText(`№${String(rowNumber)}`).closest('li') as HTMLElement
+  return screen.getByText(`Рядок ${String(rowNumber)}`).closest('li') as HTMLElement
 }
 
 /** What `/me/activation` answers for the checklist the committed screen shows. */
@@ -123,7 +123,7 @@ it('names every status in words, not only by colour', async () => {
 
   renderDraft()
 
-  expect(await screen.findByText('Готово — видання вже в каталозі')).toBeInTheDocument()
+  expect(await screen.findByText('Є в каталозі')).toBeInTheDocument()
   expect(screen.getByText('Потребує уваги')).toBeInTheDocument()
   expect(screen.getByText('Помилка в даних')).toBeInTheDocument()
   expect(screen.getByText('Пропущено')).toBeInTheDocument()
@@ -134,10 +134,10 @@ it('shows the server counts and readiness instead of counting readiness itself',
 
   renderDraft()
 
-  await screen.findByText('Готові рядки')
-  expect(screen.getByRole('button', { name: /Потребують уваги \(2\)/ })).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: /Готові \(1\)/ })).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: /Пропущені \(1\)/ })).toBeInTheDocument()
+  await screen.findByRole('group', { name: 'Фільтр рядків' })
+  expect(screen.getByRole('button', { name: /Потребують уваги 2/ })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /Готові 1/ })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /Пропущені 1/ })).toBeInTheDocument()
   expect(screen.getByText(/Ще треба розібратися з рядками: 2/)).toBeInTheDocument()
 })
 
@@ -414,7 +414,7 @@ it('skips a row with the version it was shown, and applies the whole returned dr
   })
   // Row 2 changed too — a PATCH answers with the whole recomputed draft.
   await waitFor(() => {
-    expect(within(rowCard(2)).getByText('Готово — буде створено в каталозі')).toBeInTheDocument()
+    expect(within(rowCard(2)).getByText('Нова в каталозі')).toBeInTheDocument()
   })
   expect(within(rowCard(1)).getByRole('button', { name: 'Повернути рядок' })).toBeInTheDocument()
 })
@@ -565,7 +565,7 @@ it('keeps an open form on the version it was opened with, whatever a refresh bri
     await view.refreshInBackground()
   })
   await waitFor(() => {
-    expect(screen.getByText(/ISBN 456/)).toBeInTheDocument()
+    expect(screen.getByText('456')).toBeInTheDocument()
   })
 
   await user.click(screen.getByRole('button', { name: 'Зберегти рядок' }))
@@ -1241,4 +1241,81 @@ it('BS-104: offers sending another file from the draft, not only from a footer',
     'href',
     '/library/imports',
   )
+})
+
+describe('canvas «Imports Page upd»: the review step', () => {
+  it('puts the draft on the second of two real steps, under a way back to the file step', async () => {
+    mockApiRequest.mockResolvedValue(mixedDraft())
+
+    renderDraft()
+
+    // The heading is there while the draft loads too; the lede only comes with the draft.
+    expect(await screen.findByText('4 рядки · завантажено 19.09.26')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Перевірка імпорту' })).toBeVisible()
+
+    const steps = within(screen.getByRole('list', { name: 'Кроки імпорту' })).getAllByRole(
+      'listitem',
+    )
+    expect(steps).toHaveLength(2)
+    expect(steps[0]).toHaveTextContent('Файл — готово')
+    expect(steps[1]).toHaveAttribute('aria-current', 'step')
+
+    const trail = screen.getByRole('navigation', { name: 'Навігація' })
+    expect(within(trail).getByRole('link', { name: 'Імпорт' })).toHaveAttribute(
+      'href',
+      '/library/imports',
+    )
+  })
+
+  it('opens the same filter from a count card as from its chip', async () => {
+    mockApiRequest.mockResolvedValue(mixedDraft())
+    const user = userEvent.setup()
+
+    renderDraft()
+    await user.click(await screen.findByRole('button', { name: '2 рядки потребують уваги' }))
+
+    expect(mockReplace).toHaveBeenCalledWith('/library/imports/import-1?rows=attention', {
+      scroll: false,
+    })
+  })
+
+  it('counts rows and copies apart: a row of three copies is one row', async () => {
+    mockApiRequest.mockResolvedValue(
+      buildDraft({
+        rows: [
+          buildRow({
+            rowNumber: 1,
+            status: 'READY_EXISTING_EDITION',
+            rowVersion: 'v1',
+            cells: { title: 'Шантарам', quantity: '3' },
+          }),
+          buildRow({ rowNumber: 2, status: 'READY_CREATE_CHAIN', rowVersion: 'v2' }),
+        ],
+        copyCount: 4,
+      }),
+    )
+
+    renderDraft()
+
+    expect(await screen.findByText('Буде додано: 4 примірники')).toBeInTheDocument()
+    expect(screen.getByText('з 2 готових рядків')).toBeInTheDocument()
+    expect(within(rowCard(1)).getByText(/3 примірники/)).toBeInTheDocument()
+    expect(screen.getByText('Показано 2 з 2 рядків')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Імпортувати до бібліотеки' })).toBeEnabled()
+  })
+
+  it('names the book each row action is about', async () => {
+    mockApiRequest.mockResolvedValue(mixedDraft())
+
+    renderDraft()
+
+    const row = await screen.findByText('Шантарам')
+    const edit = within(row.closest('li') as HTMLElement).getByRole('button', {
+      name: 'Виправити',
+    })
+    expect(edit).toHaveAccessibleDescription('Шантарам')
+    expect(within(rowCard(3)).getByText('123').closest('.import-row__isbn')).toHaveTextContent(
+      'ISBN 123',
+    )
+  })
 })

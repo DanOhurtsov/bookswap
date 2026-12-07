@@ -1569,9 +1569,588 @@ a:focus-visible > .link-underline {
   display: none;
 }
 
+/* --- Імпорт бібліотеки: перевірка чернетки (canvas «Imports Page upd») ---------------------- */
+/*
+ * `/library/imports/[id]`: the counts, the chips, the rows and the action bar. The rows are one
+ * markup laid out three ways — a card each on a phone, a four-column table on a tablet (no ISBN,
+ * as the canvas draws it), five columns on a desktop — so nothing ever scrolls sideways.
+ */
+.import-page--review {
+  max-width: min(1120px, var(--page-max-width));
+}
+
+.import-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.import-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--canvas-border);
+  border-radius: 12px;
+  background: var(--canvas-surface);
+  color: var(--canvas-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.import-stat:hover {
+  border-color: var(--canvas-card-hover-border);
+  box-shadow: var(--canvas-card-shadow-raised);
+}
+
+.import-stat:focus-visible {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: 2px;
+}
+
+.import-stat > b {
+  font-size: 22px;
+  line-height: 28px;
+}
+
+.import-stat > span {
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.import-stat--ready > b {
+  color: var(--canvas-accent);
+}
+
+.import-stat--attention > b {
+  color: var(--canvas-warning-text);
+}
+
+.import-stat--skipped > b {
+  color: var(--canvas-neutral-text);
+}
+
+@media (min-width: 48rem) {
+  .import-stats {
+    gap: 12px;
+  }
+
+  .import-stat {
+    padding: 16px 18px;
+  }
+
+  .import-stat > b {
+    font-size: 26px;
+    line-height: 32px;
+  }
+
+  .import-stat > span {
+    font-size: 14px;
+    line-height: 20px;
+  }
+}
+
+/* Wrapping rather than a hidden sideways scroll: four chips, every one of them reachable. */
+.import-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.import-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--canvas-field-border);
+  border-radius: 9999px;
+  background: var(--canvas-surface);
+  color: var(--canvas-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.import-chip:hover {
+  border-color: var(--canvas-field-hover-border);
+}
+
+.import-chip:focus-visible {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: 2px;
+}
+
+.import-chip[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--canvas-accent) 35%, transparent);
+  background: var(--canvas-accent-subtle);
+  color: var(--canvas-accent-hover);
+  font-weight: 600;
+}
+
+.import-chip__count {
+  margin-left: 6px;
+  color: var(--canvas-muted);
+  font-weight: 500;
+}
+
+.import-empty,
+.import-shown {
+  margin: 0;
+  color: var(--canvas-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.import-empty {
+  padding: 24px 16px;
+  border: 1px dashed var(--canvas-field-border);
+  border-radius: 12px;
+  text-align: center;
+}
+
+/* The rows: a phone gets a card per row. */
+.import-table__head {
+  display: none;
+}
+
+.import-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: 10px;
+  row-gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--canvas-border);
+  border-radius: 12px;
+  background: var(--canvas-surface);
+  font-size: 14px;
+  line-height: 20px;
+  /* A long ISBN or a title without spaces must not push the page sideways. */
+  overflow-wrap: anywhere;
+}
+
+.import-row--invalid {
+  background: color-mix(in srgb, var(--canvas-danger-subtle) 40%, var(--canvas-surface));
+}
+
+.import-row__number {
+  grid-column: 1;
+  padding-top: 2px;
+  color: var(--canvas-muted);
+  font-size: 13px;
+}
+
+.import-row__book {
+  grid-column: 2;
+  min-width: 0;
+}
+
+.import-row__title {
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.import-row__meta {
+  margin: 0;
+  color: var(--canvas-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.import-row__isbn {
+  grid-column: 2 / -1;
+  color: var(--canvas-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.import-row__status {
+  grid-row: 1;
+  grid-column: 3;
+}
+
+.import-row__actions {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* A row that needs nothing keeps its actions, quietly, so the rows that do need a hand stand out. */
+.import-row__quiet-action {
+  border-color: transparent;
+  background: transparent;
+  color: var(--canvas-muted);
+}
+
+.import-row__quiet-action:hover {
+  border-color: transparent;
+  color: var(--canvas-text);
+}
+
+.import-row__pending {
+  color: var(--canvas-muted);
+  font-size: 13px;
+}
+
+.import-row__errors {
+  grid-column: 2 / -1;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--canvas-danger-text);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.import-row--review .import-row__errors {
+  color: var(--canvas-warning-text);
+}
+
+.import-row__extra,
+.import-row__panel {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.import-row__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--canvas-border);
+}
+
+.import-row__panel-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.import-row__panel-title:focus-visible {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: 2px;
+}
+
+/* The status pill: the words are the meaning, the colour only backs them up. */
+.import-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.import-pill--ready {
+  background: var(--canvas-accent-subtle);
+  color: var(--canvas-accent-hover);
+}
+
+.import-pill--new {
+  background: var(--canvas-info-subtle);
+  color: var(--canvas-info-text);
+}
+
+.import-pill--review {
+  background: var(--canvas-warning-subtle);
+  color: var(--canvas-warning-text);
+}
+
+.import-pill--invalid {
+  background: var(--canvas-danger-subtle);
+  color: var(--canvas-danger-text);
+}
+
+.import-pill--skipped {
+  background: var(--canvas-neutral-subtle);
+  color: var(--canvas-neutral-text);
+}
+
+.import-row--skipped .import-row__title,
+.import-row--skipped .import-row__meta,
+.import-row--skipped .import-row__isbn {
+  color: var(--canvas-neutral-dot);
+}
+
+/* A tablet up: one card, the rows a table drawn as a grid — four columns, then five. */
+@media (min-width: 48rem) {
+  .import-table {
+    --import-columns: 36px minmax(0, 1.6fr) minmax(0, 1fr) 232px;
+
+    overflow: hidden;
+    border: 1px solid var(--canvas-border);
+    border-radius: 12px;
+    background: var(--canvas-surface);
+    box-shadow: var(--canvas-card-shadow);
+  }
+
+  .import-table__head {
+    display: grid;
+    grid-template-columns: var(--import-columns);
+    column-gap: 16px;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--canvas-border);
+    background: var(--canvas-subtle);
+    color: var(--canvas-muted);
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .import-table__isbn,
+  .import-row__isbn {
+    display: none;
+  }
+
+  .import-rows {
+    gap: 0;
+  }
+
+  .import-row {
+    grid-template-columns: var(--import-columns);
+    align-items: center;
+    column-gap: 16px;
+    padding: 12px 16px;
+    border: 0;
+    border-bottom: 1px solid var(--canvas-border);
+    border-radius: 0;
+  }
+
+  .import-row:last-child {
+    border-bottom: 0;
+  }
+
+  .import-row__number {
+    padding-top: 0;
+    font-size: 14px;
+  }
+
+  .import-row__status {
+    grid-row: auto;
+    grid-column: auto;
+  }
+
+  /* Placed, not flowed: the errors come before the actions in the document, yet sit under them. */
+  .import-row__actions {
+    grid-row: 1;
+    grid-column: -2 / -1;
+    justify-content: flex-end;
+  }
+
+  .import-row__errors,
+  .import-row__extra,
+  .import-row__panel {
+    grid-column: 2 / -1;
+  }
+}
+
+@media (min-width: 64rem) {
+  .import-table {
+    --import-columns: 44px minmax(0, 1.6fr) 150px minmax(0, 1fr) 240px;
+  }
+
+  .import-table__isbn {
+    display: block;
+  }
+
+  .import-row__isbn {
+    display: block;
+    grid-column: auto;
+    color: var(--canvas-text);
+  }
+}
+
+/* Row editing: every column of the file, in a grid that fills the width it has. */
+.import-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.import-edit__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: 12px 16px;
+}
+
+.import-edit__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.import-candidates {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.import-candidates > legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.import-candidate {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 12px;
+  border: 1px solid var(--canvas-border);
+  border-radius: 10px;
+  background: var(--canvas-surface);
+  cursor: pointer;
+}
+
+.import-candidate:hover {
+  border-color: var(--canvas-field-hover-border);
+}
+
+.import-candidate:has(input:checked) {
+  border-color: var(--canvas-accent);
+  background: var(--canvas-accent-subtle);
+  box-shadow: inset 0 0 0 1px var(--canvas-accent);
+}
+
+.import-candidate > input {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--canvas-accent);
+}
+
+.import-candidate__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.import-candidate__title {
+  font-weight: 600;
+}
+
+.import-candidate__meta {
+  color: var(--canvas-muted);
+  font-size: 13px;
+}
+
+/* A warning beside an open form: the same notice, in amber. */
+.import-alert--warn {
+  border-color: color-mix(in srgb, var(--canvas-warning-text) 30%, transparent);
+  background: var(--canvas-warning-subtle);
+}
+
+.import-alert--warn .import-alert__icon,
+.import-alert--warn .import-alert__title {
+  color: var(--canvas-warning-text);
+}
+
+/* The action bar: in the flow on a phone, pinned to the bottom of the window from a tablet up. */
+.import-commit {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--canvas-border);
+  border-radius: 12px;
+  background: var(--canvas-surface);
+  box-shadow: 0 -4px 24px rgba(20, 28, 24, 0.08);
+}
+
+.import-commit__main {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.import-commit__text {
+  min-width: 0;
+}
+
+.import-commit__title {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 700;
+}
+
+.import-commit__detail {
+  margin: 0;
+  color: var(--canvas-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.import-commit__error {
+  margin: 0;
+  color: var(--canvas-danger-text);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+.import-commit__hint {
+  margin: 0;
+  color: var(--canvas-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+@media (min-width: 48rem) {
+  .import-commit {
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+    padding: 16px 20px;
+  }
+
+  .import-commit__main {
+    flex-direction: row;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .import-commit__text {
+    flex: 1;
+  }
+}
+
 /* --- Імпорт CSV (Етап 8f-3) ------------------------------------------------ */
-/* Ті самі токени, що й решта сторінок, тож темна тема працює без окремих правил. */
-/* Дії лишаються натисними пальцем: 2.75rem = 44px при типовому корені. */
+/* Still used by `ImportRefreshNotice` until it takes the canvas notice too. */
+/* Actions stay finger-sized: 2.75rem = 44px at the default root size. */
 .import-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1582,146 +2161,6 @@ a:focus-visible > .link-underline {
 .import-action {
   min-height: 2.75rem;
   min-width: 2.75rem;
-}
-
-.import-action--link {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.65rem 1.1rem;
-  font-weight: 600;
-  color: var(--bg);
-  background: var(--fg);
-  border-radius: 0.4rem;
-  text-decoration: none;
-}
-
-.import-summary {
-  margin-bottom: 1.5rem;
-}
-
-.import-summary__facts {
-  margin-bottom: 1rem;
-}
-
-.import-filters {
-  margin-bottom: 1rem;
-  gap: 0.5rem;
-}
-
-.import-rows {
-  display: grid;
-  gap: 0.75rem;
-  margin: 0 0 1.5rem;
-  padding: 0;
-  list-style: none;
-}
-
-.import-row {
-  padding: 0.85rem 1rem;
-  border: 1px solid var(--line);
-  border-left: 4px solid var(--line);
-  border-radius: 0.5rem;
-  /* Довгий ISBN чи назва без пробілів не мають розтягувати сторінку вбік. */
-  overflow-wrap: anywhere;
-}
-
-.import-row--needs_review {
-  border-left-color: var(--warn);
-}
-
-.import-row--invalid {
-  border-left-color: var(--error);
-}
-
-.import-row--ready_existing_edition,
-.import-row--ready_create_chain {
-  border-left-color: var(--ok);
-}
-
-.import-row__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.25rem;
-}
-
-.import-row__number {
-  font-size: 0.85rem;
-  color: var(--bookswap-muted);
-}
-
-/* Статус названо словами, а не лише кольором: колір тут — підсилення, не носій змісту. */
-.import-row__badge {
-  padding: 0.15rem 0.5rem;
-  border: 1px solid currentColor;
-  border-radius: 1rem;
-  font-size: 0.8rem;
-  color: var(--bookswap-muted);
-}
-
-.import-row__badge--needs_review {
-  color: var(--warn);
-}
-
-.import-row__badge--invalid {
-  color: var(--error);
-}
-
-.import-row__badge--ready_existing_edition,
-.import-row__badge--ready_create_chain {
-  color: var(--ok);
-}
-
-.import-row__title {
-  margin: 0 0 0.25rem;
-  font-weight: 600;
-}
-
-.import-row__errors {
-  margin: 0.5rem 0;
-  padding-left: 1.2rem;
-  font-size: 0.9rem;
-  color: var(--warn);
-}
-
-.import-row__panel {
-  margin-top: 0.85rem;
-  padding-top: 0.85rem;
-  border-top: 1px solid var(--line);
-}
-
-.import-row__panel-title {
-  margin: 0 0 0.75rem;
-  font-weight: 600;
-}
-
-.import-row__panel-title:focus-visible {
-  outline: 2px solid var(--bookswap-accent);
-  outline-offset: 2px;
-}
-
-.import-candidates {
-  display: grid;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0.75rem;
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
-}
-
-.import-candidate {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-  min-height: 2.75rem;
-  padding: 0.35rem 0;
-  cursor: pointer;
-}
-
-.import-candidate__title {
-  display: block;
-  font-weight: 600;
 }
 
 /* --- Активація: прогрес до перших 10 книжок (Етап 8h) --------------------- */

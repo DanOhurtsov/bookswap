@@ -203,29 +203,30 @@ export function ImportRowEditForm({
       </p>
 
       {hasConflict && (
-        <div className="alert alert--warn" role="alert">
-          <p>
-            Цей рядок змінився, поки ви його редагували. Ваш текст нижче не втрачено, але його ще не
-            застосовано.
-          </p>
-          <div className="import-actions">
-            <button
-              type="button"
-              className="import-action"
-              disabled={isPending || !canReapply}
-              onClick={reapply}
-            >
-              Застосувати мої зміни до оновленого рядка
-            </button>
+        <div className="import-alert import-alert--warn" role="alert">
+          <div className="import-alert__body">
+            <p>
+              Цей рядок змінився, поки ви його редагували. Ваш текст нижче не втрачено, але його ще
+              не застосовано.
+            </p>
+            {!canReapply && <p>Спершу треба дочитати оновлений рядок із сервера.</p>}
+            <div className="import-alert__actions">
+              <button
+                type="button"
+                data-ui="button"
+                className="import-button import-button--primary import-button--small"
+                disabled={isPending || !canReapply}
+                onClick={reapply}
+              >
+                Застосувати мої зміни до оновленого рядка
+              </button>
+            </div>
           </div>
-          {!canReapply && (
-            <p className="book__meta">Спершу треба дочитати оновлений рядок із сервера.</p>
-          )}
         </div>
       )}
 
       <form
-        className="form"
+        className="import-edit"
         noValidate
         onSubmit={(event) =>
           void handleSubmit((values) => {
@@ -233,28 +234,36 @@ export function ImportRowEditForm({
           })(event)
         }
       >
-        {LIBRARY_IMPORT_CSV_HEADER.map((column: LibraryImportCsvColumn) => (
-          <TextField
-            key={column}
-            id={`import-row-${String(row.rowNumber)}-${column}`}
-            label={IMPORT_COLUMN_LABELS[column]}
-            autoComplete="off"
-            error={errors[column]?.message}
-            {...register(column)}
-          />
-        ))}
+        <div className="import-edit__fields">
+          {LIBRARY_IMPORT_CSV_HEADER.map((column: LibraryImportCsvColumn) => (
+            <TextField
+              key={column}
+              id={`import-row-${String(row.rowNumber)}-${column}`}
+              label={IMPORT_COLUMN_LABELS[column]}
+              autoComplete="off"
+              error={errors[column]?.message}
+              {...register(column)}
+            />
+          ))}
+        </div>
 
-        <div className="import-actions">
-          <button type="submit" className="import-action" disabled={isPending}>
-            {isPending ? 'Зберігаю…' : 'Зберегти рядок'}
-          </button>
+        <div className="import-edit__actions">
           <button
             type="button"
-            className="import-action button--ghost"
+            data-ui="button"
+            className="import-button"
             disabled={isPending}
             onClick={onClose}
           >
             Скасувати
+          </button>
+          <button
+            type="submit"
+            data-ui="button"
+            className="import-button import-button--primary"
+            disabled={isPending}
+          >
+            {isPending ? 'Зберігаю…' : 'Зберегти рядок'}
           </button>
         </div>
       </form>

@@ -17,20 +17,16 @@ import type {
  * apart still has to be able to tell a skipped row from a broken one.
  */
 
+/**
+ * A row's result in words, as the canvas pill puts it. One wording for the table and the phone:
+ * a short label that still says which way a row will go — onto an edition already in the catalog,
+ * or into a new one.
+ */
 export const IMPORT_ROW_STATUS_LABELS: Readonly<Record<LibraryImportRowStatus, string>> = {
-  READY_EXISTING_EDITION: 'Готово — видання вже в каталозі',
-  READY_CREATE_CHAIN: 'Готово — буде створено в каталозі',
+  READY_EXISTING_EDITION: 'Є в каталозі',
+  READY_CREATE_CHAIN: 'Нова в каталозі',
   NEEDS_REVIEW: 'Потребує уваги',
   INVALID: 'Помилка в даних',
-  SKIPPED: 'Пропущено',
-}
-
-/** Short badge text for the compact list, where the full sentence would not fit. */
-export const IMPORT_ROW_STATUS_BADGES: Readonly<Record<LibraryImportRowStatus, string>> = {
-  READY_EXISTING_EDITION: 'Готово',
-  READY_CREATE_CHAIN: 'Готово',
-  NEEDS_REVIEW: 'Потребує уваги',
-  INVALID: 'Помилка',
   SKIPPED: 'Пропущено',
 }
 

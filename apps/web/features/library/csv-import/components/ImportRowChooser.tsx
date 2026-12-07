@@ -82,22 +82,25 @@ export function ImportRowChooser({
       </p>
 
       {hasConflict && (
-        <div className="alert alert--warn" role="alert">
-          <p>Рядок змінився, поки ви обирали. Ваш вибір збережено, але ще не застосовано.</p>
-          <div className="import-actions">
-            <button
-              type="button"
-              className="import-action"
-              disabled={isPending || !canReapply}
-              onClick={reapply}
-            >
-              Застосувати мій вибір до оновленого рядка
-            </button>
+        <div className="import-alert import-alert--warn" role="alert">
+          <div className="import-alert__body">
+            <p>Рядок змінився, поки ви обирали. Ваш вибір збережено, але ще не застосовано.</p>
+            <div className="import-alert__actions">
+              <button
+                type="button"
+                data-ui="button"
+                className="import-button import-button--primary import-button--small"
+                disabled={isPending || !canReapply}
+                onClick={reapply}
+              >
+                Застосувати мій вибір до оновленого рядка
+              </button>
+            </div>
           </div>
         </div>
       )}
 
-      <form className="form" onSubmit={submit} noValidate>
+      <form className="import-edit" onSubmit={submit} noValidate>
         <fieldset className="import-candidates">
           <legend>Схожі твори в каталозі</legend>
 
@@ -112,10 +115,10 @@ export function ImportRowChooser({
                   setChoice(candidate.workId)
                 }}
               />
-              <span>
+              <span className="import-candidate__text">
                 <span className="import-candidate__title">{candidate.title}</span>
                 {candidate.authors.length > 0 && (
-                  <span className="book__meta">{candidate.authors.join(', ')}</span>
+                  <span className="import-candidate__meta">{candidate.authors.join(', ')}</span>
                 )}
               </span>
             </label>
@@ -135,21 +138,23 @@ export function ImportRowChooser({
           </label>
         </fieldset>
 
-        <div className="import-actions">
-          <button
-            type="submit"
-            className="import-action"
-            disabled={isPending || choice === undefined}
-          >
-            {isPending ? 'Зберігаю…' : 'Підтвердити вибір'}
-          </button>
+        <div className="import-edit__actions">
           <button
             type="button"
-            className="import-action button--ghost"
+            data-ui="button"
+            className="import-button"
             disabled={isPending}
             onClick={onClose}
           >
             Скасувати
+          </button>
+          <button
+            type="submit"
+            data-ui="button"
+            className="import-button import-button--primary"
+            disabled={isPending || choice === undefined}
+          >
+            {isPending ? 'Зберігаю…' : 'Підтвердити вибір'}
           </button>
         </div>
       </form>
