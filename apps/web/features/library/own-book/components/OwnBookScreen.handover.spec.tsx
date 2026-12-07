@@ -192,7 +192,7 @@ const backdrop = (): Element => {
   return element
 }
 
-/** The dialog's «×». After a confirmation request the form has its own «Закрити» button too. */
+/** The dialog's «×». After a confirmation request the form has its own «Закрити форму» button too. */
 const crossOf = (dialog: HTMLElement): Element => {
   const element = dialog.querySelector('[data-slot="dialog-close"]')
 

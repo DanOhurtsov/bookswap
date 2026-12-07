@@ -1,11 +1,14 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
+import { LoaderCircleIcon, UsersRoundIcon } from 'lucide-react'
 import { FormStatus } from '@/components/Form/FormStatus'
 import { useContacts } from '@/features/contacts/index.client'
+import type { RequestedGuestLoan } from '../model/guest-loan-form'
 import type { GuestLoanBook } from './GuestLoanBookCard'
 import { GuestLoanDraftForm } from './GuestLoanDraftForm'
+import { GuestLoanRequested } from './GuestLoanRequested'
 
 interface CreateGuestLoanFormProps {
   copyId: string
@@ -18,7 +21,7 @@ interface CreateGuestLoanFormProps {
   onPendingChange?: (pending: boolean) => void
   /**
    * The confirmation request exists: the copy is already out, though the form stays open to lead to the
-   * guest's link. `onCreated` waits for «Закрити»; this one lets a container reread the copy at once.
+   * guest's link. `onCreated` waits for «Закрити форму»; this one tells the container at once.
    */
   onConfirmationRequested?: () => void
 }
@@ -28,8 +31,8 @@ interface CreateGuestLoanFormProps {
  *
  * Дзеркалить `RecordExistingLoanForm` (10e), лише замість друга — приватний контакт
  * (`ExternalBorrower`). Picks what to show: the contacts as they load, the fields, or — once a
- * confirmation request exists — the way to the guest's link. The request's id lives here, so it
- * outlives the fields it came from.
+ * confirmation request exists — the way to the guest's link. The request lives here, so it outlives
+ * the fields it came from.
  */
 export function CreateGuestLoanForm({
   copyId,
@@ -39,58 +42,65 @@ export function CreateGuestLoanForm({
   onPendingChange,
   onConfirmationRequested,
 }: CreateGuestLoanFormProps) {
-  const { state } = useContacts()
+  const { state, reload } = useContacts()
   /** Створений запит підтвердження: форма лишається, щоб вести власника до видачі посилання. */
-  const [requestedId, setRequestedId] = useState<string>()
+  const [requested, setRequested] = useState<RequestedGuestLoan>()
 
-  if (state.status === 'loading')
-    return <p className="status status--pending">Завантажую контакти…</p>
+  if (state.status === 'loading') {
+    return (
+      <div className="guest-loan-form">
+        <p className="guest-loan-form__loading" role="status">
+          <LoaderCircleIcon aria-hidden="true" className="motion-safe:animate-spin" />
+          Завантажую контакти…
+        </p>
+      </div>
+    )
+  }
 
   if (state.status === 'error') {
     return (
-      <>
+      <div className="guest-loan-form">
         <FormStatus error={new Error(state.message)} />
-        <CancelButton onCancel={onCancel} />
-      </>
+        <FormActions onCancel={onCancel}>
+          <button
+            type="button"
+            data-ui="button"
+            className="guest-loan-button guest-loan-button--primary"
+            onClick={reload}
+          >
+            Спробувати ще раз
+          </button>
+        </FormActions>
+      </div>
     )
   }
 
   if (state.contacts.length === 0) {
     return (
-      <>
-        <p className="empty">
-          Позичити гостю можна лише за наявним контактом. Спершу{' '}
-          <Link href="/contacts">додайте контакт</Link>.
-        </p>
-        <CancelButton onCancel={onCancel} />
-      </>
+      <div className="guest-loan-form">
+        <div className="guest-loan-form__empty">
+          <span className="guest-loan-form__empty-icon" aria-hidden="true">
+            <UsersRoundIcon />
+          </span>
+          <p>
+            Позичити гостю можна лише за наявним контактом. Спершу{' '}
+            <Link href="/contacts">додайте контакт</Link>.
+          </p>
+        </div>
+        <FormActions onCancel={onCancel} />
+      </div>
     )
   }
 
-  if (requestedId !== undefined) {
+  if (requested !== undefined) {
     return (
-      <div className="form">
-        <div className="alert alert--ok" role="status">
-          <p>
-            Запит підтвердження створено. Отримання гостем <strong>ще не підтверджене</strong>, а
-            примірник недоступний для нових позик. Далі видайте гостю посилання.
-          </p>
-        </div>
-        <div className="person__actions">
-          <Link href={`/loans/guest?confirmationId=${encodeURIComponent(requestedId)}`}>
-            Видати посилання гостю
-          </Link>
-          <button
-            type="button"
-            className="button--ghost"
-            onClick={() => {
-              void onCreated()
-            }}
-          >
-            Закрити
-          </button>
-        </div>
-      </div>
+      <GuestLoanRequested
+        title={book.title}
+        requested={requested}
+        onClose={() => {
+          void onCreated()
+        }}
+      />
     )
   }
 
@@ -102,18 +112,22 @@ export function CreateGuestLoanForm({
       onCreated={onCreated}
       onCancel={onCancel}
       {...(onPendingChange === undefined ? {} : { onPendingChange })}
-      onRequested={(confirmationId) => {
-        setRequestedId(confirmationId)
+      onRequested={(next) => {
+        setRequested(next)
         onConfirmationRequested?.()
       }}
     />
   )
 }
 
-function CancelButton({ onCancel }: { onCancel: () => void }) {
+/** The way out of a state without fields, after its own action if it has one. */
+function FormActions({ onCancel, children }: { onCancel: () => void; children?: ReactNode }) {
   return (
-    <button type="button" className="button--ghost" onClick={onCancel}>
-      Скасувати
-    </button>
+    <div className="guest-loan-form__actions">
+      {children}
+      <button type="button" data-ui="button" className="guest-loan-button" onClick={onCancel}>
+        Скасувати
+      </button>
+    </div>
   )
 }

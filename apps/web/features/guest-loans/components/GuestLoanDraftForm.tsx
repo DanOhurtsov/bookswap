@@ -1,15 +1,22 @@
 'use client'
 
-import { useState } from 'react'
-import { TriangleAlertIcon } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { CircleAlertIcon, LoaderCircleIcon, TriangleAlertIcon } from 'lucide-react'
 import { createGuestLoanRequestSchema, type ExternalBorrower } from '@bookswap/shared'
 import { ComboboxField } from '@/components/Form/ComboboxField'
 import { TextField } from '@/components/Form/FormFields'
 import { FormStatus } from '@/components/Form/FormStatus'
 import { ApiRequestError, describeError } from '@/app/lib/api'
-import { validate, type FieldErrors } from '@/app/lib/validation'
+import { validate } from '@/app/lib/validation'
+import { cn } from '@/lib/utils'
 import { createGuestConfirmation } from '../api/guest-confirmation-requests'
 import { createGuestLoan } from '../api/guest-loans-requests'
+import {
+  guestLoanErrorSummary,
+  guestLoanFieldErrors,
+  type GuestLoanFieldErrors,
+  type RequestedGuestLoan,
+} from '../model/guest-loan-form'
 import { GuestLoanBookCard, type GuestLoanBook } from './GuestLoanBookCard'
 
 type GuestLoanDraftFormProps = {
@@ -20,9 +27,12 @@ type GuestLoanDraftFormProps = {
   onCreated: () => Promise<void>
   onCancel: () => void
   onPendingChange?: (pending: boolean) => void
-  /** The confirmation request exists: the parent keeps its id and shows the way to the guest's link. */
-  onRequested: (confirmationId: string) => void
+  /** The confirmation request exists: the parent keeps it and shows the way to the guest's link. */
+  onRequested: (requested: RequestedGuestLoan) => void
 }
+
+/** The two ways to save: at the owner's word (10f.3), or asking the guest to confirm (10i.3). */
+type SaveMode = 'manual' | 'confirmation'
 
 /** Сьогоднішня дата UTC — та сама, що рахує сервер, тож `max` не розходиться з перевіркою. */
 const todayUtc = (): string => new Date().toISOString().slice(0, 10)
@@ -48,16 +58,18 @@ export function GuestLoanDraftForm({
   const [externalBorrowerId, setExternalBorrowerId] = useState('')
   const [handedAt, setHandedAt] = useState('')
   const [dueAt, setDueAt] = useState('')
-  const [errors, setErrors] = useState<FieldErrors>({})
+  const [errors, setErrors] = useState<GuestLoanFieldErrors>({})
   const [failure, setFailure] = useState<unknown>()
-  const [pending, setPending] = useState(false)
+  /** Which of the two saves is in flight: that button shows it, and every button waits. */
+  const [pending, setPending] = useState<SaveMode>()
+  const summary = guestLoanErrorSummary(errors)
 
-  function changePending(next: boolean): void {
+  function changePending(next: SaveMode | undefined): void {
     setPending(next)
-    onPendingChange?.(next)
+    onPendingChange?.(next !== undefined)
   }
 
-  async function submit(mode: 'manual' | 'confirmation'): Promise<void> {
+  async function submit(mode: SaveMode): Promise<void> {
     const result = validate(createGuestLoanRequestSchema, {
       copyId,
       externalBorrowerId,
@@ -66,13 +78,13 @@ export function GuestLoanDraftForm({
     })
 
     if (!result.ok) {
-      setErrors(result.errors)
+      setErrors(guestLoanFieldErrors(result.errors))
       return
     }
 
     setErrors({})
     setFailure(undefined)
-    changePending(true)
+    changePending(mode)
 
     try {
       if (mode === 'manual') {
@@ -81,12 +93,17 @@ export function GuestLoanDraftForm({
       } else {
         const created = await createGuestConfirmation(result.data)
 
-        changePending(false)
-        onRequested(created.confirmation.id)
+        changePending(undefined)
+        onRequested({
+          confirmationId: created.confirmation.id,
+          contactAlias: contacts.find((contact) => contact.id === externalBorrowerId)?.alias ?? '',
+          handedAt: result.data.handedAt,
+          ...(result.data.dueAt === undefined ? {} : { dueAt: result.data.dueAt }),
+        })
       }
     } catch (error) {
       setFailure(error instanceof ApiRequestError ? error : new Error(describeError(error)))
-      changePending(false)
+      changePending(undefined)
     }
   }
 
@@ -149,38 +166,68 @@ export function GuestLoanDraftForm({
         />
       </div>
 
+      {/* Under the fields, next to the buttons: where the eyes are after a press, even in a long sheet. */}
+      {summary !== undefined && (
+        <p className="guest-loan-form__summary" role="alert">
+          <CircleAlertIcon aria-hidden="true" />
+          {summary}
+        </p>
+      )}
+
       <FormStatus error={failure} />
 
       {/* The guest's confirmation leads, as in the canvas; the owner's word alone is the fallback. */}
       <div className="guest-loan-form__actions">
-        <button
-          type="button"
-          data-ui="button"
-          className="guest-loan-button guest-loan-button--primary"
-          disabled={pending}
-          onClick={() => void submit('confirmation')}
+        <SaveButton
+          mode="confirmation"
+          pending={pending}
+          primary
+          onSave={(mode) => void submit(mode)}
         >
           Записати й попросити підтвердження гостя
-        </button>
+        </SaveButton>
+        <SaveButton mode="manual" pending={pending} onSave={(mode) => void submit(mode)}>
+          {pending === 'manual' ? 'Записую…' : 'Записати гостьову позику'}
+        </SaveButton>
         <button
           type="button"
           data-ui="button"
           className="guest-loan-button"
-          disabled={pending}
-          onClick={() => void submit('manual')}
-        >
-          {pending ? 'Записую…' : 'Записати гостьову позику'}
-        </button>
-        <button
-          type="button"
-          data-ui="button"
-          className="guest-loan-button"
-          disabled={pending}
+          disabled={pending !== undefined}
           onClick={onCancel}
         >
           Скасувати
         </button>
       </div>
     </div>
+  )
+}
+
+type SaveButtonProps = {
+  mode: SaveMode
+  pending: SaveMode | undefined
+  primary?: boolean
+  onSave: (mode: SaveMode) => void
+  children: ReactNode
+}
+
+/** One of the two saves: disabled while either runs, the spinner on the one that does (canvas `.is-loading`). */
+function SaveButton({ mode, pending, primary = false, onSave, children }: SaveButtonProps) {
+  const busy = pending === mode
+
+  return (
+    <button
+      type="button"
+      data-ui="button"
+      className={cn('guest-loan-button', primary && 'guest-loan-button--primary')}
+      disabled={pending !== undefined}
+      aria-busy={busy}
+      onClick={() => {
+        onSave(mode)
+      }}
+    >
+      {busy && <LoaderCircleIcon aria-hidden="true" className="motion-safe:animate-spin" />}
+      {children}
+    </button>
   )
 }

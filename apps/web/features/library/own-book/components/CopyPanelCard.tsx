@@ -67,14 +67,14 @@ export function CopyPanelCard({ copyId, book, panel, onHandedOver }: CopyPanelCa
 
   /**
    * The copy is out the moment the request exists, whatever closes the dialog after it (Esc, «×»,
-   * the backdrop or the form's «Закрити»): the page rereads it now, and the form stays for the link.
+   * the backdrop or «Закрити форму»): the page rereads it now, and the form stays for the link.
    */
   function confirmationRequested(): void {
     setRequested(true)
     void onHandedOver()
   }
 
-  // After a confirmation request the form's «Закрити» comes here as `onCreated`: the page is fresh.
+  // After a confirmation request «Закрити форму» comes here as `onCreated`: the page is fresh.
   async function guestCreated(): Promise<void> {
     if (!requested) {
       await handedOver()

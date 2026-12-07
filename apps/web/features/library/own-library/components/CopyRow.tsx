@@ -35,7 +35,8 @@ type CopyRowProps = {
 /**
  * A copy on the shelf and the menu of what can be done with it. The edit form and the two handover
  * forms open in a dialog from that menu, so the card itself carries no buttons. The edit draft and
- * the pending flag live here, above the dialogs, so they do not depend on which one is open.
+ * its pending flag live here, above the dialogs, so they do not depend on which one is open; the
+ * guest loan's dialog keeps its own.
  */
 export function CopyRow({ copy, placement, book, actions, onSaved }: CopyRowProps) {
   const { title } = book
@@ -104,23 +105,75 @@ export function CopyRow({ copy, placement, book, actions, onSaved }: CopyRowProp
         />
       </FormDialog>
 
-      <FormDialog
-        title="Позичити гостю"
+      <GuestLoanDialog
+        copyId={copy.id}
+        book={book}
         open={mode === 'recordGuest'}
-        className="guest-loan-dialog"
         onClose={close}
-      >
-        <CreateGuestLoanForm
-          copyId={copy.id}
-          book={book}
-          onCreated={async () => {
-            close()
-            await onSaved()
-          }}
-          onCancel={close}
-        />
-      </FormDialog>
+        onSaved={onSaved}
+      />
     </RowLayout>
+  )
+}
+
+type GuestLoanDialogProps = {
+  copyId: string
+  book: GuestLoanBook
+  open: boolean
+  onClose: () => void
+  onSaved: () => Promise<void>
+}
+
+/**
+ * The guest loan form in the shelf's dialog. While a save is in flight nothing closes the dialog
+ * (Esc, the backdrop), so its answer never lands in a closed form.
+ *
+ * After a confirmation request the copy is already out, yet the shelf is read again only as the
+ * dialog closes, by whatever means: a reread shows the skeleton, which takes the rows — and this
+ * dialog with the way to the guest's link — away.
+ */
+function GuestLoanDialog({ copyId, book, open, onClose, onSaved }: GuestLoanDialogProps) {
+  const [pending, setPending] = useState(false)
+  /** The guest's confirmation was requested in this opening: the shelf owes one reread. */
+  const [requested, setRequested] = useState(false)
+
+  /** Closes the dialog and rereads the shelf once: a loan was recorded, or a request was made. */
+  async function finish(): Promise<void> {
+    setPending(false)
+    setRequested(false)
+    onClose()
+    await onSaved()
+  }
+
+  function close(): void {
+    if (requested) {
+      void finish()
+      return
+    }
+
+    setPending(false)
+    onClose()
+  }
+
+  return (
+    <FormDialog
+      title="Позичити гостю"
+      open={open}
+      locked={pending}
+      className="guest-loan-dialog"
+      onClose={close}
+    >
+      <CreateGuestLoanForm
+        copyId={copyId}
+        book={book}
+        onCreated={finish}
+        onCancel={close}
+        onPendingChange={setPending}
+        onConfirmationRequested={() => {
+          setRequested(true)
+        }}
+      />
+    </FormDialog>
   )
 }
 

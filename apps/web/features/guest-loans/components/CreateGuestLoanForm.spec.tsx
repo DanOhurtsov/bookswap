@@ -34,6 +34,27 @@ beforeEach(() => {
   mockApiRequest.mockReset()
 })
 
+/** Contacts load at once; every POST waits for `answer`, and is counted per path. */
+function mockPendingPosts() {
+  const posts: string[] = []
+  let answer: (value: unknown) => void = () => undefined
+
+  mockApiRequest.mockImplementation((path: string, options?: { method?: string }) => {
+    if (path === '/me/external-borrowers') return Promise.resolve({ contacts: [CONTACT] })
+    if (options?.method === 'POST') {
+      posts.push(path)
+
+      return new Promise((resolve) => {
+        answer = resolve
+      })
+    }
+
+    return Promise.reject(new Error(`unexpected ${path}`))
+  })
+
+  return { posts, answer: (value: unknown) => answer(value) }
+}
+
 /** Text inside a decorative, `aria-hidden` part (the drawn cover) — not what the form says. */
 const VISUAL_ONLY = '[aria-hidden="true"], [aria-hidden="true"] *'
 
@@ -63,6 +84,17 @@ describe('CreateGuestLoanForm (Stage 10, 10f.3)', () => {
     expect(screen.getByText('Завантажую контакти…')).toBeInTheDocument()
   })
 
+  it('loading: статус оголошується, полів і кнопок запису ще нема', () => {
+    mockApiRequest.mockReturnValue(new Promise(() => undefined))
+    setup()
+
+    expect(screen.getByRole('status')).toHaveTextContent('Завантажую контакти…')
+    expect(screen.queryByRole('combobox', { name: 'Кому віддали' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Записати гостьову позику' }),
+    ).not.toBeInTheDocument()
+  })
+
   it('error: помилка завантаження контактів і можливість скасувати', async () => {
     mockApiRequest.mockRejectedValue(
       new ApiRequestError(500, { code: 'INTERNAL_ERROR', message: 'Збій сервера' }),
@@ -75,6 +107,25 @@ describe('CreateGuestLoanForm (Stage 10, 10f.3)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
 
     expect(onCancel).toHaveBeenCalled()
+  })
+
+  it('error: «Спробувати ще раз» знову читає контакти й показує форму', async () => {
+    mockApiRequest.mockRejectedValueOnce(
+      new ApiRequestError(500, { code: 'INTERNAL_ERROR', message: 'Збій сервера' }),
+    )
+    mockApiRequest.mockResolvedValueOnce({ contacts: [CONTACT] })
+
+    const { onCancel } = setup()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Спробувати ще раз' }))
+
+    expect(await screen.findByRole('combobox', { name: 'Кому віддали' })).toBeInTheDocument()
+    expect(screen.queryByText(/Збій/)).not.toBeInTheDocument()
+    expect(mockApiRequest.mock.calls.map(([path]) => path)).toEqual([
+      '/me/external-borrowers',
+      '/me/external-borrowers',
+    ])
+    expect(onCancel).not.toHaveBeenCalled()
   })
 
   it('empty: без контактів пояснює, що позичити гостю можна лише за наявним контактом', async () => {
@@ -183,6 +234,102 @@ describe('CreateGuestLoanForm (Stage 10, 10f.3)', () => {
 
     expect(mockApiRequest).not.toHaveBeenCalledWith('/loans/guest', expect.anything())
     expect(screen.getAllByRole('alert').length).toBeGreaterThan(0)
+  })
+
+  it('валідація: повідомлення українською під полями і підсумок «Перевірте 2 поля»', async () => {
+    mockContacts([CONTACT])
+    setup()
+    await userEvent.click(await screen.findByRole('button', { name: 'Записати гостьову позику' }))
+
+    expect(screen.getByText('Перевірте 2 поля')).toHaveAttribute('role', 'alert')
+    expect(screen.getByRole('combobox', { name: 'Кому віддали' })).toHaveAccessibleDescription(
+      'Виберіть контакт',
+    )
+    expect(screen.getByLabelText('Коли віддали')).toHaveAccessibleDescription(
+      'Фактична дата передачі, не в майбутньому. Вкажіть дату передачі',
+    )
+    expect(screen.queryByText(/Too small|Invalid/)).not.toBeInTheDocument()
+  })
+
+  it('валідація: строк раніше дати передачі показано під «Повернути до», запит не надсилається', async () => {
+    mockContacts([CONTACT])
+    setup()
+
+    await chooseOption(userEvent, 'Кому віддали', 'Синтетичний Гість')
+    await userEvent.type(screen.getByLabelText('Коли віддали'), '2026-09-10')
+    await userEvent.type(screen.getByLabelText('Повернути до'), '2026-09-01')
+    await userEvent.click(screen.getByRole('button', { name: 'Записати гостьову позику' }))
+
+    expect(screen.getByLabelText('Повернути до')).toHaveAccessibleDescription(
+      'Необов’язково. Не раніше дати передачі. Строк повернення не може бути раніше дати передачі',
+    )
+    expect(screen.getByText('Перевірте 1 поле')).toBeInTheDocument()
+    expect(mockApiRequest).not.toHaveBeenCalledWith('/loans/guest', expect.anything())
+  })
+
+  it('валідація: виправлене поле прибирає підсумок при наступному надсиланні', async () => {
+    mockContacts([CONTACT])
+    setup()
+    await userEvent.click(await screen.findByRole('button', { name: 'Записати гостьову позику' }))
+    await chooseOption(userEvent, 'Кому віддали', 'Синтетичний Гість')
+    await userEvent.click(screen.getByRole('button', { name: 'Записати гостьову позику' }))
+
+    expect(screen.getByText('Перевірте 1 поле')).toBeInTheDocument()
+    expect(screen.queryByText('Виберіть контакт')).not.toBeInTheDocument()
+  })
+
+  it('повторний клік під час надсилання не створює другого запиту; кнопки чекають на відповідь', async () => {
+    const pending = mockPendingPosts()
+
+    setup()
+    await chooseOption(userEvent, 'Кому віддали', 'Синтетичний Гість')
+    await userEvent.type(screen.getByLabelText('Коли віддали'), '2026-09-01')
+
+    const manual = screen.getByRole('button', { name: 'Записати гостьову позику' })
+
+    await userEvent.dblClick(manual)
+
+    const busy = screen.getByRole('button', { name: 'Записую…' })
+
+    expect(busy).toBeDisabled()
+    expect(busy).toHaveAttribute('aria-busy', 'true')
+
+    const ask = screen.getByRole('button', { name: 'Записати й попросити підтвердження гостя' })
+
+    expect(ask).toBeDisabled()
+    expect(ask).toHaveAttribute('aria-busy', 'false')
+    expect(screen.getByRole('button', { name: 'Скасувати' })).toBeDisabled()
+
+    await userEvent.click(ask)
+
+    expect(pending.posts).toEqual(['/loans/guest'])
+
+    pending.answer({ loan: { id: 'loan-1' } })
+  })
+
+  it('повторний клік на запит підтвердження теж дає один запит; спінер — на ньому, не на ручному записі', async () => {
+    const pending = mockPendingPosts()
+
+    setup()
+    await chooseOption(userEvent, 'Кому віддали', 'Синтетичний Гість')
+    await userEvent.type(screen.getByLabelText('Коли віддали'), '2026-09-01')
+
+    const ask = screen.getByRole('button', { name: 'Записати й попросити підтвердження гостя' })
+
+    await userEvent.dblClick(ask)
+
+    expect(ask).toBeDisabled()
+    expect(ask).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByRole('button', { name: 'Записати гостьову позику' })).toHaveAttribute(
+      'aria-busy',
+      'false',
+    )
+    expect(pending.posts).toEqual(['/guest-loan-confirmations'])
+
+    pending.answer({ confirmation: { id: 'conf-new' } })
+
+    expect(await screen.findByText('Запит підтвердження створено')).toBeInTheDocument()
+    expect(pending.posts).toEqual(['/guest-loan-confirmations'])
   })
 
   it('success: POST /loans/guest з обраним контактом і датами, потім onCreated', async () => {
@@ -323,9 +470,36 @@ describe('CreateGuestLoanForm (Stage 10, 10f.3)', () => {
       )
       expect(onCreated).not.toHaveBeenCalled()
 
-      await userEvent.click(screen.getByRole('button', { name: 'Закрити' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Закрити форму' }))
 
       expect(onCreated).toHaveBeenCalled()
+    })
+
+    it('після створення: що записано, «Чекає підтвердження», фокус на заголовку', async () => {
+      const pending = mockPendingPosts()
+
+      setup()
+      await fill()
+      await userEvent.type(screen.getByLabelText('Повернути до'), '2026-09-30')
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Записати й попросити підтвердження гостя' }),
+      )
+      pending.answer({ confirmation: { id: 'conf-new' } })
+
+      const heading = await screen.findByRole('heading', { name: 'Запит підтвердження створено' })
+
+      expect(heading).toHaveFocus()
+      expect(screen.getByRole('status')).toHaveTextContent('Чекає підтвердження')
+      // getByText collapses the line's no-break spaces into plain ones, as any whitespace.
+      expect(
+        screen.getByText(
+          '«Синтетична книжка» · Синтетичний Гість. Віддали 1 вересня 2026 р., повернути до 30 вересня 2026 р.',
+        ),
+      ).toBeInTheDocument()
+      // The fields are gone: the request is made, nothing here can send it again.
+      expect(
+        screen.queryByRole('button', { name: 'Записати й попросити підтвердження гостя' }),
+      ).not.toBeInTheDocument()
     })
 
     it('валідація спільна: без контакту й дати запит підтвердження не надсилається', async () => {
