@@ -75,15 +75,21 @@ jest.mock('@/features/reading-status/index.client', () => ({
 jest.mock('@/features/guest-loans/index.client', () => ({
   CreateGuestLoanForm: ({
     copyId,
+    book,
     onCreated,
     onCancel,
   }: {
     copyId: string
+    book: { coverId: string; coverUrl: string | null; title: string; authors: string }
     onCreated: () => Promise<void>
     onCancel: () => void
   }) => (
     <div>
       <p>форма гостя {copyId}</p>
+      <p>
+        книжка гостя: {book.title} · {book.authors} · {book.coverId} ·{' '}
+        {book.coverUrl ?? 'без обкладинки'}
+      </p>
       <button type="button" onClick={() => void onCreated()}>
         заглушка: створено
       </button>
@@ -992,6 +998,20 @@ describe('рядок примірника: дії', () => {
     await waitFor(() => {
       expect(sent()).toEqual(['GET /me/library', 'GET /me/library'])
     })
+  })
+
+  it('«Позичити гостю»: форма отримує книжку цього примірника — назву, авторів і обкладинку видання', async () => {
+    mockSession = { ...mockSession, features: { guestLoans: true } }
+    serve({ 'GET /me/library': () => shelfOf(ownCopy('copy-1')) })
+
+    renderShelf()
+    await choose('Позичити гостю')
+
+    expect(
+      within(screen.getByRole('dialog', { name: 'Позичити гостю' })).getByText(
+        'книжка гостя: Шантарам · Ґреґорі Робертс · edition-1 · без обкладинки',
+      ),
+    ).toBeInTheDocument()
   })
 })
 

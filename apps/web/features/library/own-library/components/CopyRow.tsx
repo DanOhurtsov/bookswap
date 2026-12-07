@@ -2,8 +2,9 @@
 
 import { useState, type ReactNode } from 'react'
 import type { OwnCopy } from '@bookswap/shared'
-import { CreateGuestLoanForm } from '@/features/guest-loans/index.client'
+import { CreateGuestLoanForm, type GuestLoanBook } from '@/features/guest-loans/index.client'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { cn } from '@/lib/utils'
 import { nextOwnerStatus } from '../model/copy-rules'
 import { ARCHIVED_PLACE, ownCopyPlace, type ShelfPlace } from '../model/shelf-view'
 import { useCopyDraft } from '../model/use-copy-draft'
@@ -25,8 +26,8 @@ export type CopyPlacement = { kind: 'corner' } | { kind: 'row'; number: number; 
 type CopyRowProps = {
   copy: OwnCopy
   placement: CopyPlacement
-  /** The title of the book, for naming the row's menu. */
-  title: string
+  /** The copy's book: its title names the row's menu, and the guest loan form shows it as chosen. */
+  book: GuestLoanBook
   actions: ShelfActions
   onSaved: () => Promise<void>
 }
@@ -36,7 +37,8 @@ type CopyRowProps = {
  * forms open in a dialog from that menu, so the card itself carries no buttons. The edit draft and
  * the pending flag live here, above the dialogs, so they do not depend on which one is open.
  */
-export function CopyRow({ copy, placement, title, actions, onSaved }: CopyRowProps) {
+export function CopyRow({ copy, placement, book, actions, onSaved }: CopyRowProps) {
+  const { title } = book
   const [mode, setMode] = useState<CopyRowMode>('idle')
   const draft = useCopyDraft(copy)
   const update = useCopyUpdate({ copyId: copy.id, onSaved, onFailure: actions.reportFailure })
@@ -102,9 +104,15 @@ export function CopyRow({ copy, placement, title, actions, onSaved }: CopyRowPro
         />
       </FormDialog>
 
-      <FormDialog title="Позичити гостю" open={mode === 'recordGuest'} onClose={close}>
+      <FormDialog
+        title="Позичити гостю"
+        open={mode === 'recordGuest'}
+        className="guest-loan-dialog"
+        onClose={close}
+      >
         <CreateGuestLoanForm
           copyId={copy.id}
+          book={book}
           onCreated={async () => {
             close()
             await onSaved()
@@ -183,11 +191,20 @@ type FormDialogProps = {
   open: boolean
   /** The form has a request in flight: the dialog stays until it is over. */
   locked?: boolean
+  /** A form's own look for its dialog, on top of the shared one. */
+  className?: string
   onClose: () => void
   children: ReactNode
 }
 
-function FormDialog({ title, open, locked = false, onClose, children }: FormDialogProps) {
+function FormDialog({
+  title,
+  open,
+  locked = false,
+  className,
+  onClose,
+  children,
+}: FormDialogProps) {
   return (
     <Dialog
       open={open}
@@ -195,7 +212,7 @@ function FormDialog({ title, open, locked = false, onClose, children }: FormDial
         if (!next && !locked) onClose()
       }}
     >
-      <DialogContent showCloseButton={false} className="sm:max-w-md">
+      <DialogContent showCloseButton={false} className={cn('sm:max-w-md', className)}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>

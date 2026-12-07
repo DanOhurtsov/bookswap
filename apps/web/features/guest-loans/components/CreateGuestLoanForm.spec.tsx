@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 
 import '@testing-library/jest-dom'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ApiRequestError } from '@/app/lib/api'
 import { chooseOption } from '@/components/Form/test-choose-option'
@@ -34,11 +34,23 @@ beforeEach(() => {
   mockApiRequest.mockReset()
 })
 
+/** Text inside a decorative, `aria-hidden` part (the drawn cover) — not what the form says. */
+const VISUAL_ONLY = '[aria-hidden="true"], [aria-hidden="true"] *'
+
+const BOOK = {
+  coverId: 'edition-1',
+  coverUrl: null,
+  title: 'Синтетична книжка',
+  authors: 'Тестовий Автор',
+}
+
 function setup() {
   const onCreated = jest.fn().mockResolvedValue(undefined)
   const onCancel = jest.fn()
 
-  render(<CreateGuestLoanForm copyId="copy-1" onCreated={onCreated} onCancel={onCancel} />)
+  render(
+    <CreateGuestLoanForm copyId="copy-1" book={BOOK} onCreated={onCreated} onCancel={onCancel} />,
+  )
 
   return { onCreated, onCancel }
 }
@@ -89,6 +101,79 @@ describe('CreateGuestLoanForm (Stage 10, 10f.3)', () => {
       'max',
       new Date().toISOString().slice(0, 10),
     )
+  })
+
+  it('показує вже вибрану книжку примірника: назву й автора, без вибору іншої', async () => {
+    mockContacts([CONTACT])
+    setup()
+
+    const book = await screen.findByRole('group', { name: 'Книжка' })
+
+    // The drawn cover repeats the title, hidden from assistive tech: only the card's text counts.
+    expect(within(book).getByText('Синтетична книжка', { ignore: VISUAL_ONLY })).toBeVisible()
+    expect(within(book).getByText('Тестовий Автор', { ignore: VISUAL_ONLY })).toBeVisible()
+    expect(within(book).queryByRole('radio')).not.toBeInTheDocument()
+    expect(within(book).queryByRole('searchbox')).not.toBeInTheDocument()
+  })
+
+  it('поля форми: контакт за пошуком, фактична дата передачі й необов’язкова дата повернення', async () => {
+    mockContacts([CONTACT])
+    setup()
+
+    expect(await screen.findByRole('combobox', { name: 'Кому віддали' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Коли віддали')).toHaveAttribute('type', 'date')
+    expect(screen.getByLabelText('Повернути до')).toHaveAttribute('type', 'date')
+    expect(screen.getByText('Фактична дата передачі, не в майбутньому.')).toBeInTheDocument()
+    expect(screen.getByText('Необов’язково. Не раніше дати передачі.')).toBeInTheDocument()
+  })
+
+  it('основна дія — запит підтвердження гостя; запис зі слів власника другорядний', async () => {
+    mockContacts([CONTACT])
+    setup()
+
+    await screen.findByRole('combobox', { name: 'Кому віддали' })
+
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Записати й попросити підтвердження гостя',
+      'Записати гостьову позику',
+      'Скасувати',
+    ])
+  })
+
+  it('контакти з однаковим alias розрізняються за id: у запит іде id обраного', async () => {
+    mockApiRequest.mockImplementation((path: string, options?: { method?: string }) => {
+      if (path === '/me/external-borrowers') {
+        return Promise.resolve({
+          contacts: [CONTACT, { ...CONTACT, id: 'contact-2' }],
+        })
+      }
+      if (path === '/loans/guest' && options?.method === 'POST') {
+        return Promise.resolve({ loan: { id: 'loan-1' } })
+      }
+
+      return Promise.reject(new Error(`unexpected ${path}`))
+    })
+
+    setup()
+
+    await userEvent.click(await screen.findByRole('combobox', { name: 'Кому віддали' }))
+
+    const options = await screen.findAllByRole('option', { name: 'Синтетичний Гість' })
+
+    expect(options).toHaveLength(2)
+
+    await userEvent.click(options[1] as HTMLElement)
+    await userEvent.type(screen.getByLabelText('Коли віддали'), '2026-09-01')
+    await userEvent.click(screen.getByRole('button', { name: 'Записати гостьову позику' }))
+
+    await waitFor(() => {
+      expect(mockApiRequest).toHaveBeenCalledWith(
+        '/loans/guest',
+        expect.objectContaining({
+          body: expect.objectContaining({ externalBorrowerId: 'contact-2' }) as unknown,
+        }),
+      )
+    })
   })
 
   it('валідація: без контакту й дати запит не надсилається', async () => {
