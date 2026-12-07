@@ -75,20 +75,46 @@ jest.mock('@/features/reading-status/index.client', () => ({
 jest.mock('@/features/guest-loans/index.client', () => ({
   CreateGuestLoanForm: ({
     copyId,
+    book,
     onCreated,
     onCancel,
+    onPendingChange,
+    onConfirmationRequested,
   }: {
     copyId: string
+    book: { coverId: string; coverUrl: string | null; title: string; authors: string }
     onCreated: () => Promise<void>
     onCancel: () => void
+    onPendingChange?: (pending: boolean) => void
+    onConfirmationRequested?: () => void
   }) => (
     <div>
       <p>форма гостя {copyId}</p>
+      <p>
+        книжка гостя: {book.title} · {book.authors} · {book.coverId} ·{' '}
+        {book.coverUrl ?? 'без обкладинки'}
+      </p>
       <button type="button" onClick={() => void onCreated()}>
         заглушка: створено
       </button>
       <button type="button" onClick={onCancel}>
         заглушка: скасувати гостя
+      </button>
+      <button type="button" onClick={() => onPendingChange?.(true)}>
+        заглушка: надсилаю
+      </button>
+      <button type="button" onClick={() => onPendingChange?.(false)}>
+        заглушка: відмова
+      </button>
+      {/* As the real form answers a confirmation request: not pending, then the request. */}
+      <button
+        type="button"
+        onClick={() => {
+          onPendingChange?.(false)
+          onConfirmationRequested?.()
+        }}
+      >
+        заглушка: запит підтвердження
       </button>
     </div>
   ),
@@ -992,6 +1018,104 @@ describe('рядок примірника: дії', () => {
     await waitFor(() => {
       expect(sent()).toEqual(['GET /me/library', 'GET /me/library'])
     })
+  })
+
+  it('«Позичити гостю»: форма отримує книжку цього примірника — назву, авторів і обкладинку видання', async () => {
+    mockSession = { ...mockSession, features: { guestLoans: true } }
+    serve({ 'GET /me/library': () => shelfOf(ownCopy('copy-1')) })
+
+    renderShelf()
+    await choose('Позичити гостю')
+
+    expect(
+      within(screen.getByRole('dialog', { name: 'Позичити гостю' })).getByText(
+        'книжка гостя: Шантарам · Ґреґорі Робертс · edition-1 · без обкладинки',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  /** The shelf dialog has no «×»: Esc and a press on the backdrop are its other ways out. */
+  const closeWays = [
+    ['Esc', () => userEvent.keyboard('{Escape}')],
+    [
+      'клік поза вікном',
+      () => {
+        const backdrop = document.querySelector('[data-slot="dialog-overlay"]')
+
+        if (backdrop === null) throw new Error('no dialog backdrop')
+
+        return userEvent.click(backdrop)
+      },
+    ],
+  ] as const
+
+  it.each(closeWays)(
+    '«Позичити гостю»: поки форма надсилає, %s не закриває вікно; після відмови — закриває без перечитування',
+    async (_way, close) => {
+      mockSession = { ...mockSession, features: { guestLoans: true } }
+      serve({ 'GET /me/library': () => shelfOf(ownCopy('copy-1')) })
+
+      renderShelf()
+      await choose('Позичити гостю')
+      await userEvent.click(button('заглушка: надсилаю'))
+      await close()
+
+      expect(screen.getByRole('dialog', { name: 'Позичити гостю' })).toBeInTheDocument()
+
+      await userEvent.click(button('заглушка: відмова'))
+      await close()
+
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      })
+      expect(sent()).toEqual(['GET /me/library'])
+    },
+  )
+
+  it.each(closeWays)(
+    '«Позичити гостю»: після запиту підтвердження вікно лишається з формою, а %s закриває його й перечитує полицю один раз',
+    async (_way, close) => {
+      mockSession = { ...mockSession, features: { guestLoans: true } }
+      serve({ 'GET /me/library': () => shelfOf(ownCopy('copy-1')) })
+
+      renderShelf()
+      await choose('Позичити гостю')
+      await userEvent.click(button('заглушка: запит підтвердження'))
+
+      // A reread would draw the skeleton and take the dialog with the guest's link away.
+      expect(screen.getByText('форма гостя copy-1')).toBeInTheDocument()
+      expect(sent()).toEqual(['GET /me/library'])
+
+      await close()
+
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      })
+      await waitFor(() => {
+        expect(sent()).toEqual(['GET /me/library', 'GET /me/library'])
+      })
+      await screen.findByRole('button', { name: MENU_TRIGGER })
+      expect(sent()).toEqual(['GET /me/library', 'GET /me/library'])
+    },
+  )
+
+  it('«Позичити гостю»: після запиту підтвердження «Закрити форму» (onCreated) теж перечитує полицю один раз', async () => {
+    mockSession = { ...mockSession, features: { guestLoans: true } }
+    serve({ 'GET /me/library': () => shelfOf(ownCopy('copy-1')) })
+
+    renderShelf()
+    await choose('Позичити гостю')
+    await userEvent.click(button('заглушка: запит підтвердження'))
+    await userEvent.click(button('заглушка: створено'))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(sent()).toEqual(['GET /me/library', 'GET /me/library'])
+    })
+    await screen.findByRole('button', { name: MENU_TRIGGER })
+    expect(sent()).toEqual(['GET /me/library', 'GET /me/library'])
   })
 })
 

@@ -180,7 +180,17 @@ function OwnBookPage({ entryId, data, book, guestLoans }: OwnBookPageProps) {
       <div className="own-book-layout">
         <div className="own-book-layout__main">
           <div className="own-book-layout__panel">
-            <CopyPanelCard copyId={entryId} panel={panel} onHandedOver={book.refresh} />
+            <CopyPanelCard
+              copyId={entryId}
+              book={{
+                coverId: view.coverBookId,
+                coverUrl: view.coverUrl,
+                title: view.title,
+                authors: view.authorNames,
+              }}
+              panel={panel}
+              onHandedOver={book.refresh}
+            />
           </div>
           <div className="own-book-layout__reading">
             {/* The work's status (one for every copy): the same card as on `/works/:id`. */}

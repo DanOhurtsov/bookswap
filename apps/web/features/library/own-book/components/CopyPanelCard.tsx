@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { ArrowUpRightIcon, BellIcon, CalendarIcon, CircleAlertIcon, HouseIcon } from 'lucide-react'
 import { useToastManager } from '@/components/ui/toast'
-import { CreateGuestLoanForm } from '@/features/guest-loans/index.client'
+import { CreateGuestLoanForm, type GuestLoanBook } from '@/features/guest-loans/index.client'
 import { RecordExistingLoanForm } from '@/features/library/own-library/index.client'
 import type { CopyPanel, PanelAction, PanelTone } from '../model/copy-panel'
 import { OwnBookDialog } from './OwnBookDialog'
@@ -26,6 +26,8 @@ const HANDOVER_TITLE: Readonly<Record<Handover, string>> = {
 
 type CopyPanelCardProps = {
   copyId: string
+  /** The copy's book, for the guest loan form to show as chosen. */
+  book: GuestLoanBook
   panel: CopyPanel
   /** A loan was recorded or a guest's confirmation requested: the copy and its history are read again. */
   onHandedOver: () => Promise<void>
@@ -38,7 +40,7 @@ type CopyPanelCardProps = {
  * While a form's request is in flight the dialog cannot be closed by any means (Esc, «×», the
  * backdrop), so an answer never lands in a closed form and is never missed by the page.
  */
-export function CopyPanelCard({ copyId, panel, onHandedOver }: CopyPanelCardProps) {
+export function CopyPanelCard({ copyId, book, panel, onHandedOver }: CopyPanelCardProps) {
   const [handover, setHandover] = useState<Handover>()
   const [pending, setPending] = useState(false)
   /** The guest's confirmation was requested in this opening, and the page has already reread the copy. */
@@ -65,14 +67,14 @@ export function CopyPanelCard({ copyId, panel, onHandedOver }: CopyPanelCardProp
 
   /**
    * The copy is out the moment the request exists, whatever closes the dialog after it (Esc, «×»,
-   * the backdrop or the form's «Закрити»): the page rereads it now, and the form stays for the link.
+   * the backdrop or «Закрити форму»): the page rereads it now, and the form stays for the link.
    */
   function confirmationRequested(): void {
     setRequested(true)
     void onHandedOver()
   }
 
-  // After a confirmation request the form's «Закрити» comes here as `onCreated`: the page is fresh.
+  // After a confirmation request «Закрити форму» comes here as `onCreated`: the page is fresh.
   async function guestCreated(): Promise<void> {
     if (!requested) {
       await handedOver()
@@ -119,6 +121,7 @@ export function CopyPanelCard({ copyId, panel, onHandedOver }: CopyPanelCardProp
         {handover === 'guest' && (
           <CreateGuestLoanForm
             copyId={copyId}
+            book={book}
             onCreated={guestCreated}
             onCancel={close}
             onPendingChange={setPending}

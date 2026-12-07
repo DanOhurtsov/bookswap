@@ -117,6 +117,12 @@ type OwnGroupCardProps = {
 function OwnGroupCard({ group, view, actions, onSaved }: OwnGroupCardProps) {
   const archived = view === 'archive'
   const places = group.copies.map((copy) => (archived ? ARCHIVED_PLACE : ownCopyPlace(copy)))
+  const book = {
+    coverId: group.edition.id,
+    coverUrl: group.edition.coverUrl,
+    title: group.work.title,
+    authors: group.authors.map((author) => author.name).join(', '),
+  }
   const rows = group.copies.map((copy, index) => {
     const placement = placementOf(group, index, copy.id)
 
@@ -133,7 +139,7 @@ function OwnGroupCard({ group, view, actions, onSaved }: OwnGroupCardProps) {
         key={copy.id}
         copy={copy}
         placement={placement}
-        title={group.work.title}
+        book={book}
         actions={actions}
         onSaved={onSaved}
       />

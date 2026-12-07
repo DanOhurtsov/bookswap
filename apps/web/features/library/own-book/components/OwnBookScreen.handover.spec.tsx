@@ -192,7 +192,7 @@ const backdrop = (): Element => {
   return element
 }
 
-/** The dialog's «×». After a confirmation request the form has its own «Закрити» button too. */
+/** The dialog's «×». After a confirmation request the form has its own «Закрити форму» button too. */
 const crossOf = (dialog: HTMLElement): Element => {
   const element = dialog.querySelector('[data-slot="dialog-close"]')
 
@@ -243,6 +243,23 @@ beforeEach(() => {
       features: { guestLoans: true },
     },
     reload: jest.fn(),
+  })
+})
+
+describe('OwnBookScreen: the guest loan form', () => {
+  it('shows the copy’s own book as already chosen', async () => {
+    const user = userEvent.setup()
+
+    renderScreen()
+    await user.click(await screen.findByRole('button', { name: 'Позичити гостю' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Позичити гостю' })
+    const book = await within(dialog).findByRole('group', { name: 'Книжка' })
+    // The drawn cover repeats the title, hidden from assistive tech: only the card's text counts.
+    const visualOnly = '[aria-hidden="true"], [aria-hidden="true"] *'
+
+    expect(within(book).getByText('Кобзар', { ignore: visualOnly })).toBeVisible()
+    expect(within(book).getByText('Тарас Шевченко', { ignore: visualOnly })).toBeVisible()
   })
 })
 
