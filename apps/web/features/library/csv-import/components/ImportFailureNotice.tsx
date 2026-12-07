@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { CircleAlertIcon } from 'lucide-react'
 import { LoginLink } from '@/app/lib/use-login-redirect'
 import type { ImportFailure } from '../model/import-draft-state'
 
@@ -23,26 +24,29 @@ export function ImportFailureNotice({ failure, onRetry }: ImportFailureNoticePro
   const { title, hint, canRetry } = describe(failure)
 
   return (
-    <div className="alert alert--error" role="alert">
-      <p>{title}</p>
-      {hint !== undefined && <p>{hint}</p>}
+    <div className="import-alert import-alert--error" role="alert">
+      <CircleAlertIcon aria-hidden="true" className="import-alert__icon" />
+      <div className="import-alert__body">
+        <p className="import-alert__title">{title}</p>
+        {hint !== undefined && <p>{hint}</p>}
 
-      <div className="import-actions">
-        {failure.kind === 'expired' || failure.kind === 'not-found' ? (
-          <Link className="import-action import-action--link" href="/library/imports">
-            Надіслати файл ще раз
-          </Link>
-        ) : null}
+        <div className="import-alert__actions">
+          {failure.kind === 'expired' || failure.kind === 'not-found' ? (
+            <Link className="import-button import-button--primary" href="/library/imports">
+              Надіслати файл ще раз
+            </Link>
+          ) : null}
 
-        {failure.kind === 'unauthorized' && (
-          <LoginLink className="import-action import-action--link">Увійти</LoginLink>
-        )}
+          {failure.kind === 'unauthorized' && (
+            <LoginLink className="import-button import-button--primary">Увійти</LoginLink>
+          )}
 
-        {canRetry && onRetry !== undefined && (
-          <button type="button" className="import-action button--ghost" onClick={onRetry}>
-            Спробувати ще раз
-          </button>
-        )}
+          {canRetry && onRetry !== undefined && (
+            <button type="button" data-ui="button" className="import-button" onClick={onRetry}>
+              Спробувати ще раз
+            </button>
+          )}
+        </div>
       </div>
     </div>
   )

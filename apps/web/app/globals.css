@@ -996,36 +996,581 @@ a:focus-visible > .link-underline {
   }
 }
 
+/* --- Імпорт бібліотеки: сторінка й файл (canvas «Imports Page upd») ------------------------- */
+/*
+ * `/library/imports` and its review `/library/imports/[id]`: one column, the canvas head, steps and
+ * cards. The colours are the canvas palette — `.canvas-theme` on the <main> switches it on, dark
+ * theme included. Every <button> carries `data-ui="button"`, so the legacy button look stays out.
+ * Mobile first: a phone gets one column; `48rem` brings the tablet layout, `64rem` the desktop one.
+ */
+.import-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: min(968px, var(--page-max-width));
+  padding-block: 16px 40px;
+  color: var(--canvas-text);
+}
+
+@media (min-width: 48rem) {
+  .import-page {
+    padding-block: 24px 72px;
+  }
+}
+
+.import-trail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--canvas-muted);
+  font-size: 15px;
+}
+
+.import-trail__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-left: -4px;
+  padding: 0 10px 0 4px;
+  border-radius: 8px;
+  color: var(--canvas-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.import-trail__back:hover {
+  background: var(--canvas-subtle);
+  color: var(--canvas-accent-hover);
+}
+
+.import-trail__back > svg {
+  width: 20px;
+  height: 20px;
+}
+
+.import-trail__sep {
+  color: var(--canvas-field-hover-border);
+}
+
+.import-trail__link {
+  color: var(--canvas-muted);
+  text-decoration: none;
+}
+
+.import-trail__link:hover {
+  color: var(--canvas-text);
+  text-decoration: underline;
+}
+
+.import-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+
+.import-head__text {
+  min-width: 0;
+}
+
+.import-head h1 {
+  margin: 0;
+  font-size: 26px;
+  line-height: 34px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.import-head p {
+  margin: 6px 0 0;
+  color: var(--canvas-muted);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+@media (min-width: 48rem) {
+  .import-head h1 {
+    font-size: 36px;
+    line-height: 44px;
+  }
+}
+
+/* The numbered steps from a tablet up; «Крок 1 з 2 · Файл» over a bar on a phone. */
+.import-steps {
+  display: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-steps__step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--canvas-muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.import-steps__step + .import-steps__step::before {
+  content: '';
+  width: 28px;
+  height: 1.5px;
+  background: var(--canvas-field-border);
+}
+
+.import-steps__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 1.5px solid var(--canvas-field-border);
+  border-radius: 9999px;
+  font-size: 13px;
+}
+
+.import-steps__mark > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.import-steps__step.is-current {
+  color: var(--canvas-text);
+}
+
+.import-steps__step.is-current .import-steps__mark {
+  border-color: var(--canvas-cta-bg);
+  background: var(--canvas-cta-bg);
+  color: var(--canvas-on-cta);
+}
+
+.import-steps__step.is-done {
+  color: var(--canvas-accent);
+}
+
+.import-steps__step.is-done .import-steps__mark {
+  border-color: color-mix(in srgb, var(--canvas-accent) 30%, var(--canvas-accent-subtle));
+  background: var(--canvas-accent-subtle);
+  color: var(--canvas-accent);
+}
+
+.import-steps-compact {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.import-steps-compact p {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.import-steps-compact__bar {
+  position: relative;
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: var(--canvas-border);
+}
+
+.import-steps-compact__bar::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--canvas-cta-bg);
+}
+
+.import-steps-compact__bar--file::after {
+  width: 50%;
+}
+
+.import-steps-compact__bar--review::after {
+  width: 100%;
+}
+
+@media (min-width: 48rem) {
+  .import-steps {
+    display: flex;
+  }
+
+  .import-steps-compact {
+    display: none;
+  }
+}
+
+/* A white canvas card: the file step, the summary cards, the rows, the result. */
+.import-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid var(--canvas-border);
+  border-radius: 12px;
+  background: var(--canvas-surface);
+  box-shadow: var(--canvas-card-shadow);
+}
+
+@media (min-width: 48rem) {
+  .import-card {
+    padding: 24px;
+  }
+}
+
+/* The canvas `.btn`, `.btn-primary` and `.btn-sm`: for links, labels and buttons alike. */
+.import-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--canvas-field-border);
+  border-radius: 8px;
+  background: var(--canvas-surface);
+  color: var(--canvas-text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+
+.import-button:hover {
+  border-color: var(--canvas-field-hover-border);
+  background: var(--canvas-subtle);
+  color: var(--canvas-text);
+}
+
+.import-button:focus-visible {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: 2px;
+}
+
+.import-button > svg {
+  width: 18px;
+  height: 18px;
+}
+
+.import-button--primary {
+  border-color: transparent;
+  background: var(--canvas-cta-bg);
+  color: var(--canvas-on-cta);
+}
+
+.import-button--primary:hover {
+  border-color: transparent;
+  background: var(--canvas-cta-hover);
+  color: var(--canvas-on-cta);
+}
+
+.import-button:disabled,
+.import-button:disabled:hover {
+  border-color: var(--canvas-border);
+  background: var(--canvas-subtle);
+  color: var(--canvas-muted);
+  cursor: not-allowed;
+}
+
+.import-button--small {
+  height: 36px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+
+/* The drop zone: dashed while empty, the chosen file's row once there is one. */
+.import-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 28px 16px;
+  border: 1.5px dashed var(--canvas-field-border);
+  border-radius: 10px;
+  background: var(--canvas-page);
+  text-align: center;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+
+.import-drop:hover,
+.import-drop.is-dragging {
+  border-color: var(--canvas-accent);
+  background: color-mix(in srgb, var(--canvas-accent-subtle) 55%, var(--canvas-surface));
+}
+
+.import-drop.is-refused {
+  border-color: var(--canvas-danger-solid);
+  background: color-mix(in srgb, var(--canvas-danger-subtle) 60%, var(--canvas-surface));
+}
+
+.import-drop--chosen {
+  align-items: stretch;
+  padding: 14px 16px;
+  border-style: solid;
+  text-align: left;
+}
+
+.import-drop__icon {
+  color: var(--canvas-accent);
+}
+
+.import-drop__icon > svg {
+  width: 28px;
+  height: 28px;
+}
+
+.import-drop__title {
+  margin: 0;
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+.import-drop__title-wide {
+  display: none;
+}
+
+.import-drop__hint {
+  margin: 0;
+  color: var(--canvas-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.import-drop--chosen .import-drop__hint {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* In the empty zone the canvas puts the button under the limits. */
+.import-drop > .import-drop__pick {
+  order: 1;
+  margin-top: 6px;
+}
+
+.import-drop__pick {
+  cursor: pointer;
+}
+
+/* The input is visually hidden; its focus shows on the label that stands for it. */
+.import-drop:has(.import-drop__input:focus-visible) .import-drop__pick {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: 2px;
+}
+
+.import-drop:has(.import-drop__input:disabled) .import-drop__pick {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (min-width: 48rem) {
+  .import-drop {
+    padding: 40px 24px;
+  }
+
+  .import-drop--chosen {
+    padding: 14px 16px;
+  }
+
+  .import-drop__title-wide {
+    display: inline;
+  }
+
+  .import-drop__title-narrow {
+    display: none;
+  }
+}
+
+.import-chosen {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.import-chosen__icon {
+  color: var(--canvas-accent);
+}
+
+.import-chosen__icon > svg {
+  width: 22px;
+  height: 22px;
+}
+
+.import-chosen__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.import-chosen__text > b {
+  font-size: 15px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+
+.import-chosen__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--canvas-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.import-chosen__meta > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.import-file-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--canvas-danger-text) 30%, transparent);
+  border-radius: 10px;
+  background: var(--canvas-danger-subtle);
+  color: var(--canvas-danger-text);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+.import-file-error > svg {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+}
+
+.import-upload__actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.import-upload__actions > .import-button {
+  width: 100%;
+}
+
+@media (min-width: 48rem) {
+  .import-upload__actions > .import-button {
+    width: auto;
+  }
+}
+
+.import-tips {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-tips > li {
+  display: flex;
+  gap: 10px;
+  color: var(--canvas-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.import-tips > li > svg {
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  color: var(--canvas-accent);
+}
+
+.import-tips b {
+  display: block;
+  color: var(--canvas-text);
+}
+
+.import-tips a {
+  color: var(--canvas-accent);
+}
+
+@media (min-width: 48rem) {
+  .import-tips {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* A failure with its next step: the canvas's red notice, with room for a title and actions. */
+.import-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--canvas-danger-text) 30%, transparent);
+  border-radius: 10px;
+  background: var(--canvas-danger-subtle);
+  color: var(--canvas-text);
+}
+
+.import-alert__icon {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  color: var(--canvas-danger-text);
+}
+
+.import-alert__body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.import-alert__body p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.import-alert__body .import-alert__title {
+  color: var(--canvas-danger-text);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.import-alert__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.import-alert__actions:empty {
+  display: none;
+}
+
 /* --- Імпорт CSV (Етап 8f-3) ------------------------------------------------ */
 /* Ті самі токени, що й решта сторінок, тож темна тема працює без окремих правил. */
-.import-intro {
-  padding: 1rem;
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
-  background: var(--field-bg);
-}
-
-.import-intro__title {
-  margin: 0 0 0.5rem;
-  font-size: 1rem;
-}
-
-.import-intro__steps,
-.import-intro__limits {
-  margin: 0 0 1.25rem;
-  padding-left: 1.2rem;
-  font-size: 0.95rem;
-  color: var(--bookswap-muted);
-}
-
-.import-intro__limits {
-  margin-bottom: 0;
-}
-
-.import-file {
-  max-width: 100%;
-}
-
 /* Дії лишаються натисними пальцем: 2.75rem = 44px при типовому корені. */
 .import-actions {
   display: flex;
