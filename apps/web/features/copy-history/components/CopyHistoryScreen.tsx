@@ -1,14 +1,17 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { FormStatus } from '@/components/Form/FormStatus'
-import { HistoryEntryLine } from '@/components/HistoryEntryLine'
 import { useCopyHistory } from '@/app/lib/use-history'
 import { LoginLink, useGuestRedirect } from '@/app/lib/use-login-redirect'
 import { useSession } from '@/app/lib/use-session'
 import { useCopyOwnership } from '@/features/library/own-book/index.client'
-import { toCopyHistoryHead } from '../model/copy-history-head'
+import { today } from '../model/calendar'
+import type { HistoryFilter } from '../model/copy-history-events'
+import { toCopyHistoryView } from '../model/copy-history-view'
 import { CopyHistoryHeadCard, CopyHistoryTrailNav } from './CopyHistoryHead'
+import { CopyHistoryFilterChips, CopyHistoryStats } from './CopyHistorySummary'
+import { CopyHistoryTimeline } from './CopyHistoryTimeline'
 
 function Shell({ children }: { children: ReactNode }) {
   return <main className="page canvas-theme copy-history">{children}</main>
@@ -63,49 +66,49 @@ export function CopyHistoryScreen({ copyId }: { copyId: string }) {
   // even for the same copy.
   return (
     <Shell>
-      <CopyHistoryBody key={session.user.id} copyId={copyId} />
+      <CopyHistoryBody key={session.user.id} copyId={copyId} viewerId={session.user.id} />
     </Shell>
   )
 }
 
+type CopyHistoryBodyProps = {
+  copyId: string
+  viewerId: string
+}
+
 /**
  * Below the guard: both reads belong to the signed-in person. The history is cut to who asks (§9),
- * and whose copy it is may be asked only of a signed-in person.
+ * and whose copy it is may be asked only of a signed-in person. The filter lives here, above the
+ * history's states, so reading the history again does not reset it.
  */
-function CopyHistoryBody({ copyId }: { copyId: string }) {
+function CopyHistoryBody({ copyId, viewerId }: CopyHistoryBodyProps) {
   // Side by side, in one mount: neither read waits for the other, and the history never waits for
   // the answer about the owner.
   const history = useCopyHistory(copyId)
   const ownership = useCopyOwnership(copyId)
+  const [filter, setFilter] = useState<HistoryFilter>('all')
   const { state } = history
 
   if (state.status === 'loading') return <p className="status status--pending">Завантажую…</p>
 
   if (state.status === 'error') return <FormStatus error={new Error(state.message)} />
 
-  const head = toCopyHistoryHead(state.data.copy, ownership)
-  const { entries } = state.data
+  const view = toCopyHistoryView(state.data, { ownership, filter, today: today(), viewerId })
 
   return (
     <>
-      <CopyHistoryTrailNav trail={head.trail} />
-      <CopyHistoryHeadCard head={head} />
+      <CopyHistoryTrailNav trail={view.head.trail} />
+      <CopyHistoryHeadCard head={view.head} />
+      <CopyHistoryStats stats={view.stats} />
+      <CopyHistoryFilterChips filter={filter} onFilter={setFilter} />
 
-      {entries.length === 0 ? (
-        <p className="empty">Цей примірник ще нікуди не їздив.</p>
-      ) : (
-        <ul className="copies">
-          {entries.map((entry, index) => (
-            // An anonymous entry has no `loanId` on purpose (§6.6): by it two slices of someone
-            // else's history would glue into one person. So its key is its place in the list the
-            // server has already ordered.
-            <HistoryEntryLine
-              key={entry.names ? entry.loanId : `anon-${String(index)}`}
-              entry={entry}
-            />
-          ))}
-        </ul>
+      {view.isEmpty && <p className="empty">Цей примірник ще нікуди не їздив.</p>}
+      {view.isFilteredOut && (
+        <p className="copy-history-note">
+          Книжку ще не передавали. Запити й записи — в «Усіх подіях».
+        </p>
       )}
+      <CopyHistoryTimeline years={view.years} />
     </>
   )
 }

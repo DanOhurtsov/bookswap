@@ -16925,6 +16925,9 @@ a.own-book-history__row:focus-visible {
  */
 .copy-history {
   --copy-history-secondary-text: #3a433e;
+  /* The canvas's guest marker; dark — the wishlist heart's pink, over 4.5:1 on its ground. */
+  --copy-history-guest-subtle: #f3e6f0;
+  --copy-history-guest-text: #7a2f55;
 
   display: flex;
   flex-direction: column;
@@ -16936,6 +16939,8 @@ a.own-book-history__row:focus-visible {
 
 .dark .copy-history {
   --copy-history-secondary-text: #cbd3ca;
+  --copy-history-guest-subtle: #3a2230;
+  --copy-history-guest-text: #f2b8d3;
 }
 
 .copy-history > * {
@@ -17083,6 +17088,249 @@ a.own-book-history__row:focus-visible {
   text-decoration: underline;
 }
 
+/* --- The summary: three numbers, each with what it counts --- */
+.copy-history-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.copy-history-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px;
+  border: 1px solid var(--canvas-border);
+  border-radius: 12px;
+  background: var(--canvas-surface);
+}
+
+.copy-history-stat__value {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 700;
+}
+
+.copy-history-stat__label,
+.copy-history-stat__basis {
+  color: var(--canvas-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* --- The filter: the canvas `.chip`s, pressed in the accent --- */
+.copy-history-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.copy-history-chip {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--canvas-field-border);
+  border-radius: 9999px;
+  background: var(--canvas-surface);
+  color: var(--copy-history-secondary-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.copy-history-chip:hover {
+  border-color: var(--canvas-field-hover-border);
+  color: var(--canvas-text);
+}
+
+.copy-history-chip:focus-visible {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: 2px;
+}
+
+.copy-history-chip[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--canvas-accent) 35%, var(--canvas-accent-subtle));
+  background: var(--canvas-accent-subtle);
+  color: var(--canvas-accent-hover);
+  font-weight: 600;
+}
+
+.copy-history-note {
+  margin: 0;
+  color: var(--canvas-muted);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+/* --- The events: a card per year, the canvas `.tl2` rail inside --- */
+.copy-history-year {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.copy-history-year__title {
+  margin: 8px 0 0;
+  color: var(--canvas-muted);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.copy-history-year__card {
+  padding: 16px 14px 0;
+}
+
+.copy-history-events {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.copy-history-event {
+  position: relative;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  column-gap: 14px;
+  padding-bottom: 20px;
+}
+
+/* The rail from one event's marker down to the next. */
+.copy-history-event::before {
+  content: '';
+  position: absolute;
+  top: 40px;
+  bottom: 0;
+  left: 19px;
+  width: 2px;
+  background: var(--canvas-border);
+}
+
+.copy-history-event:last-child::before {
+  display: none;
+}
+
+.copy-history-event__marker {
+  --copy-history-marker-bg: var(--canvas-neutral-subtle);
+  --copy-history-marker-fg: var(--canvas-neutral-text);
+
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 9999px;
+  background: var(--copy-history-marker-bg);
+  color: var(--copy-history-marker-fg);
+}
+
+.copy-history-event__marker > svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.9;
+}
+
+/* The colour is the result: blue — with the reader, green — back, amber — late, red — lost or overdue. */
+.copy-history-event__marker[data-marker='current'] {
+  --copy-history-marker-bg: var(--canvas-info-subtle);
+  --copy-history-marker-fg: var(--canvas-info-text);
+}
+
+.copy-history-event__marker[data-marker='returned'] {
+  --copy-history-marker-bg: var(--canvas-accent-subtle);
+  --copy-history-marker-fg: var(--canvas-accent);
+}
+
+.copy-history-event__marker[data-marker='late'] {
+  --copy-history-marker-bg: var(--canvas-warning-subtle);
+  --copy-history-marker-fg: var(--canvas-warning-text);
+}
+
+.copy-history-event__marker[data-marker='overdue'],
+.copy-history-event__marker[data-marker='lost'] {
+  --copy-history-marker-bg: var(--canvas-danger-subtle);
+  --copy-history-marker-fg: var(--canvas-danger-text);
+}
+
+.copy-history-event__marker[data-marker='guest'] {
+  --copy-history-marker-bg: var(--copy-history-guest-subtle);
+  --copy-history-marker-fg: var(--copy-history-guest-text);
+}
+
+.copy-history-event__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding-top: 2px;
+}
+
+.copy-history-event__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+  margin: 0;
+}
+
+.copy-history-event__title {
+  color: var(--canvas-text);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+a.copy-history-event__title {
+  text-decoration: underline;
+  text-decoration-color: var(--canvas-field-border);
+  text-underline-offset: 3px;
+}
+
+a.copy-history-event__title:hover {
+  color: var(--canvas-text);
+  text-decoration-color: currentColor;
+}
+
+.copy-history-event__dates {
+  color: var(--canvas-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.copy-history-event__note {
+  margin: 0;
+  color: var(--canvas-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.copy-history-event__note[data-tone='current'] {
+  color: var(--canvas-info-text);
+}
+
+.copy-history-event__note[data-tone='late'] {
+  color: var(--canvas-warning-text);
+}
+
+.copy-history-event__note[data-tone='danger'] {
+  color: var(--canvas-danger-text);
+}
+
 /* --- A tablet: the canvas «Tablet / Історія примірника» --- */
 @media (min-width: 48rem) {
   .copy-history {
@@ -17109,6 +17357,29 @@ a.own-book-history__row:focus-visible {
   .copy-history-head__title {
     font-size: 30px;
     line-height: 38px;
+  }
+
+  .copy-history-stats {
+    gap: 12px;
+  }
+
+  .copy-history-stat {
+    padding: 16px 18px;
+  }
+
+  .copy-history-stat__value {
+    font-size: 26px;
+    line-height: 32px;
+  }
+
+  .copy-history-stat__label,
+  .copy-history-stat__basis {
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .copy-history-year__card {
+    padding: 24px 24px 4px;
   }
 }
 

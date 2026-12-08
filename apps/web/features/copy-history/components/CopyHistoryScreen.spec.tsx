@@ -7,7 +7,14 @@ import { focusManager } from '@tanstack/react-query'
 import type { CopyHistoryResponse } from '@bookswap/shared'
 import { ApiRequestError } from '@/app/lib/api'
 import { createTestQueryClient, withQueryClient } from '@/app/lib/test-query-client'
-import { historyResponse, namedEntry, OWNER } from '../copy-history.test-helpers'
+import {
+  anonymousEntry,
+  guestEntry,
+  historyResponse,
+  namedEntry,
+  OWNER,
+  VIRA,
+} from '../copy-history.test-helpers'
 import { CopyHistoryScreen } from './CopyHistoryScreen'
 
 jest.mock('@/app/lib/api', () => {
@@ -180,7 +187,7 @@ describe('заголовок і навігація', () => {
     )
     expect(screen.queryByRole('link', { name: 'Моя бібліотека' })).not.toBeInTheDocument()
     // The history is not read again and stays on screen: it never depended on the owner's answer.
-    expect(screen.getByText(/Віра Мельник/)).toBeInTheDocument()
+    expect(screen.getByText(/Повернено вчасно · Віра Мельник/)).toBeInTheDocument()
     expect(requestsTo(HISTORY_PATH)).toBe(1)
   })
 })
@@ -228,7 +235,7 @@ describe('доступ', () => {
 
     const { rerender } = render(page())
 
-    expect(await screen.findByText(/Віра Мельник/)).toBeInTheDocument()
+    expect(await screen.findByText(/Повернено вчасно · Віра Мельник/)).toBeInTheDocument()
 
     // The next person's history is held back, so what the page shows before it comes is in sight.
     const next = heldBack<CopyHistoryResponse>()
@@ -249,10 +256,10 @@ describe('доступ', () => {
     })
 
     act(() => {
-      next.give(historyResponse())
+      next.give(historyResponse([anonymousEntry()]))
     })
 
-    expect(await screen.findByText('Цей примірник ще нікуди не їздив.')).toBeInTheDocument()
+    expect(await screen.findByText('Повернено вчасно')).toBeInTheDocument()
     expect(screen.queryByText(/Віра Мельник/)).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Сторінка примірника' })).not.toBeInTheDocument()
   })
@@ -287,5 +294,94 @@ describe('доступ', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
 
     expect(mockReloadSession).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('хронологія та підсумок', () => {
+  const returned = namedEntry()
+  const rejected = namedEntry({
+    loanId: 'loan-rejected',
+    status: 'REJECTED',
+    requestedAt: '2026-10-10T09:00:00.000Z',
+    respondedAt: '2026-10-12T09:00:00.000Z',
+    handedAt: null,
+    returnedAt: null,
+    dueAt: null,
+  })
+  const guest = guestEntry()
+
+  const stats = () => screen.getByRole('list', { name: 'Підсумок' })
+
+  it('події за роками, новіші зверху; позика веде на свою сторінку власнику', async () => {
+    renderScreen(historyResponse([guest, returned, rejected]))
+
+    expect(
+      (await screen.findAllByRole('heading', { level: 2 })).map((heading) => heading.textContent),
+    ).toEqual(['2026', '2025'])
+    expect(screen.getByRole('link', { name: 'Повернено вчасно · Віра Мельник' })).toHaveAttribute(
+      'href',
+      '/loans?loanId=loan-1&role=owner',
+    )
+    expect(screen.getByText('Запит відхилено · Віра Мельник')).toBeInTheDocument()
+  })
+
+  it('гостьова позика: без імені й посилання, але з джерелом підтвердження', async () => {
+    renderScreen(historyResponse([guest]))
+
+    const title = await screen.findByText('Гостьова позика')
+
+    expect(title.closest('a')).toBeNull()
+    expect(
+      screen.getByText('Повернено вчасно · 19 днів · джерело: підтверджено гостем'),
+    ).toBeInTheDocument()
+  })
+
+  it('анонімна історія друга: жодного імені й жодного посилання на позику', async () => {
+    mockSessionState = { status: 'authenticated', user: { id: 'friend-3', name: 'Друг' } }
+    renderScreen(historyResponse([anonymousEntry(), guest]), NOT_OWN)
+
+    expect(await screen.findByText('Повернено вчасно')).toBeInTheDocument()
+    expect(screen.queryByText(new RegExp(VIRA.displayName))).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Повернено|Гостьова/ })).not.toBeInTheDocument()
+  })
+
+  it('«Позики» лишає фактичні передачі, а підсумок рахує все, як і раніше', async () => {
+    const user = userEvent.setup()
+
+    renderScreen(historyResponse([guest, returned, rejected]))
+
+    const summary = within(await screen.findByRole('list', { name: 'Підсумок' })).getAllByRole(
+      'listitem',
+    )
+    const before = summary.map((item) => item.textContent)
+
+    expect(before[0]).toBe('2позики з передачею книжки')
+
+    await user.click(screen.getByRole('button', { name: 'Позики' }))
+
+    expect(screen.getByRole('button', { name: 'Позики' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Усі події' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
+    expect(screen.queryByText('Запит відхилено · Віра Мельник')).not.toBeInTheDocument()
+    expect(screen.getByText('Гостьова позика')).toBeInTheDocument()
+    expect(
+      within(stats())
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(before)
+  })
+
+  it('фільтра «Зміни примірника» немає: таких даних відповідь не містить', async () => {
+    renderScreen(historyResponse([returned]))
+
+    const chips = await screen.findByRole('group', { name: 'Тип подій' })
+
+    expect(
+      within(chips)
+        .getAllByRole('button')
+        .map((chip) => chip.textContent),
+    ).toEqual(['Усі події', 'Позики'])
   })
 })
