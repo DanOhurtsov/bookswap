@@ -1,6 +1,6 @@
 'use client'
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { HistoryEntry, OwnBookResponse, UpdateCopyRequest } from '@bookswap/shared'
 import { ApiRequestError, describeError } from '@/app/lib/api'
 import { fetchCopyHistory, fetchOwnBook, updateOwnCopy } from '../api/own-book-requests'
@@ -73,18 +73,22 @@ function useCopySave(entryId: string): CopySave {
   }
 }
 
+/** `GET /me/library/copies/:id` as one query, whoever reads it: one key, one request, one retry rule. */
+const ownBookQuery = (entryId: string) =>
+  queryOptions({
+    queryKey: ownBookQueryKey(entryId),
+    queryFn: ({ signal }) => fetchOwnBook(entryId, signal),
+    // A 404 is an answer, not a hiccup: retrying it only delays the "not found" page.
+    retry: false,
+  })
+
 /**
  * The owner's page of one copy: the read and the writes of the copy itself. Mount it only below the
  * session guard: it asks for the signed-in owner's data and has no business running before that.
  */
 export function useOwnBook(entryId: string): OwnBook {
   const queryClient = useQueryClient()
-  const query = useQuery({
-    queryKey: ownBookQueryKey(entryId),
-    queryFn: ({ signal }) => fetchOwnBook(entryId, signal),
-    // A 404 is an answer, not a hiccup: retrying it only delays the "not found" page.
-    retry: false,
-  })
+  const query = useQuery(ownBookQuery(entryId))
 
   return {
     state: toState(query),
@@ -98,6 +102,29 @@ export function useOwnBook(entryId: string): OwnBook {
       ])
     },
   }
+}
+
+/**
+ * Whether a copy is the signed-in person's own. `other` means "not yours" and "could not tell" alike:
+ * a link to the owner's page is offered only when this is known.
+ */
+export type CopyOwnership = 'checking' | 'own' | 'other'
+
+/**
+ * Asked through this page's own read, the only answer the web has without the API saying more:
+ * `GET /me/library/copies/:id` is 200 for the owner and 404 for anyone else. The same query as
+ * `useOwnBook`, so coming from the copy's page the answer is already in the cache. Mount it only below
+ * the session guard, as `useOwnBook`.
+ */
+export function useCopyOwnership(entryId: string): CopyOwnership {
+  const query = useQuery(ownBookQuery(entryId))
+
+  // Any failed check — a 404 or not — wins over a 200 cached earlier (the copy's own page, an
+  // earlier visit): TanStack keeps that data after a failed re-read, and the owner's links are
+  // offered only while the latest answer says the copy is this person's.
+  if (query.isError) return 'other'
+
+  return query.data === undefined ? 'checking' : 'own'
 }
 
 export type CopyHistoryState =

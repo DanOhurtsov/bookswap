@@ -19,13 +19,18 @@ const read = (path: string) => readFileSync(join(root, path), 'utf8')
 // file of that feature is a general surface — a new one is covered without editing this list.
 const LOANS_FEATURE = 'apps/web/features/loans'
 
+// A copy's history is read by the owner's friends too: no guest's alias belongs on it either.
+const COPY_HISTORY_FEATURE = 'apps/web/features/copy-history'
+
 const GENERAL_SURFACES = [
   'apps/web/app/lib/use-loans.ts',
   'apps/web/app/lib/use-history.ts',
   'apps/web/app/(pages)/loans/page.tsx',
   'apps/web/app/(pages)/history/page.tsx',
+  'apps/web/app/(pages)/copies/[id]/history/page.tsx',
   'apps/web/components/HistoryEntryLine.tsx',
   ...sourcesOf(LOANS_FEATURE),
+  ...sourcesOf(COPY_HISTORY_FEATURE),
 ]
 
 function sourcesOf(directory: string): string[] {
@@ -59,6 +64,7 @@ describe('приватність alias гостьового контакту (St
         `${LOANS_FEATURE}/model/current-loans-view.ts`,
         `${LOANS_FEATURE}/model/history-loans-view.ts`,
         `${LOANS_FEATURE}/model/loan-page-view.ts`,
+        `${COPY_HISTORY_FEATURE}/components/CopyHistoryScreen.tsx`,
       ]),
     )
   })

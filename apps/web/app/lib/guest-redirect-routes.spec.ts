@@ -15,7 +15,7 @@ const GUARDED: Record<string, string> = {
   '/catalog': 'features/catalog/discovery/components/CatalogScreen.tsx',
   '/catalog/new': 'features/catalog/add-book/components/AddBookScreen.tsx',
   '/contacts': 'app/(pages)/contacts/page.tsx',
-  '/copies/[id]/history': 'app/(pages)/copies/[id]/history/page.tsx',
+  '/copies/[id]/history': 'features/copy-history/components/CopyHistoryScreen.tsx',
   '/friends': 'components/Friends/FriendsSessionBoundary.tsx',
   '/friends/search': 'features/user-search/components/UserSearchScreen.tsx',
   '/library': 'features/library/own-library/components/LibraryScreen.tsx',
