@@ -5,6 +5,15 @@ import { daysBetween, formatShortDay, localDay, pluralDays, pluralWord } from '.
 /** «Усі події» or «Позики» — the actual handovers alone. */
 export type HistoryFilter = 'all' | 'loans'
 
+/**
+ * The chips, in the canvas's order. Its third, «Зміни примірника», is not here: changes of the copy
+ * itself are in no answer the page reads — the history is the copy's loans (§6.6).
+ */
+export const HISTORY_FILTER_LABELS: Readonly<Record<HistoryFilter, string>> = {
+  all: 'Усі події',
+  loans: 'Позики',
+}
+
 /** The canvas's icon in its colour: the result of the event, not its status word. */
 export type EventMarker =
   'current' | 'overdue' | 'returned' | 'late' | 'lost' | 'waiting' | 'closed' | 'guest'

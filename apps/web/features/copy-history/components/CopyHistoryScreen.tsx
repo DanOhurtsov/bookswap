@@ -1,15 +1,19 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
-import { FormStatus } from '@/components/Form/FormStatus'
+import { useRef, useState, type ReactNode } from 'react'
 import { useCopyHistory } from '@/app/lib/use-history'
 import { LoginLink, useGuestRedirect } from '@/app/lib/use-login-redirect'
 import { useSession } from '@/app/lib/use-session'
 import { useCopyOwnership } from '@/features/library/own-book/index.client'
 import { today } from '../model/calendar'
 import type { HistoryFilter } from '../model/copy-history-events'
-import { toCopyHistoryView } from '../model/copy-history-view'
+import {
+  toCopyHistoryView,
+  toHistoryFailure,
+  type CopyHistoryView,
+} from '../model/copy-history-view'
 import { CopyHistoryHeadCard, CopyHistoryTrailNav } from './CopyHistoryHead'
+import { CopyHistoryEmpty, CopyHistoryFailure, CopyHistorySkeleton } from './CopyHistoryStates'
 import { CopyHistoryFilterChips, CopyHistoryStats } from './CopyHistorySummary'
 import { CopyHistoryTimeline } from './CopyHistoryTimeline'
 
@@ -32,23 +36,39 @@ export function CopyHistoryScreen({ copyId }: { copyId: string }) {
   if (session.status === 'loading') {
     return (
       <Shell>
-        <p className="status status--pending">Завантажую…</p>
+        <CopyHistoryTrailNav trail={null} />
+        <CopyHistoryHeadCard head={null} isLoading />
+        <CopyHistorySkeleton />
       </Shell>
     )
   }
 
   // A failed session check is NOT "you are signed out": only `guest` redirects, and showing
-  // «Переадресовую…» here would leave the person before a promise that never comes true.
+  // «Переадресовую…» here would leave the person before a promise that never comes true. So the
+  // retry asks the session again, not the history.
   if (session.status === 'error') {
     return (
       <Shell>
-        <FormStatus error={new Error(session.message)} />
-        <p className="form__aside">
-          <button type="button" onClick={reloadSession}>
-            Спробувати ще раз
-          </button>{' '}
-          · <LoginLink>Увійти</LoginLink>
-        </p>
+        <CopyHistoryTrailNav trail={null} />
+        <CopyHistoryHeadCard head={null} isLoading={false} />
+        <CopyHistoryFailure
+          title="Не вдалося перевірити вхід"
+          text="Перевірте з’єднання і спробуйте ще раз."
+          message={session.message}
+          actions={
+            <>
+              <button
+                type="button"
+                data-ui="button"
+                className="library-button"
+                onClick={reloadSession}
+              >
+                Спробувати ще раз
+              </button>
+              <LoginLink className="copy-history-failure__link">Увійти</LoginLink>
+            </>
+          }
+        />
       </Shell>
     )
   }
@@ -87,22 +107,79 @@ function CopyHistoryBody({ copyId, viewerId }: CopyHistoryBodyProps) {
   const history = useCopyHistory(copyId)
   const ownership = useCopyOwnership(copyId)
   const [filter, setFilter] = useState<HistoryFilter>('all')
+  const headingRef = useRef<HTMLHeadingElement>(null)
   const { state } = history
+  const view =
+    state.status === 'ready'
+      ? toCopyHistoryView(state.data, { ownership, filter, today: today(), viewerId })
+      : null
 
-  if (state.status === 'loading') return <p className="status status--pending">Завантажую…</p>
-
-  if (state.status === 'error') return <FormStatus error={new Error(state.message)} />
-
-  const view = toCopyHistoryView(state.data, { ownership, filter, today: today(), viewerId })
+  // The button goes away with the failure: the focus goes to the page's name, not to the body.
+  const retry = () => {
+    void history.reload().then(() => {
+      headingRef.current?.focus()
+    })
+  }
 
   return (
     <>
-      <CopyHistoryTrailNav trail={view.head.trail} />
-      <CopyHistoryHeadCard head={view.head} />
-      <CopyHistoryStats stats={view.stats} />
-      <CopyHistoryFilterChips filter={filter} onFilter={setFilter} />
+      <CopyHistoryTrailNav trail={view?.head.trail ?? null} />
+      <CopyHistoryHeadCard
+        head={view?.head ?? null}
+        isLoading={state.status === 'loading'}
+        headingRef={headingRef}
+      />
+      {state.status === 'loading' && <CopyHistorySkeleton />}
+      {state.status === 'error' && (
+        <HistoryLoadFailure httpStatus={state.httpStatus} message={state.message} onRetry={retry} />
+      )}
+      {view !== null && <CopyHistoryEvents view={view} filter={filter} onFilter={setFilter} />}
+    </>
+  )
+}
 
-      {view.isEmpty && <p className="empty">Цей примірник ще нікуди не їздив.</p>}
+type HistoryLoadFailureProps = {
+  httpStatus: number | undefined
+  message: string
+  onRetry: () => void
+}
+
+/** 403 and 404 are the server's answer and stay as they are; anything else may be asked again. */
+function HistoryLoadFailure({ httpStatus, message, onRetry }: HistoryLoadFailureProps) {
+  const failure = toHistoryFailure(httpStatus)
+
+  return (
+    <CopyHistoryFailure
+      title={failure.title}
+      text={failure.text}
+      message={failure.showsMessage ? message : null}
+      actions={
+        failure.canRetry ? (
+          <button type="button" data-ui="button" className="library-button" onClick={onRetry}>
+            Спробувати ще раз
+          </button>
+        ) : null
+      }
+    />
+  )
+}
+
+type CopyHistoryEventsProps = {
+  view: CopyHistoryView
+  filter: HistoryFilter
+  onFilter: (filter: HistoryFilter) => void
+}
+
+/** The summary over everything, the filter, then the events it lets through — or why there are none. */
+function CopyHistoryEvents({ view, filter, onFilter }: CopyHistoryEventsProps) {
+  return (
+    <>
+      <CopyHistoryStats stats={view.stats} />
+      <CopyHistoryFilterChips filter={filter} onFilter={onFilter} />
+      <p className="sr-only" aria-live="polite">
+        {view.shownLabel}
+      </p>
+      {view.isEmpty && <CopyHistoryEmpty />}
       {view.isFilteredOut && (
         <p className="copy-history-note">
           Книжку ще не передавали. Запити й записи — в «Усіх подіях».

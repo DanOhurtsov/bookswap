@@ -1,6 +1,6 @@
 import type { HistoryEntry } from '@bookswap/shared'
 import { guestEntry, historyResponse, namedEntry, OWNER, TARAS } from '../copy-history.test-helpers'
-import { summarizeCopyHistory, toCopyHistoryView } from './copy-history-view'
+import { summarizeCopyHistory, toCopyHistoryView, toHistoryFailure } from './copy-history-view'
 
 const CONTEXT = { today: '2026-11-12', viewerId: OWNER.id, ownership: 'own' } as const
 
@@ -120,5 +120,45 @@ describe('toCopyHistoryView', () => {
 
     expect(view.isEmpty).toBe(false)
     expect(view.isFilteredOut).toBe(true)
+  })
+})
+
+describe('toCopyHistoryView: що сказати вголос про фільтр', () => {
+  it('називає фільтр і кількість показаних подій', () => {
+    const response = historyResponse([onTime, rejected, pendingRecord])
+
+    expect(toCopyHistoryView(response, { ...CONTEXT, filter: 'all' }).shownLabel).toBe(
+      'Усі події: 3 події',
+    )
+    expect(toCopyHistoryView(response, { ...CONTEXT, filter: 'loans' }).shownLabel).toBe(
+      'Позики: 1 подія',
+    )
+  })
+})
+
+describe('toHistoryFailure', () => {
+  it('403 — відмова сервера його словами, без повтору', () => {
+    expect(toHistoryFailure(403)).toEqual({
+      title: 'Історія недоступна',
+      text: null,
+      showsMessage: true,
+      canRetry: false,
+    })
+  })
+
+  it('404 — «не знайдено» і для неіснуючого, і для невидимого примірника, без повтору', () => {
+    expect(toHistoryFailure(404)).toMatchObject({
+      title: 'Примірника не знайдено',
+      showsMessage: false,
+      canRetry: false,
+    })
+  })
+
+  it('будь-що інше, зокрема мережа без статусу, — можна спробувати ще раз', () => {
+    expect(toHistoryFailure(undefined)).toMatchObject({
+      title: 'Не вдалося завантажити історію',
+      canRetry: true,
+    })
+    expect(toHistoryFailure(500).canRetry).toBe(true)
   })
 })

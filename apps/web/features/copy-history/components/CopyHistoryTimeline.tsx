@@ -64,11 +64,18 @@ function HistoryEventRow({ event }: { event: HistoryEvent }) {
           {event.href === null ? (
             <span className="copy-history-event__title">{event.title}</span>
           ) : (
+            // Two loans of the same reader read the same title: the dates make each link's name its own.
             <Link className="copy-history-event__title" href={event.href}>
               {event.title}
+              <span className="sr-only">, {event.dates}</span>
             </Link>
           )}
-          <span className="copy-history-event__dates">{event.dates}</span>
+          <span
+            className="copy-history-event__dates"
+            aria-hidden={event.href !== null || undefined}
+          >
+            {event.dates}
+          </span>
         </p>
         {event.note !== '' && (
           <p className="copy-history-event__note" data-tone={event.noteTone}>

@@ -104,13 +104,14 @@ describe('заголовок і навігація', () => {
   it('показує назву, автора й видання, а твір лишається посиланням', async () => {
     renderScreen(historyResponse([namedEntry()]))
 
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Історія примірника' }),
-    ).toBeInTheDocument()
-    expect(within(head()).getByRole('link', { name: 'Тигролови' })).toHaveAttribute(
+    // The page's name stands from the first frame; the book comes with the history.
+    expect(await within(head()).findByRole('link', { name: 'Тигролови' })).toHaveAttribute(
       'href',
       '/works/work-1',
     )
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Історія примірника' }),
+    ).toBeInTheDocument()
     expect(head()).toHaveTextContent('Тигролови · Іван Багряний')
     expect(head()).toHaveTextContent('Фоліо, 2022 · тверда')
   })
@@ -250,7 +251,7 @@ describe('доступ', () => {
     rerender(page())
 
     expect(screen.queryByText(/Віра Мельник/)).not.toBeInTheDocument()
-    expect(screen.getByText('Завантажую…')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Завантажую історію…')
     await waitFor(() => {
       expect(requestsTo(HISTORY_PATH)).toBe(2)
     })
@@ -318,10 +319,12 @@ describe('хронологія та підсумок', () => {
     expect(
       (await screen.findAllByRole('heading', { level: 2 })).map((heading) => heading.textContent),
     ).toEqual(['2026', '2025'])
-    expect(screen.getByRole('link', { name: 'Повернено вчасно · Віра Мельник' })).toHaveAttribute(
-      'href',
-      '/loans?loanId=loan-1&role=owner',
-    )
+    expect(
+      // jsdom puts a space before the comma that browsers do not; the dates are in the name either way.
+      screen.getByRole('link', {
+        name: /^Повернено вчасно · Віра Мельник ?, 02\.06\.26 — 28\.06\.26$/,
+      }),
+    ).toHaveAttribute('href', '/loans?loanId=loan-1&role=owner')
     expect(screen.getByText('Запит відхилено · Віра Мельник')).toBeInTheDocument()
   })
 
@@ -383,5 +386,149 @@ describe('хронологія та підсумок', () => {
         .getAllByRole('button')
         .map((chip) => chip.textContent),
     ).toEqual(['Усі події', 'Позики'])
+  })
+})
+
+describe('стани й доступність', () => {
+  it('поки перевіряється сесія — скелетон із назвою сторінки й повідомленням для читача екрана', () => {
+    mockSessionState = { status: 'loading' }
+    renderScreen(historyResponse())
+
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Історія примірника' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Завантажую історію…')
+  })
+
+  it('поки йде історія — той самий скелетон, і жодної вигаданої книжки', () => {
+    mockApiRequest.mockImplementation(() => new Promise(() => undefined))
+    render(withQueryClient(<CopyHistoryScreen copyId="copy-1" />))
+
+    expect(screen.getByRole('status')).toHaveTextContent('Завантажую історію…')
+    expect(screen.queryByRole('list', { name: 'Підсумок' })).not.toBeInTheDocument()
+  })
+
+  it('порожня історія: пояснення й нулі, без події «Додано»', async () => {
+    renderScreen(historyResponse())
+
+    expect(
+      await screen.findByText(
+        'Цей примірник ще нікому не позичали. Тут з’являться всі позики й запити.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('list', { name: 'Підсумок' })).getAllByRole('listitem')[0],
+    ).toHaveTextContent('0позик з передачею книжки')
+    expect(screen.queryByText(/Додано/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument()
+  })
+
+  it('збій історії: «Спробувати ще раз» читає історію знову й повертає фокус на назву', async () => {
+    const user = userEvent.setup()
+    let failing = true
+
+    mockApiRequest.mockImplementation(async (path: string): Promise<unknown> => {
+      if (path === OWN_BOOK_PATH) return OWN
+      if (path !== HISTORY_PATH) throw new Error(`Немає фейкової відповіді для ${path}`)
+      if (failing) throw new Error('мережа')
+
+      return historyResponse([namedEntry()])
+    })
+    render(withQueryClient(<CopyHistoryScreen copyId="copy-1" />))
+
+    const alert = await screen.findByRole('alert')
+
+    expect(
+      within(alert).getByRole('heading', { name: 'Не вдалося завантажити історію' }),
+    ).toBeInTheDocument()
+    expect(alert).toHaveTextContent('Перевірте з’єднання і спробуйте ще раз.')
+
+    failing = false
+    await user.click(within(alert).getByRole('button', { name: 'Спробувати ще раз' }))
+
+    expect(await screen.findByText(/Повернено вчасно · Віра Мельник/)).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(mockApiRequest.mock.calls.filter(([path]) => path === HISTORY_PATH)).toHaveLength(2)
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1, name: 'Історія примірника' })).toHaveFocus()
+    })
+  })
+
+  it('404 — «не знайдено», і повтор не пропонується: це відповідь, а не збій', async () => {
+    renderScreen(notFound('Примірника не знайдено'), NOT_OWN)
+
+    const alert = await screen.findByRole('alert')
+
+    expect(
+      within(alert).getByRole('heading', { name: 'Примірника не знайдено' }),
+    ).toBeInTheDocument()
+    expect(within(alert).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('403 — слова сервера, без повтору', async () => {
+    renderScreen(
+      new ApiRequestError(403, {
+        code: 'FORBIDDEN',
+        message: 'Історія цього примірника доступна лише власнику та його друзям',
+      }),
+      NOT_OWN,
+    )
+
+    const alert = await screen.findByRole('alert')
+
+    expect(within(alert).getByRole('heading', { name: 'Історія недоступна' })).toBeInTheDocument()
+    expect(within(alert).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('збій сесії пропонує і повтор перевірки, і вхід із поверненням сюди', () => {
+    mockSessionState = { status: 'error', message: 'API недоступний' }
+    renderScreen(historyResponse())
+
+    const alert = screen.getByRole('alert')
+
+    expect(
+      within(alert).getByRole('heading', { name: 'Не вдалося перевірити вхід' }),
+    ).toBeInTheDocument()
+    expect(within(alert).getByRole('link', { name: 'Увійти' })).toHaveAttribute(
+      'href',
+      `/login?returnTo=${encodeURIComponent(HISTORY_PATH)}`,
+    )
+  })
+
+  it('зміна фільтра звучить для читача екрана: що показано і скільки', async () => {
+    const user = userEvent.setup()
+    const rejected = namedEntry({
+      loanId: 'loan-rejected',
+      status: 'REJECTED',
+      handedAt: null,
+      returnedAt: null,
+      dueAt: null,
+    })
+
+    renderScreen(historyResponse([namedEntry(), rejected]))
+
+    expect(await screen.findByText('Усі події: 2 події')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Позики' }))
+
+    expect(screen.getByText('Позики: 1 подія')).toHaveAttribute('aria-live', 'polite')
+  })
+
+  it('«Позики» без жодної передачі пояснюють, де решта подій', async () => {
+    const user = userEvent.setup()
+    const requested = namedEntry({
+      status: 'REQUESTED',
+      respondedAt: null,
+      handedAt: null,
+      returnedAt: null,
+      dueAt: null,
+    })
+
+    renderScreen(historyResponse([requested]))
+    await user.click(await screen.findByRole('button', { name: 'Позики' }))
+
+    expect(
+      screen.getByText('Книжку ще не передавали. Запити й записи — в «Усіх подіях».'),
+    ).toBeInTheDocument()
   })
 })

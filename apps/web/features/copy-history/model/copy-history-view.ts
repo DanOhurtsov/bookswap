@@ -4,6 +4,7 @@ import { pluralWord } from './calendar'
 import {
   daysLate,
   daysOut,
+  HISTORY_FILTER_LABELS,
   isActualHandover,
   toHistoryYears,
   type HistoryFilter,
@@ -29,6 +30,8 @@ export interface CopyHistoryView {
   isEmpty: boolean
   /** There are events, and the filter shows none of them. */
   isFilteredOut: boolean
+  /** «Позики: 2 події» — said aloud when the filter changes what is shown. */
+  shownLabel: string
 }
 
 export interface CopyHistoryViewInput extends TimelineContext {
@@ -42,6 +45,7 @@ export function toCopyHistoryView(
   { ownership, filter, today, viewerId }: CopyHistoryViewInput,
 ): CopyHistoryView {
   const years = toHistoryYears(entries, { today, viewerId }, filter)
+  const shown = years.reduce((count, year) => count + year.events.length, 0)
 
   return {
     head: toCopyHistoryHead(copy, ownership),
@@ -49,6 +53,43 @@ export function toCopyHistoryView(
     years,
     isEmpty: entries.length === 0,
     isFilteredOut: entries.length > 0 && years.length === 0,
+    shownLabel: `${HISTORY_FILTER_LABELS[filter]}: ${String(shown)} ${pluralWord(shown, ['подія', 'події', 'подій'])}`,
+  }
+}
+
+export interface HistoryFailure {
+  title: string
+  /** What to do about it, where there is something to say. */
+  text: string | null
+  /** The server's own words help with a refusal or a broken connection, not with «not found». */
+  showsMessage: boolean
+  /** 403 and 404 are answers: asking again would get the same one. */
+  canRetry: boolean
+}
+
+/**
+ * Why the history did not come. 404 covers both «no such copy» and «not visible to you» on purpose
+ * (the API does not confirm that a hidden copy exists), so the page does not tell them apart either.
+ */
+export function toHistoryFailure(httpStatus: number | undefined): HistoryFailure {
+  if (httpStatus === 403) {
+    return { title: 'Історія недоступна', text: null, showsMessage: true, canRetry: false }
+  }
+
+  if (httpStatus === 404) {
+    return {
+      title: 'Примірника не знайдено',
+      text: 'Посилання застаріло, або цей примірник вам недоступний.',
+      showsMessage: false,
+      canRetry: false,
+    }
+  }
+
+  return {
+    title: 'Не вдалося завантажити історію',
+    text: 'Перевірте з’єднання і спробуйте ще раз.',
+    showsMessage: true,
+    canRetry: true,
   }
 }
 

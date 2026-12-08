@@ -1,6 +1,6 @@
 'use client'
 
-import type { HistoryFilter } from '../model/copy-history-events'
+import { HISTORY_FILTER_LABELS, type HistoryFilter } from '../model/copy-history-events'
 import type { HistoryStat } from '../model/copy-history-view'
 
 /** Canvas `.stat` ×3: the number, what it counts and, where it matters, over what. */
@@ -18,14 +18,7 @@ export function CopyHistoryStats({ stats }: { stats: HistoryStat[] }) {
   )
 }
 
-/**
- * The canvas has a third chip, «Зміни примірника»: changes of the copy itself are in no answer the
- * page reads (the history is its loans, §6.6), so it is not offered.
- */
-const FILTERS: readonly { value: HistoryFilter; label: string }[] = [
-  { value: 'all', label: 'Усі події' },
-  { value: 'loans', label: 'Позики' },
-]
+const FILTERS: readonly HistoryFilter[] = ['all', 'loans']
 
 type CopyHistoryFilterProps = {
   filter: HistoryFilter
@@ -36,7 +29,7 @@ type CopyHistoryFilterProps = {
 export function CopyHistoryFilterChips({ filter, onFilter }: CopyHistoryFilterProps) {
   return (
     <div className="copy-history-chips" role="group" aria-label="Тип подій">
-      {FILTERS.map(({ value, label }) => (
+      {FILTERS.map((value) => (
         <button
           key={value}
           type="button"
@@ -47,7 +40,7 @@ export function CopyHistoryFilterChips({ filter, onFilter }: CopyHistoryFilterPr
             onFilter(value)
           }}
         >
-          {label}
+          {HISTORY_FILTER_LABELS[value]}
         </button>
       ))}
     </div>

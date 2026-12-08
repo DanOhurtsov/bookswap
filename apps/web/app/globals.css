@@ -16928,6 +16928,7 @@ a.own-book-history__row:focus-visible {
   /* The canvas's guest marker; dark — the wishlist heart's pink, over 4.5:1 on its ground. */
   --copy-history-guest-subtle: #f3e6f0;
   --copy-history-guest-text: #7a2f55;
+  --copy-history-error-border: #edc4bf;
 
   display: flex;
   flex-direction: column;
@@ -16941,6 +16942,7 @@ a.own-book-history__row:focus-visible {
   --copy-history-secondary-text: #cbd3ca;
   --copy-history-guest-subtle: #3a2230;
   --copy-history-guest-text: #f2b8d3;
+  --copy-history-error-border: #6a3530;
 }
 
 .copy-history > * {
@@ -17331,6 +17333,118 @@ a.copy-history-event__title:hover {
   color: var(--canvas-danger-text);
 }
 
+/* The page's name takes the focus after a retry; it is not a control. */
+.copy-history-head__title:focus {
+  outline: none;
+}
+
+/* --- Loading: the cover, the book's lines and four events as the shelf's skeleton --- */
+.copy-history-skeleton__cover {
+  aspect-ratio: 2 / 3;
+  width: 100%;
+  border-radius: 4px 8px 8px 4px;
+}
+
+.copy-history-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.copy-history-skeleton__row {
+  display: flex;
+  gap: 14px;
+}
+
+.copy-history-skeleton__marker {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  border-radius: 9999px;
+}
+
+.copy-history-skeleton__lines {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.copy-history-skeleton__line {
+  width: 50%;
+  height: 15px;
+}
+
+.copy-history-skeleton__line--short {
+  width: 30%;
+  height: 13px;
+}
+
+/* --- Nothing yet: the canvas's grey note --- */
+.copy-history-empty {
+  margin: 0;
+  padding: 16px 20px;
+  border-radius: 12px;
+  background: var(--canvas-subtle);
+  color: var(--copy-history-secondary-text);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+/* --- A failure: the canvas `.panel2` with a red border, «Спробувати ще раз» under it --- */
+.copy-history-failure {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 32px 16px;
+  border: 1px solid var(--copy-history-error-border);
+  border-radius: 12px;
+  background: var(--canvas-surface);
+  text-align: center;
+}
+
+.copy-history-failure__title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+}
+
+.copy-history-failure__text {
+  max-width: 460px;
+  margin: 0;
+  color: var(--canvas-muted);
+  font-size: 15px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+
+.copy-history-failure__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.copy-history-failure__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--canvas-accent);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.copy-history-failure__link:hover {
+  color: var(--canvas-accent-hover);
+}
+
 /* --- A tablet: the canvas «Tablet / Історія примірника» --- */
 @media (min-width: 48rem) {
   .copy-history {
@@ -17380,6 +17494,10 @@ a.copy-history-event__title:hover {
 
   .copy-history-year__card {
     padding: 24px 24px 4px;
+  }
+
+  .copy-history-failure {
+    padding: 40px 24px;
   }
 }
 
