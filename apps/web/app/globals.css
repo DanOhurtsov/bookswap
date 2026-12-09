@@ -819,92 +819,6 @@ a:focus-visible > .link-underline {
   margin-left: 0.4rem;
 }
 
-/* --- Налаштування сповіщень (§7.6) --------------------------------------- */
-
-/*
- * Канал — рядок «що це» + «що з ним зробити». Кнопка притиснута вправо, бо в
- * трьох рядках поспіль дія має бути на одній вертикалі: інакше око шукає її
- * заново в кожному.
- */
-.channels {
-  display: grid;
-  gap: 0.75rem;
-}
-
-.channel {
-  display: flex;
-  gap: 1rem;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.75rem 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.channel:last-of-type {
-  border-bottom: none;
-}
-
-.channel__detail {
-  margin: 0.15rem 0 0;
-  font-size: 0.9rem;
-  color: var(--bookswap-muted);
-}
-
-/*
- * Матриця «тип події × канал».
- *
- * Обгортка зі своїм скролом, а не `overflow` на сторінці: при вузькому екрані
- * горизонтально має їхати саме таблиця, інакше разом із нею їде весь текст
- * навколо, і сторінка виглядає зламаною.
- */
-.matrix-scroll {
-  overflow-x: auto;
-}
-
-.matrix {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.95rem;
-}
-
-.matrix th,
-.matrix td {
-  padding: 0.5rem 0.75rem;
-  text-align: left;
-  border-bottom: 1px solid var(--line);
-}
-
-/* Колонки каналів вузькі й по центру: у них лише прапорець. */
-.matrix thead th:not(:first-child),
-.matrix tbody td {
-  width: 8rem;
-  text-align: center;
-}
-
-.matrix tbody th {
-  font-weight: 400;
-}
-
-.matrix tbody tr:last-of-type th,
-.matrix tbody tr:last-of-type td {
-  border-bottom: none;
-}
-
-/* Уточнення під заголовком — адреса пошти, стан Telegram, «раз на день». */
-.matrix__detail {
-  display: block;
-  font-size: 0.8rem;
-  font-weight: 400;
-  color: var(--bookswap-muted);
-}
-
-/* Недоступна колонка (Telegram без прив'язки) має виглядати недоступною, а не
-   просто вимкненою: інакше людина клікає в неї й не розуміє, чому нічого. */
-.matrix input:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
 @theme inline {
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -13513,6 +13427,629 @@ a.own-book-history__row:focus-visible {
 
   .ntf-panel {
     padding: 32px 16px;
+  }
+}
+
+/* --- Налаштування сповіщень (canvas «Notification Settings Page upd») -------------------------- */
+/*
+ * /notifications/settings: «‹ Сповіщення / Налаштування», the heading, then the cards «Канали» and
+ * «Про що повідомляти». The canvas column is 860 px wide at the start of the shared container; a
+ * tablet keeps the desktop layout with a smaller heading; a phone shows only the way back.
+ *
+ * Buttons are the shared canvas `.library-button` pair (`data-ui='button'`, so the legacy button
+ * look never reaches them); this section adds only what the page needs on top: the disabled state.
+ */
+.notification-settings-page {
+  /* The canvas's own tones of this page: the line between rows, Telegram's blue, the error banner
+     and the unconfirmed-address note (lighter than the badge's warning tone). */
+  --nst-row-line: #eeefeb;
+  --nst-telegram-subtle: #e3f1fa;
+  --nst-telegram-text: #2a86c4;
+  --nst-note-bg: #fff8ec;
+  --nst-disabled-text: #9ca39f;
+  --nst-primary-disabled-bg: #c7d1ca;
+  --nst-primary-disabled-text: #f5f7f5;
+  /* The matrix: its header row, the chips (`.cbchip`) and the box inside them. */
+  --nst-head-bg: #fafaf8;
+  --nst-chip-text: #3a433e;
+  --nst-chip-on-border: #b5d3bf;
+  --nst-chip-on-bg: #f3f8f4;
+  --nst-box-border: #9aa09c;
+  --nst-box-on-border: #286747;
+  --nst-error-border: #edc4bf;
+
+  padding-block: 24px 72px;
+  color: var(--canvas-text);
+}
+
+/* The canvas leaves Telegram's icon and the note light in the dark theme; on a dark card both glare,
+   so they take the same dark tones as the other badges, each pair over 4.5:1. */
+.dark .notification-settings-page {
+  --nst-row-line: #323b34;
+  --nst-telegram-subtle: #1b2f3d;
+  --nst-telegram-text: #8ccbf0;
+  --nst-note-bg: var(--canvas-warning-subtle);
+  --nst-disabled-text: #7f8a82;
+  --nst-primary-disabled-bg: #3b473e;
+  --nst-primary-disabled-text: #9aa59d;
+  --nst-head-bg: #1c211d;
+  --nst-chip-text: #cbd3ca;
+  --nst-chip-on-border: #3e5a46;
+  --nst-chip-on-bg: #22362a;
+  --nst-box-border: #8d968f;
+  --nst-box-on-border: #9bc7a8;
+  --nst-error-border: #6a3530;
+}
+
+.nst-column {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 860px;
+}
+
+/* --- «‹ Сповіщення / Налаштування» --- */
+.nst-trail {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+
+.nst-trail__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-left: -4px;
+  padding: 0 10px 0 4px;
+  border-radius: 8px;
+  color: var(--canvas-accent);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.nst-trail__back:hover {
+  background: var(--canvas-subtle);
+  color: var(--canvas-accent-hover);
+}
+
+.nst-trail__back > svg {
+  width: 20px;
+  height: 20px;
+}
+
+.nst-trail__here {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--canvas-muted);
+  font-size: 15px;
+}
+
+.nst-trail__here > [aria-hidden='true'] {
+  color: var(--canvas-field-hover-border);
+}
+
+/* --- The heading --- */
+.nst-head h1 {
+  margin: 0;
+  font-size: 36px;
+  line-height: 44px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.nst-head p {
+  margin: 6px 0 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--canvas-muted);
+}
+
+/* --- Cards --- */
+.nst-card {
+  border: 1px solid var(--canvas-border);
+  border-radius: 12px;
+  background: var(--canvas-surface);
+  box-shadow: var(--canvas-card-shadow);
+}
+
+.nst-card__head {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--nst-row-line);
+}
+
+.nst-card__head h2 {
+  margin: 0;
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+/* --- «Канали»: one row per channel — what it is, then its state or its one action --- */
+.nst-channel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 20px;
+  border-top: 1px solid var(--nst-row-line);
+}
+
+.nst-card__head + .nst-channel {
+  border-top: 0;
+}
+
+.nst-channel__icon {
+  display: inline-flex;
+  flex: 0 0 40px;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+}
+
+.nst-channel__icon > svg {
+  width: 20px;
+  height: 20px;
+}
+
+.nst-channel__icon[data-tone='app'] {
+  background: var(--canvas-accent-subtle);
+  color: var(--canvas-accent);
+}
+
+.nst-channel__icon[data-tone='email'] {
+  background: var(--canvas-info-subtle);
+  color: var(--canvas-info-text);
+}
+
+.nst-channel__icon[data-tone='telegram'] {
+  background: var(--nst-telegram-subtle);
+  color: var(--nst-telegram-text);
+}
+
+/* At least 100 px for the words: on the narrowest phones the status moves under them instead of
+   squeezing a word in two. */
+.nst-channel__text {
+  display: flex;
+  flex: 1 1 100px;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.nst-channel__text h3 {
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+/* A long address breaks instead of pushing the status out of the card; words stay whole. */
+.nst-channel__text p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--canvas-muted);
+  overflow-wrap: break-word;
+}
+
+/* The canvas badge (`.badge` with `.b-hold` / `.b-wait` / `.b-done`): a dot, then the state. */
+.nst-status {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+}
+
+.nst-status::before {
+  content: '';
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: currentColor;
+}
+
+.nst-status[data-tone='ok'] {
+  background: var(--canvas-accent-subtle);
+  color: var(--canvas-accent);
+}
+
+.nst-status[data-tone='warn'] {
+  background: var(--canvas-warning-subtle);
+  color: var(--canvas-warning-text);
+}
+
+.nst-status[data-tone='warn']::before {
+  background: var(--canvas-warning-dot);
+}
+
+.nst-status[data-tone='off'] {
+  background: var(--canvas-neutral-subtle);
+  color: var(--canvas-neutral-text);
+}
+
+.nst-status[data-tone='off']::before {
+  background: var(--canvas-neutral-dot);
+}
+
+/* A full-width line under a channel: the unconfirmed address, a bot the server has not set up. */
+.nst-note {
+  flex: 1 1 100%;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--nst-note-bg);
+  color: var(--canvas-warning-text);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+.nst-note--neutral {
+  background: var(--canvas-subtle);
+  color: var(--canvas-muted);
+}
+
+/* The card's explanation under its title. */
+.nst-card__head p {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--canvas-muted);
+}
+
+/* --- «Про що повідомляти»: the matrix --- */
+/*
+ * The frame scrolls on its own, not the page: when the matrix does not fit, only it moves sideways,
+ * not all the text around it — otherwise the page looks broken.
+ */
+.matrix-scroll {
+  overflow-x: auto;
+}
+
+/* The canvas `.mx`: the event, then three 110 px channel columns. */
+.nst-events__columns,
+.nst-event {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, 110px);
+  align-items: center;
+  column-gap: 8px;
+  padding: 12px 20px;
+}
+
+.nst-events__columns {
+  padding-block: 10px;
+  border-bottom: 1px solid var(--canvas-border);
+  background: var(--nst-head-bg);
+  color: var(--canvas-muted);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.nst-events__column {
+  text-align: center;
+}
+
+/* «не підключено» under a column that cannot deliver yet. */
+.nst-events__column small {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.nst-event {
+  border-top: 1px solid var(--nst-row-line);
+}
+
+.nst-events__columns + .nst-event {
+  border-top: 0;
+}
+
+.nst-event__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.nst-event__title {
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.nst-event__hint {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--canvas-muted);
+}
+
+/*
+ * One cell: the canvas `.cbchip` — a native checkbox drawn as the canvas box inside a chip. From a
+ * tablet up the column names the channel, so the chip's word is for the phone only.
+ */
+.nst-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  justify-self: center;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--canvas-field-border);
+  border-radius: 8px;
+  background: var(--canvas-surface);
+  color: var(--nst-chip-text);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nst-cell:hover {
+  border-color: var(--canvas-field-hover-border);
+}
+
+.nst-cell:has(input:checked) {
+  border-color: var(--nst-chip-on-border);
+  background: var(--nst-chip-on-bg);
+  color: var(--canvas-accent-hover);
+}
+
+.nst-cell:has(input:disabled) {
+  border-color: var(--canvas-field-border);
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.nst-cell:has(input:focus-visible) {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: 2px;
+}
+
+.nst-cell input {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border: 1.5px solid var(--nst-box-border);
+  border-radius: 5px;
+  background: var(--canvas-surface) center / 12px 12px no-repeat;
+  appearance: none;
+  cursor: inherit;
+}
+
+.nst-cell input:focus-visible {
+  outline: none;
+}
+
+/* The canvas tick: white on the call-to-action green, in both themes. */
+.nst-cell input:checked {
+  border-color: var(--nst-box-on-border);
+  background-color: var(--canvas-cta-bg);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+}
+
+.nst-cell__label {
+  display: none;
+}
+
+/* §7.5 under the matrix: which types come as one daily digest. */
+.nst-events__digest {
+  margin: 0;
+  padding: 12px 20px;
+  border-top: 1px solid var(--nst-row-line);
+  color: var(--canvas-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* «Зберегти» and «Скасувати зміни» at the end of the card; a failed save's banner above them. */
+.nst-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--canvas-border);
+  border-radius: 0 0 12px 12px;
+  background: var(--canvas-surface);
+}
+
+.nst-actions__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Unsaved changes: the bar stays in view while the card is — the matrix is long, and a change made
+   at its top must not need a scroll to the end to be saved. */
+.nst-actions[data-sticky='true'] {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  box-shadow: 0 -8px 20px rgba(20, 28, 24, 0.08);
+}
+
+/* --- The error banner (canvas «Помилка збереження»): under the matrix, in Telegram's row, above
+   the cards for a background refresh --- */
+.nst-alert {
+  display: flex;
+  flex: 1 1 100%;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 16px;
+  border: 1px solid var(--nst-error-border);
+  border-radius: 10px;
+  background: var(--canvas-danger-subtle);
+  color: var(--canvas-danger-text);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.nst-alert > svg {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+}
+
+.nst-alert__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.nst-alert__text p,
+.nst-alert__text ul {
+  margin: 0;
+}
+
+.nst-alert__text ul {
+  padding-left: 18px;
+}
+
+.nst-alert__title {
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+/* --- The bot link under Telegram's row (canvas «Підключення Telegram») --- */
+.nst-link {
+  display: flex;
+  flex: 1 1 100%;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--canvas-subtle);
+  color: var(--canvas-text);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.nst-link p {
+  margin: 0;
+}
+
+/* The countdown keeps its width as the seconds change. */
+.nst-link strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.nst-link__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* «Перевіряю сесію…», «Завантажую налаштування…», «Оновлюю…»: a quiet line, not a card. */
+.nst-sync {
+  margin: 0;
+  color: var(--canvas-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* --- Buttons: the shared canvas pair, plus the disabled look the canvas draws --- */
+.notification-settings-page .library-button:disabled {
+  border-color: var(--canvas-border);
+  background: var(--canvas-subtle);
+  color: var(--nst-disabled-text);
+  cursor: not-allowed;
+}
+
+.notification-settings-page .library-button--primary:disabled {
+  border-color: transparent;
+  background: var(--nst-primary-disabled-bg);
+  color: var(--nst-primary-disabled-text);
+}
+
+/* --- A tablet: the canvas «Tablet / Налаштування сповіщень» --- */
+@media (max-width: 63.99rem) {
+  .notification-settings-page {
+    padding-block: 16px 48px;
+  }
+
+  .nst-head h1 {
+    font-size: 32px;
+    line-height: 40px;
+  }
+}
+
+/* --- A phone: the canvas «Mobile / Налаштування сповіщень» --- */
+@media (max-width: 40rem) {
+  .notification-settings-page {
+    padding-block: 16px 40px;
+  }
+
+  /* The phone canvas shows only the way back. */
+  .nst-trail__here {
+    display: none;
+  }
+
+  .nst-head h1 {
+    font-size: 26px;
+    line-height: 34px;
+  }
+
+  .nst-card__head,
+  .nst-channel {
+    padding: 16px;
+  }
+
+  /* No table: each event, then its three channels as chips that name themselves. */
+  .nst-events__columns {
+    display: none;
+  }
+
+  .nst-event {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 6px;
+    padding: 14px 16px;
+  }
+
+  .nst-event__text {
+    flex: 1 1 100%;
+  }
+
+  /* Tight enough for «У застосунку», «Пошта» and «Telegram» to share a row from 390 px; a narrower
+     phone moves Telegram to the next line rather than cutting a word. */
+  .nst-cell {
+    gap: 5px;
+    padding: 0 7px;
+  }
+
+  .nst-cell__label {
+    display: inline;
+  }
+
+  .nst-events__digest,
+  .nst-actions {
+    padding-inline: 16px;
+  }
+
+  /* The buttons share the width: «Зберегти» and «Скасувати зміни» in one row; after a failed save
+     «Спробувати ще раз» is too long for that, and the two stack full-width instead of ragged. */
+  .nst-actions__buttons > .library-button {
+    flex: 1 1 auto;
   }
 }
 

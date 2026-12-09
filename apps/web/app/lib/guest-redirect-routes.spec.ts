@@ -23,7 +23,7 @@ const GUARDED: Record<string, string> = {
   '/loans': 'features/loans/components/LoansScreen.tsx',
   '/loans/guest': 'app/(pages)/loans/guest/page.tsx',
   '/notifications': 'features/notifications/components/NotificationsScreen.tsx',
-  '/notifications/settings': 'app/(pages)/notifications/settings/page.tsx',
+  '/notifications/settings': 'features/notifications/components/NotificationSettingsScreen.tsx',
   '/profile': 'features/profile/components/ProfileScreen.tsx',
   '/profile/edit': 'features/profile/components/ProfileScreen.tsx',
   '/u/[handle]': 'features/library/person-library/components/PersonScreen.tsx',
