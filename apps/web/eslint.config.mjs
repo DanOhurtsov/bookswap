@@ -28,6 +28,7 @@ const KNOWN_FEATURES = [
   'features/friends-new-books',
   'features/home',
   'features/notifications',
+  'features/copy-history',
 ]
 
 export default [
