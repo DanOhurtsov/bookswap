@@ -13456,6 +13456,7 @@ a.own-book-history__row:focus-visible {
   --nst-chip-on-bg: #f3f8f4;
   --nst-box-border: #9aa09c;
   --nst-box-on-border: #286747;
+  --nst-error-border: #edc4bf;
 
   padding-block: 24px 72px;
   color: var(--canvas-text);
@@ -13477,6 +13478,7 @@ a.own-book-history__row:focus-visible {
   --nst-chip-on-bg: #22362a;
   --nst-box-border: #8d968f;
   --nst-box-on-border: #9bc7a8;
+  --nst-error-border: #6a3530;
 }
 
 .nst-column {
@@ -13856,25 +13858,113 @@ a.own-book-history__row:focus-visible {
   line-height: 18px;
 }
 
-/* «Зберегти» and «Скасувати зміни» at the end of the card. */
+/* «Зберегти» and «Скасувати зміни» at the end of the card; a failed save's banner above them. */
 .nst-actions {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  gap: 12px;
   padding: 12px 20px;
   border-top: 1px solid var(--canvas-border);
   border-radius: 0 0 12px 12px;
   background: var(--canvas-surface);
 }
 
+.nst-actions__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 /* Unsaved changes: the bar stays in view while the card is — the matrix is long, and a change made
    at its top must not need a scroll to the end to be saved. */
-.nst-actions[data-pending='true'] {
+.nst-actions[data-sticky='true'] {
   position: sticky;
   bottom: 0;
   z-index: 1;
   box-shadow: 0 -8px 20px rgba(20, 28, 24, 0.08);
+}
+
+/* --- The error banner (canvas «Помилка збереження»): under the matrix, in Telegram's row, above
+   the cards for a background refresh --- */
+.nst-alert {
+  display: flex;
+  flex: 1 1 100%;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 16px;
+  border: 1px solid var(--nst-error-border);
+  border-radius: 10px;
+  background: var(--canvas-danger-subtle);
+  color: var(--canvas-danger-text);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.nst-alert > svg {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+}
+
+.nst-alert__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.nst-alert__text p,
+.nst-alert__text ul {
+  margin: 0;
+}
+
+.nst-alert__text ul {
+  padding-left: 18px;
+}
+
+.nst-alert__title {
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+/* --- The bot link under Telegram's row (canvas «Підключення Telegram») --- */
+.nst-link {
+  display: flex;
+  flex: 1 1 100%;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--canvas-subtle);
+  color: var(--canvas-text);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.nst-link p {
+  margin: 0;
+}
+
+/* The countdown keeps its width as the seconds change. */
+.nst-link strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.nst-link__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* «Перевіряю сесію…», «Завантажую налаштування…», «Оновлюю…»: a quiet line, not a card. */
+.nst-sync {
+  margin: 0;
+  color: var(--canvas-muted);
+  font-size: 14px;
+  line-height: 20px;
 }
 
 /* --- Buttons: the shared canvas pair, plus the disabled look the canvas draws --- */
@@ -13954,6 +14044,12 @@ a.own-book-history__row:focus-visible {
   .nst-events__digest,
   .nst-actions {
     padding-inline: 16px;
+  }
+
+  /* The buttons share the width: «Зберегти» and «Скасувати зміни» in one row; after a failed save
+     «Спробувати ще раз» is too long for that, and the two stack full-width instead of ragged. */
+  .nst-actions__buttons > .library-button {
+    flex: 1 1 auto;
   }
 }
 

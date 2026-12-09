@@ -1,17 +1,17 @@
 'use client'
 
 import Link from 'next/link'
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { ChevronLeftIcon } from 'lucide-react'
 import type { NotificationPreferencesResponse } from '@bookswap/shared'
 import { useGuestRedirect } from '@/app/lib/use-login-redirect'
 import { useSession } from '@/app/lib/use-session'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
-import { FormStatus } from '@/components/Form/FormStatus'
 import {
   useNotificationSettingsForm,
   useShownPreferences,
 } from '../model/use-notification-settings'
+import { NotificationSettingsAlert } from './NotificationSettingsAlert'
 import { NotificationSettingsChannels } from './NotificationSettingsChannels'
 import { NotificationSettingsEvents } from './NotificationSettingsEvents'
 
@@ -28,7 +28,7 @@ export function NotificationSettingsScreen() {
   if (session.status === 'loading') {
     return (
       <Shell>
-        <p className="status status--pending">Перевіряю сесію…</p>
+        <p className="nst-sync">Перевіряю сесію…</p>
       </Shell>
     )
   }
@@ -36,7 +36,7 @@ export function NotificationSettingsScreen() {
   if (session.status === 'error') {
     return (
       <Shell>
-        <FormStatus error={new Error(session.message)} />
+        <NotificationSettingsAlert error={new Error(session.message)} />
       </Shell>
     )
   }
@@ -44,13 +44,14 @@ export function NotificationSettingsScreen() {
   if (session.status !== 'authenticated') {
     return (
       <Shell>
-        <p className="status status--pending">Потрібен вхід. Переадресовую…</p>
+        <p className="nst-sync">Потрібен вхід. Переадресовую…</p>
       </Shell>
     )
   }
 
   // Keyed by the account: another sign-in on this tab is another page, so nothing of the previous
-  // account — its unsaved ticks, its bot link, its success line — outlives the switch.
+  // account — its unsaved ticks, its bot link, its failures, a toast of its late request — outlives
+  // the switch.
   return <SettingsBody key={session.user.id} />
 }
 
@@ -82,7 +83,6 @@ function Shell({ children }: { children: ReactNode }) {
 
 function SettingsBody() {
   const preferences = useShownPreferences()
-  const [notice, setNotice] = useState<string>()
   const { data } = preferences
 
   // No data at all yet: either the very first request, or it failed before anything was shown. Only
@@ -91,9 +91,9 @@ function SettingsBody() {
     return (
       <Shell>
         {preferences.loadError === undefined ? (
-          <p className="status status--pending">Завантажую налаштування…</p>
+          <p className="nst-sync">Завантажую налаштування…</p>
         ) : (
-          <FormStatus error={new Error(preferences.loadError)} />
+          <NotificationSettingsAlert error={new Error(preferences.loadError)} />
         )}
       </Shell>
     )
@@ -103,28 +103,21 @@ function SettingsBody() {
     <Shell>
       {/* The data is here (maybe a second old during a background reload): the form stays mounted,
           and a quiet line says a refresh is on its way without taking the form from under the hand. */}
-      {preferences.refreshing && <p className="status status--pending">Оновлюю…</p>}
+      {preferences.refreshing && <p className="nst-sync">Оновлюю…</p>}
 
       {/* A background failure (5xx or the network during «Я натиснув Start — перевірити») was once
           not shown at ALL while old data stayed: the person saw the old form and no hint the check
-          had failed. A line, not a replacement page: the form and the bot link stay where they are.
+          had failed. A banner, not a replacement page: the form and the bot link stay where they are.
           It goes away by itself on the next good reload, with no state or effect of its own. */}
       {preferences.backgroundErrorMessage !== undefined && (
-        <FormStatus
+        <NotificationSettingsAlert
           error={new Error(`Не вдалося оновити: ${preferences.backgroundErrorMessage}`)}
         />
       )}
 
-      {/* `key` remounts the form when Telegram's state changes: otherwise the local matrix would
-          outlive the link and keep showing the old column. */}
-      <SettingsForm
-        key={data.channels.telegram.connected ? 'linked' : 'unlinked'}
-        data={data}
-        reload={preferences.reload}
-        refreshing={preferences.refreshing}
-        notice={notice}
-        onNotice={setNotice}
-      />
+      {/* No `key` by Telegram's state: linking it must not drop the unsaved mail and in-app ticks.
+          The form lays them over each fresh answer itself (`useNotificationSettingsForm`). */}
+      <SettingsForm data={data} reload={preferences.reload} />
     </Shell>
   )
 }
@@ -132,18 +125,14 @@ function SettingsBody() {
 type SettingsFormProps = {
   data: NotificationPreferencesResponse
   reload: () => Promise<void>
-  refreshing: boolean
-  notice: string | undefined
-  onNotice: (notice: string | undefined) => void
 }
 
-function SettingsForm({ data, reload, refreshing, notice, onNotice }: SettingsFormProps) {
-  const form = useNotificationSettingsForm({ data, reload, refreshing, onNotice })
+/** Success is the app-wide toast; each failure is said next to what failed (see the cards). */
+function SettingsForm({ data, reload }: SettingsFormProps) {
+  const form = useNotificationSettingsForm({ data, reload })
 
   return (
     <>
-      <FormStatus error={form.failure?.error} success={notice} />
-
       <NotificationSettingsChannels channels={data.channels} form={form} />
       <NotificationSettingsEvents channels={data.channels} form={form} />
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { BellIcon, MailIcon } from 'lucide-react'
 import type {
   ChannelAvailability,
@@ -8,11 +8,7 @@ import type {
   TelegramLinkResponse,
 } from '@bookswap/shared'
 import { CHANNEL_LABELS } from '@/app/lib/labels'
-import {
-  formatCountdown,
-  linkTimeLeftMs,
-  telegramChannelAction,
-} from '@/app/lib/notification-preferences'
+import { formatCountdown, telegramChannelAction } from '@/app/lib/notification-preferences'
 import {
   emailStatus,
   inAppStatus,
@@ -20,6 +16,7 @@ import {
   type ChannelStatus,
 } from '../model/notification-settings-view'
 import type { NotificationSettingsForm } from '../model/use-notification-settings'
+import { NotificationSettingsAlert } from './NotificationSettingsAlert'
 
 type ChannelsProps = {
   channels: NotificationChannels
@@ -103,16 +100,21 @@ type TelegramProps = {
 }
 
 function TelegramRow({ telegram, form }: TelegramProps) {
+  // A save that failed is said under the matrix, where «Зберегти» is; a link or an unlink — here.
+  const failure = form.failure?.action === 'save' ? undefined : form.failure?.error
+
   return (
     <ChannelRow
       icon={<TelegramIcon />}
       tone="telegram"
       title={CHANNEL_LABELS.TELEGRAM}
-      hint={telegramHint(telegram)}
+      hint={telegramHint(telegram, form.linkPhase)}
       aside={<TelegramAction telegram={telegram} form={form} />}
     >
+      {failure !== undefined && <NotificationSettingsAlert error={failure} />}
+
       {form.link !== undefined && !telegram.connected && (
-        <TelegramLinkPrompt key={form.link.deepLink} link={form.link} onCheck={form.checkLink} />
+        <BotLinkPanel link={form.link} left={form.linkLeft} onCheck={form.checkLink} />
       )}
 
       {!telegram.configured && (
@@ -129,6 +131,9 @@ function TelegramRow({ telegram, form }: TelegramProps) {
  * The one action that changes something. A channel the server has not set up gets no button at
  * all: «Підключити» where there is nothing to connect to is a promise the page cannot keep. The
  * order `connected` → `configured` lives in the tested `telegramChannelAction`, not in branches here.
+ *
+ * «Підключити» stays while a link is shown: it is how a person who lost the link, or let it expire,
+ * gets a new one.
  */
 function TelegramAction({ telegram, form }: TelegramProps) {
   const disabled = form.busy !== undefined
@@ -139,7 +144,7 @@ function TelegramAction({ telegram, form }: TelegramProps) {
         <button
           type="button"
           data-ui="button"
-          className="library-button nst-button"
+          className="library-button"
           disabled={disabled}
           onClick={form.askUnlink}
         >
@@ -153,7 +158,7 @@ function TelegramAction({ telegram, form }: TelegramProps) {
         <button
           type="button"
           data-ui="button"
-          className="library-button nst-button"
+          className="library-button"
           disabled={disabled}
           onClick={form.connect}
         >
@@ -163,69 +168,56 @@ function TelegramAction({ telegram, form }: TelegramProps) {
   }
 }
 
+type BotLinkPanelProps = {
+  link: TelegramLinkResponse
+  /** `null` once the link has expired (`useBotLink`). */
+  left: number | null
+  onCheck: () => void
+}
+
 /**
- * The bot link with a live countdown (§7.4: a 10-minute TTL).
+ * The bot link with a live countdown (§7.4: a 10-minute TTL), as the canvas panel under the row.
  *
  * An expired link is REMOVED rather than left clickable: it would look working and end in the bot's
- * refusal, and the person would blame the service, not the ten minutes. Only the link itself goes —
- * the warning stays until the person presses «Підключити» again. Whether the link has expired is
- * derived from `link.expiresAt` alone, never a state someone else can take away from under it.
+ * refusal, and the person would blame the service, not the ten minutes. Only the link goes — the
+ * panel stays and says what to do until «Підключити» brings a new one.
  *
- * `key={link.deepLink}` at the call site is not cosmetic: a new link has a new one-time token, while
- * `expiresAt` could coincide to the millisecond. Without a new key React would keep this instance,
- * the `useState` initialiser would not run again, and the old countdown (or «expired» of the PREVIOUS
- * link) would stay on screen until the first tick, up to a second.
+ * Only the first line is a live region: it changes once, when the link expires. The countdown ticks
+ * outside it — inside, a screen reader would read it out every second.
  */
-function TelegramLinkPrompt({
-  link,
-  onCheck,
-}: {
-  link: TelegramLinkResponse
-  onCheck: () => void
-}) {
-  const [left, setLeft] = useState(() => linkTimeLeftMs(link.expiresAt, Date.now()))
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const remaining = linkTimeLeftMs(link.expiresAt, Date.now())
-
-      setLeft(remaining)
-
-      // No point ticking on: `remaining` is `null` for good until a new link replaces this one.
-      if (remaining === null) clearInterval(timer)
-    }, 1000)
-
-    return () => {
-      clearInterval(timer)
-    }
-  }, [link.expiresAt])
-
-  if (left === null) {
-    return (
-      <div className="alert alert--warn" role="status">
-        <p>Посилання протухло. Натисніть «Підключити» ще раз.</p>
-      </div>
-    )
-  }
-
+function BotLinkPanel({ link, left, onCheck }: BotLinkPanelProps) {
   return (
-    <div className="alert alert--warn" role="status">
-      <p>
-        Відкрийте бота й натисніть Start. Посилання спрацює один раз і діє ще{' '}
-        <strong>{formatCountdown(left)}</strong>.
+    <div className="nst-link">
+      <p role="status">
+        {left === null
+          ? 'Посилання протухло. Натисніть «Підключити» ще раз.'
+          : 'Відкрийте бота й натисніть Start.'}
       </p>
-      <p>
-        {/* A plain link, not an automatic redirect: the person should see where it goes, and
-            browsers block a jump into an app from code each in their own way. */}
-        <a href={link.deepLink} target="_blank" rel="noreferrer">
-          Відкрити Telegram
-        </a>
-      </p>
-      <p>
-        <button type="button" className="button--link" onClick={onCheck}>
-          Я натиснув Start — перевірити
-        </button>
-      </p>
+
+      {left !== null && (
+        <>
+          <p>
+            Посилання спрацює один раз і діє ще <strong>{formatCountdown(left)}</strong>.
+          </p>
+          <div className="nst-link__actions">
+            {/* A plain link, not an automatic redirect: the person should see where it goes, and
+                browsers block a jump into an app from code each in their own way. */}
+            <a
+              className="library-button library-button--primary"
+              data-ui="button"
+              href={link.deepLink}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <TelegramIcon />
+              Відкрити Telegram
+            </a>
+            <button type="button" data-ui="button" className="library-button" onClick={onCheck}>
+              Я натиснув Start — перевірити
+            </button>
+          </div>
+        </>
+      )}
     </div>
   )
 }

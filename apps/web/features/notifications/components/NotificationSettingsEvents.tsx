@@ -6,10 +6,12 @@ import {
   channelColumns,
   digestNote,
   eventRows,
+  saveBar,
   type EventCell,
   type EventRow,
 } from '../model/notification-settings-view'
 import type { NotificationSettingsForm } from '../model/use-notification-settings'
+import { NotificationSettingsAlert } from './NotificationSettingsAlert'
 
 type EventsProps = {
   channels: NotificationChannels
@@ -20,11 +22,22 @@ type EventsProps = {
  * The canvas card «Про що повідомляти»: the matrix «тип події × канал» (§7.6), then «Зберегти» and
  * «Скасувати зміни». One markup for every width: a table from a tablet up, three chips under each
  * event on a phone — so every event is in the page once, whatever the screen.
+ *
+ * A failed save is said in the bar, above its buttons: the bar sticks to the screen while the
+ * changes are unsaved, so the banner is where the person is, wherever they scrolled. The ticks stay
+ * as they were — the form keeps them until a save succeeds or «Скасувати зміни» drops them.
  */
 export function NotificationSettingsEvents({ channels, form }: EventsProps) {
   const states = channelStates(channels)
   const busy = form.busy !== undefined
   const rows = eventRows({ matrix: form.matrix, states, busy })
+  const saveFailure = form.failure?.action === 'save' ? form.failure.error : undefined
+  const bar = saveBar({
+    busy,
+    saving: form.busy === 'save',
+    failed: saveFailure !== undefined,
+    changes: form.pending.length,
+  })
 
   return (
     <section className="nst-card" aria-labelledby="nst-events-title">
@@ -55,25 +68,30 @@ export function NotificationSettingsEvents({ channels, form }: EventsProps) {
 
       <p className="nst-events__digest">{digestNote()}</p>
 
-      <div className="nst-actions" data-pending={form.pending.length > 0}>
-        <button
-          type="button"
-          data-ui="button"
-          className="library-button library-button--primary"
-          disabled={busy || form.pending.length === 0}
-          onClick={form.save}
-        >
-          {form.busy === 'save' ? 'Зберігаю…' : 'Зберегти'}
-        </button>
-        <button
-          type="button"
-          data-ui="button"
-          className="library-button"
-          disabled={busy || form.pending.length === 0}
-          onClick={form.reset}
-        >
-          Скасувати зміни
-        </button>
+      <div className="nst-actions" data-sticky={bar.sticky}>
+        {saveFailure !== undefined && (
+          <NotificationSettingsAlert title="Не вдалося зберегти зміни" error={saveFailure} />
+        )}
+        <div className="nst-actions__buttons">
+          <button
+            type="button"
+            data-ui="button"
+            className="library-button library-button--primary"
+            disabled={bar.disabled}
+            onClick={form.save}
+          >
+            {bar.label}
+          </button>
+          <button
+            type="button"
+            data-ui="button"
+            className="library-button"
+            disabled={bar.disabled}
+            onClick={form.reset}
+          >
+            Скасувати зміни
+          </button>
+        </div>
       </div>
     </section>
   )

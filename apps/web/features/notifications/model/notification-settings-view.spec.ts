@@ -6,7 +6,11 @@ import {
   emailStatus,
   eventRows,
   inAppStatus,
+  linkPhase,
+  rebaseChanges,
+  saveBar,
   telegramHint,
+  withChanges,
 } from './notification-settings-view'
 
 const on = { configured: true, connected: true, available: true }
@@ -43,14 +47,32 @@ describe('рядки каналів', () => {
     })
   })
 
-  it('Telegram: підключений каже «Підключено», решта — що це за канал', () => {
-    expect(telegramHint(on)).toBe('Підключено')
-    expect(telegramHint({ configured: true, connected: false, available: false })).toBe(
+  it('Telegram: підключений каже «Підключено», діюче посилання — що чекаємо, решта — що це за канал', () => {
+    const unlinked = { configured: true, connected: false, available: false }
+
+    expect(telegramHint(on, 'none')).toBe('Підключено')
+    expect(telegramHint(unlinked, 'live')).toBe('Чекаємо на підтвердження…')
+    expect(telegramHint(unlinked, 'expired')).toBe('Миттєві повідомлення в месенджер')
+    expect(telegramHint(unlinked, 'none')).toBe('Миттєві повідомлення в месенджер')
+    expect(telegramHint({ configured: false, connected: false, available: false }, 'none')).toBe(
       'Миттєві повідомлення в месенджер',
     )
-    expect(telegramHint({ configured: false, connected: false, available: false })).toBe(
-      'Миттєві повідомлення в месенджер',
-    )
+  })
+})
+
+describe('§7.4: фаза посилання на бота', () => {
+  const link = {
+    deepLink: 'https://t.me/bookswap_bot?start=token',
+    expiresAt: '2026-12-09T12:10:00.000Z',
+  }
+
+  it('без посилання — нічого', () => {
+    expect(linkPhase(undefined, null)).toBe('none')
+  })
+
+  it('поки відлік іде — посилання діє, щойно скінчився — протухло', () => {
+    expect(linkPhase(link, 1000)).toBe('live')
+    expect(linkPhase(link, null)).toBe('expired')
   })
 })
 
@@ -185,5 +207,80 @@ describe('колонки матриці', () => {
       ['Пошта', 'не підтверджено'],
       ['Telegram', 'недоступно'],
     ])
+  })
+})
+
+describe('«Зберегти» і «Скасувати зміни»', () => {
+  const idle = { busy: false, saving: false, failed: false, changes: 2 }
+
+  it('без змін обидві кнопки вимкнені й панель не липне', () => {
+    expect(saveBar({ ...idle, changes: 0 })).toEqual({
+      label: 'Зберегти',
+      disabled: true,
+      sticky: false,
+    })
+  })
+
+  it('зі змінами — активні, а панель тримається внизу екрана', () => {
+    expect(saveBar(idle)).toEqual({ label: 'Зберегти', disabled: false, sticky: true })
+  })
+
+  it('поки йде будь-який запит — вимкнені; під час збереження кнопка каже «Зберігаю…»', () => {
+    expect(saveBar({ ...idle, busy: true }).disabled).toBe(true)
+    expect(saveBar({ ...idle, busy: true, saving: true }).label).toBe('Зберігаю…')
+  })
+
+  it('після невдалого збереження та сама кнопка — повтор, а вибір лишається незбереженим', () => {
+    expect(saveBar({ ...idle, failed: true })).toEqual({
+      label: 'Спробувати ще раз',
+      disabled: false,
+      sticky: true,
+    })
+    expect(saveBar({ ...idle, busy: true, saving: true, failed: true }).label).toBe('Зберігаю…')
+  })
+})
+
+describe('незбережені зміни поверх свіжої відповіді', () => {
+  const saved = toMatrix([], false)
+  const mailHandedOver = { type: 'LOAN_HANDED_OVER', channel: 'EMAIL', enabled: true } as const
+  const appOverdue = { type: 'LOAN_OVERDUE', channel: 'IN_APP', enabled: false } as const
+  // Linked, Telegram is on by default (§7.6): switching it off is a change.
+  const telegramRequested = { type: 'LOAN_REQUESTED', channel: 'TELEGRAM', enabled: false } as const
+
+  it('показує збережене з позначками людини поверх', () => {
+    const shown = withChanges(saved, [mailHandedOver, appOverdue])
+
+    expect(shown.LOAN_HANDED_OVER.EMAIL).toBe(true)
+    expect(shown.LOAN_OVERDUE.IN_APP).toBe(false)
+    expect(shown.LOAN_REQUESTED).toEqual(saved.LOAN_REQUESTED)
+  })
+
+  it('клітинки, яких людина не чіпала, беруть нове значення сервера', () => {
+    const fresh = toMatrix([{ type: 'FRIEND_REQUESTED', channel: 'EMAIL', enabled: false }], false)
+    const changes = rebaseChanges([mailHandedOver], fresh, { telegramChanged: false })
+
+    expect(changes).toEqual([mailHandedOver])
+    expect(withChanges(fresh, changes).FRIEND_REQUESTED.EMAIL).toBe(false)
+  })
+
+  it('зміна, яку сервер уже має (збереження пройшло), — більше не зміна', () => {
+    const fresh = toMatrix([mailHandedOver], false)
+
+    expect(rebaseChanges([mailHandedOver, appOverdue], fresh, { telegramChanged: false })).toEqual([
+      appOverdue,
+    ])
+  })
+
+  it('Telegram підключили чи відключили — його позначки йдуть, пошта й застосунок лишаються', () => {
+    const fresh = toMatrix([], true)
+    const changes = [mailHandedOver, appOverdue, telegramRequested]
+
+    expect(rebaseChanges(changes, fresh, { telegramChanged: true })).toEqual([
+      mailHandedOver,
+      appOverdue,
+    ])
+    expect(rebaseChanges(changes, fresh, { telegramChanged: false })).toContainEqual(
+      telegramRequested,
+    )
   })
 })

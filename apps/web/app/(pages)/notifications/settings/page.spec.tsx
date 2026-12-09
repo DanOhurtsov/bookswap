@@ -4,6 +4,7 @@ import '@testing-library/jest-dom'
 import { render, screen } from '@testing-library/react'
 import { NOTIFICATION_TYPE, PREFERENCE_CHANNEL } from '@bookswap/shared'
 import type { SessionState } from '@/app/lib/use-session'
+import { ToastProvider } from '@/components/ui/toast'
 import NotificationSettingsPage from './page'
 
 jest.mock('next/navigation', () => ({
@@ -71,7 +72,7 @@ describe('NotificationSettingsPage: відповіді гостя (Stage 10, 10i
   it.each(['Гість підтвердив отримання книжки', 'Гість заперечує отримання книжки'])(
     '«%s»: IN_APP і EMAIL керовані та ввімкнені за замовчуванням, TELEGRAM вимкнений і заблокований навіть з підключеним Telegram',
     (label) => {
-      render(<NotificationSettingsPage />)
+      render(<NotificationSettingsPage />, { wrapper: ToastProvider })
 
       const inApp = screen.getByLabelText(`${label} — У застосунку`)
       const email = screen.getByLabelText(`${label} — Пошта`)
@@ -86,7 +87,7 @@ describe('NotificationSettingsPage: відповіді гостя (Stage 10, 10i
   )
 
   it('пояснює загальний лист і відсутність Telegram; звичайні типи лишаються керованими', () => {
-    render(<NotificationSettingsPage />)
+    render(<NotificationSettingsPage />, { wrapper: ToastProvider })
 
     expect(screen.getAllByText(/лише загальне нагадування без подробиць/)).toHaveLength(2)
     expect(screen.getByLabelText('У вас просять книжку — Telegram')).toBeEnabled()
@@ -96,7 +97,7 @@ describe('NotificationSettingsPage: відповіді гостя (Stage 10, 10i
 
 describe('NotificationSettingsPage: нагадування власнику (BS-148)', () => {
   it('має власний рядок, усі канали керовані', () => {
-    render(<NotificationSettingsPage />)
+    render(<NotificationSettingsPage />, { wrapper: ToastProvider })
 
     for (const channel of ['У застосунку', 'Пошта', 'Telegram']) {
       expect(screen.getByLabelText(`Скоро мають повернути вашу книжку — ${channel}`)).toBeEnabled()
@@ -104,7 +105,7 @@ describe('NotificationSettingsPage: нагадування власнику (BS-
   })
 
   it('називає всі три дайджестові типи в підказці', () => {
-    render(<NotificationSettingsPage />)
+    render(<NotificationSettingsPage />, { wrapper: ToastProvider })
 
     expect(
       screen.getByText(

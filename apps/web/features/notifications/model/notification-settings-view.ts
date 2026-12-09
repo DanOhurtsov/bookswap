@@ -5,11 +5,18 @@ import {
   isGuestResponseNotificationType,
   type ChannelAvailability,
   type NotificationChannels,
+  type NotificationPreference,
   type NotificationType,
   type PreferenceChannel,
+  type TelegramLinkResponse,
 } from '@bookswap/shared'
 import { CHANNEL_LABELS, NOTIFICATION_TYPE_LABELS } from '@/app/lib/labels'
-import type { ChannelState, PreferenceMatrix } from '@/app/lib/notification-preferences'
+import {
+  changedCells,
+  toggleCell,
+  type ChannelState,
+  type PreferenceMatrix,
+} from '@/app/lib/notification-preferences'
 
 /**
  * `/notifications/settings` (canvas «Notification Settings Page upd»): what the channel rows and the
@@ -41,9 +48,23 @@ export function emailStatus(email: NotificationChannels['email']): ChannelStatus
     : { label: 'Не підтверджено', tone: 'warn' }
 }
 
+/**
+ * Where linking Telegram stands on this page (§7.4): no link asked for, a link that still works, or
+ * one past its ten minutes. `left` is the countdown, `null` once the link has expired.
+ */
+export type LinkPhase = 'none' | 'live' | 'expired'
+
+export function linkPhase(link: TelegramLinkResponse | undefined, left: number | null): LinkPhase {
+  if (link === undefined) return 'none'
+
+  return left === null ? 'expired' : 'live'
+}
+
 /** The line under «Telegram». Why a bot that is not set up cannot be connected is a note of its own. */
-export function telegramHint(telegram: ChannelAvailability): string {
-  return telegram.connected ? 'Підключено' : 'Миттєві повідомлення в месенджер'
+export function telegramHint(telegram: ChannelAvailability, phase: LinkPhase): string {
+  if (telegram.connected) return 'Підключено'
+
+  return phase === 'live' ? 'Чекаємо на підтвердження…' : 'Миттєві повідомлення в месенджер'
 }
 
 /** A channel column of the matrix: its name and, when it cannot deliver yet, why. */
@@ -157,4 +178,74 @@ export function digestNote(): string {
   const names = quoted.length === 0 ? (last ?? '') : `${quoted.join(', ')} і ${last ?? ''}`
 
   return `${names} — щоденним дайджестом: одне повідомлення на всі книжки, а не по одному на кожну.`
+}
+
+export interface SaveBarInput {
+  /** Any of the form's requests is under way. */
+  busy: boolean
+  saving: boolean
+  /** The last save failed and its banner is on screen. */
+  failed: boolean
+  changes: number
+}
+
+export interface SaveBarView {
+  /** «Зберегти»; «Зберігаю…» while saving; after a failed save, the canvas's «Спробувати ще раз». */
+  label: string
+  /** Both buttons: nothing to save or undo, or another request under way. */
+  disabled: boolean
+  /** Unsaved changes keep the bar at the bottom of the screen: the matrix is long. */
+  sticky: boolean
+}
+
+/**
+ * «Зберегти» and «Скасувати зміни» under the matrix. After a failure the same button is the retry:
+ * it sends the same changes, which the form kept, so a second button that does the same would only
+ * ask the person which one to press.
+ */
+export function saveBar({ busy, saving, failed, changes }: SaveBarInput): SaveBarView {
+  let label = 'Зберегти'
+
+  if (saving) label = 'Зберігаю…'
+  else if (failed) label = 'Спробувати ще раз'
+
+  return { label, disabled: busy || changes === 0, sticky: changes > 0 }
+}
+
+/**
+ * What the person sees ticked: the saved matrix with their unsaved changes laid over it.
+ *
+ * The form keeps the changed cells, never a whole matrix of its own: a fresh answer from the server
+ * (after «перевірити», a save, Telegram linked or unlinked) is the base they go on. A whole matrix
+ * kept locally would put its stale copy of every untouched cell back over the server's new values.
+ */
+export function withChanges(
+  saved: PreferenceMatrix,
+  changes: readonly NotificationPreference[],
+): PreferenceMatrix {
+  let matrix = saved
+
+  for (const { type, channel, enabled } of changes) {
+    if (matrix[type][channel] !== enabled) matrix = toggleCell(matrix, type, channel)
+  }
+
+  return matrix
+}
+
+/**
+ * The unsaved changes that still mean something on a fresh answer: a cell the server now holds as
+ * the person set it (their save went through) is no longer a change.
+ *
+ * Telegram linked or unlinked: its column's changes go, the rest stay. Each such tick was made for
+ * the other state of the channel — locked then or locked now — and is not the person's choice for
+ * this one; mail and the in-app list did not change, and neither did what was chosen for them.
+ */
+export function rebaseChanges(
+  changes: readonly NotificationPreference[],
+  fresh: PreferenceMatrix,
+  { telegramChanged }: { telegramChanged: boolean },
+): NotificationPreference[] {
+  const kept = telegramChanged ? changes.filter((change) => change.channel !== 'TELEGRAM') : changes
+
+  return changedCells(fresh, withChanges(fresh, kept))
 }

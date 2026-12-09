@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   telegramLinkResponseSchema,
   type NotificationPreference,
@@ -12,12 +12,15 @@ import {
 import { ApiRequestError, apiRequest, describeError } from '@/app/lib/api'
 import {
   changedCells,
+  linkTimeLeftMs,
   toMatrix,
   toggleCell,
   type PreferenceMatrix,
 } from '@/app/lib/notification-preferences'
 import { displayDecision, type DisplayDecision } from '@/app/lib/resource-state'
 import { useNotificationPreferences } from '@/app/lib/use-notification-preferences'
+import { useToastManager } from '@/components/ui/toast'
+import { linkPhase, rebaseChanges, withChanges, type LinkPhase } from './notification-settings-view'
 
 export interface ShownPreferences extends DisplayDecision<NotificationPreferencesResponse> {
   /** The first read failed: there is no form yet to keep on screen. */
@@ -60,7 +63,8 @@ export type SettingsAction = 'save' | 'connect' | 'unlink'
 
 export interface SettingsFailure {
   action: SettingsAction
-  error: unknown
+  /** The API's own error (`ApiRequestError`, with its constraints) or the described one. */
+  error: Error
 }
 
 export interface NotificationSettingsForm {
@@ -72,8 +76,9 @@ export interface NotificationSettingsForm {
   failure: SettingsFailure | undefined
   /** The one-time bot link of the last «Підключити», until the account is linked. */
   link: TelegramLinkResponse | undefined
-  /** A background read of the preferences is under way (after a save or «перевірити»). */
-  refreshing: boolean
+  /** How long the link still works, in ms; `null` with no link or once it has expired. */
+  linkLeft: number | null
+  linkPhase: LinkPhase
   confirmingUnlink: boolean
   toggle: (type: NotificationType, channel: PreferenceChannel) => void
   reset: () => void
@@ -89,39 +94,60 @@ export interface NotificationSettingsForm {
 interface SettingsFormInput {
   data: NotificationPreferencesResponse
   reload: () => Promise<void>
-  refreshing: boolean
-  /**
-   * The success line is owned above the form: a save or an unlink ends in `reload()`, which may
-   * remount the form (Telegram's state changed — its `key` did). A line kept inside would vanish
-   * with it: the person pressed «Відключити», saw the button go and got no word that it worked.
-   */
-  onNotice: (notice: string | undefined) => void
 }
 
-/** The form's state and its three requests; one at a time, each with its own failure. */
+/**
+ * The form's state and its three requests; one at a time, each with its own failure. Success is
+ * the app-wide toast (`useOwnToast`).
+ *
+ * The form lives as long as the account's page: a fresh answer — Telegram linked after «перевірити»
+ * or unlinked, a save read back — does not remount it. The answer becomes the new base, and the
+ * person's unsaved changes are laid over it (`rebaseChanges`).
+ */
 export function useNotificationSettingsForm({
   data,
   reload,
-  refreshing,
-  onNotice,
 }: SettingsFormInput): NotificationSettingsForm {
   const saved = toMatrix(data.preferences, data.channels.telegram.connected)
+  const notify = useOwnToast()
+  const botLink = useBotLink()
 
-  const [matrix, setMatrix] = useState<PreferenceMatrix>(saved)
+  /** The cells the person changed and has not saved: what they chose, not a whole matrix. */
+  const [changes, setChanges] = useState<NotificationPreference[]>([])
+  /** The answer `changes` were laid on. */
+  const [base, setBase] = useState(data)
   const [busy, setBusy] = useState<SettingsAction>()
   const [failure, setFailure] = useState<SettingsFailure>()
-  const [link, setLink] = useState<TelegramLinkResponse>()
   const [confirmingUnlink, setConfirmingUnlink] = useState(false)
 
+  // A fresh answer is adjusted for DURING render, as `useShownPreferences` above does: React renders
+  // again at once without committing, where an effect would first show a frame of the old ticks on
+  // the new answer.
+  if (data !== base) {
+    const telegramChanged = data.channels.telegram.connected !== base.channels.telegram.connected
+
+    setBase(data)
+    setChanges(rebaseChanges(changes, saved, { telegramChanged }))
+
+    if (telegramChanged) {
+      // Linked: the one-time link has done its job. Kept, it would come back — still ticking — as
+      // «Відкрити Telegram» the moment the account is unlinked, offering a token already spent.
+      botLink.clear()
+      setConfirmingUnlink(false)
+    }
+  }
+
+  const matrix = withChanges(saved, changes)
   const pending = changedCells(saved, matrix)
 
   async function run(action: SettingsAction, work: () => Promise<string | undefined>) {
     setFailure(undefined)
-    onNotice(undefined)
     setBusy(action)
 
     try {
-      onNotice(await work())
+      const done = await work()
+
+      if (done !== undefined) notify(done)
     } catch (error) {
       setFailure({
         action,
@@ -150,7 +176,7 @@ export function useNotificationSettingsForm({
 
   function connect(): void {
     void run('connect', async () => {
-      setLink(
+      botLink.show(
         await apiRequest('/me/telegram/link', {
           method: 'POST',
           schema: telegramLinkResponseSchema,
@@ -166,7 +192,7 @@ export function useNotificationSettingsForm({
 
     void run('unlink', async () => {
       await apiRequest('/me/telegram', { method: 'DELETE' })
-      setLink(undefined)
+      // The link goes when the fresh answer says «unlinked» (see the adjustment above), not here.
       await reload()
 
       return 'Telegram відключено.'
@@ -178,14 +204,17 @@ export function useNotificationSettingsForm({
     pending,
     busy,
     failure,
-    link,
-    refreshing,
+    link: botLink.link,
+    linkLeft: botLink.left,
+    linkPhase: botLink.phase,
     confirmingUnlink,
     toggle: (type, channel) => {
-      setMatrix(toggleCell(matrix, type, channel))
+      setChanges(changedCells(saved, toggleCell(matrix, type, channel)))
     },
     reset: () => {
-      setMatrix(saved)
+      setChanges([])
+      // The banner spoke of changes that are now gone.
+      if (failure?.action === 'save') setFailure(undefined)
     },
     save,
     connect,
@@ -199,5 +228,76 @@ export function useNotificationSettingsForm({
       setConfirmingUnlink(false)
     },
     unlink,
+  }
+}
+
+/**
+ * A toast of this page that is said only while the page that asked for it is on screen.
+ *
+ * The toast is app-wide (`ToastProvider` in the root layout), and a request outlives the page that
+ * sent it: a save or an unlink that finishes after a sign-out, or after a sign-in as someone else,
+ * would greet whoever is here now with the previous account's «Налаштування збережено.». The form is
+ * keyed by the account (`NotificationSettingsScreen`), so another account — or none — means this
+ * instance is gone, and with it its right to speak.
+ */
+function useOwnToast(): (title: string) => void {
+  const toasts = useToastManager()
+  const mounted = useRef(false)
+
+  useEffect(() => {
+    mounted.current = true
+
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
+  return (title) => {
+    if (mounted.current) toasts.add({ title })
+  }
+}
+
+/**
+ * The one-time bot link of the last «Підключити» and its countdown (§7.4: ten minutes).
+ *
+ * The clock is set together with the link, in the one place a link appears: a new link never shows
+ * the previous one's countdown or its «expired», not even for the second before the first tick, and
+ * no caller has to remember to restart anything. Whether the link has expired is derived from
+ * `expiresAt` alone, never a state someone else can take away from under it.
+ */
+function useBotLink() {
+  const [link, setLink] = useState<TelegramLinkResponse>()
+  const [now, setNow] = useState(0)
+
+  useEffect(() => {
+    if (link === undefined) return undefined
+
+    const timer = setInterval(() => {
+      const current = Date.now()
+
+      setNow(current)
+
+      // No point ticking on: the link stays expired until a new one replaces it.
+      if (linkTimeLeftMs(link.expiresAt, current) === null) clearInterval(timer)
+    }, 1000)
+
+    return () => {
+      clearInterval(timer)
+    }
+  }, [link])
+
+  const left = link === undefined ? null : linkTimeLeftMs(link.expiresAt, now)
+
+  return {
+    link,
+    left,
+    phase: linkPhase(link, left),
+    show: (next: TelegramLinkResponse) => {
+      setNow(Date.now())
+      setLink(next)
+    },
+    clear: () => {
+      setLink(undefined)
+    },
   }
 }

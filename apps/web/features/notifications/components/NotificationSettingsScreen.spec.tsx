@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 
 import '@testing-library/jest-dom'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {
   NOTIFICATION_TYPE,
@@ -9,7 +9,9 @@ import {
   type NotificationChannels,
   type NotificationPreferencesResponse,
 } from '@bookswap/shared'
+import { ApiRequestError } from '@/app/lib/api'
 import type { SessionState } from '@/app/lib/use-session'
+import { ToastProvider } from '@/components/ui/toast'
 import { NotificationSettingsScreen } from './NotificationSettingsScreen'
 
 jest.mock('@/app/lib/api', () => {
@@ -102,6 +104,38 @@ function serve(table: Record<string, (options?: RequestOptions) => unknown>): vo
   })
 }
 
+/** A request that answers when the test says so: what the page shows while it is on its way. */
+function deferred<T>() {
+  let resolve: (value: T) => void = () => undefined
+  let reject: (error: unknown) => void = () => undefined
+  const promise = new Promise<T>((onResolve, onReject) => {
+    resolve = onResolve
+    reject = onReject
+  })
+
+  return { promise, resolve, reject }
+}
+
+const LINK = 'https://t.me/bookswap_bot?start=one-time-token'
+
+/** The answer to «Підключити»: a link that works for ten minutes from the moment it is asked for. */
+function freshLink() {
+  return { deepLink: LINK, expiresAt: new Date(Date.now() + 10 * 60_000).toISOString() }
+}
+
+const serverDown = () =>
+  new ApiRequestError(500, { code: 'INTERNAL_ERROR', message: 'Сервер недоступний' })
+
+beforeAll(() => {
+  // jsdom has no modal dialogs: `showModal()` and `close()` only toggle `open`.
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    this.open = false
+  }
+})
+
 beforeEach(() => {
   mockSession = OLENA
   mockReplace.mockClear()
@@ -110,7 +144,8 @@ beforeEach(() => {
 })
 
 async function renderLoaded() {
-  const view = render(<NotificationSettingsScreen />)
+  // The success toast is the app's (`ToastProvider` in the root layout).
+  const view = render(<NotificationSettingsScreen />, { wrapper: ToastProvider })
 
   await screen.findByRole('heading', { level: 2, name: 'Канали' })
 
@@ -121,12 +156,33 @@ function channelsCard() {
   return screen.getByRole('region', { name: 'Канали' })
 }
 
+function eventsCard() {
+  return screen.getByRole('region', { name: 'Про що повідомляти' })
+}
+
+/** Answers a held request, then lets everything it was holding back run to the end. */
+async function release(request: ReturnType<typeof deferred<undefined>>) {
+  await act(async () => {
+    request.resolve(undefined)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+}
+
+async function unlinkTelegram(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(within(channelsCard()).getByRole('button', { name: 'Відключити' }))
+  await user.click(
+    within(screen.getByRole('alertdialog', { name: 'Відключити Telegram?' })).getByRole('button', {
+      name: 'Відключити',
+    }),
+  )
+}
+
 describe('доступ', () => {
   it('гостя відправляє на вхід із поверненням сюди й нічого не читає', async () => {
     mockSession = { status: 'guest' }
     serve({})
 
-    render(<NotificationSettingsScreen />)
+    render(<NotificationSettingsScreen />, { wrapper: ToastProvider })
 
     await waitFor(() => {
       expect(mockReplace).toHaveBeenCalledWith(
@@ -326,5 +382,416 @@ describe('матриця «Про що повідомляти»', () => {
     expect(cell).not.toBeChecked()
     expect(screen.getByRole('button', { name: 'Зберегти' })).toBeDisabled()
     expect(calls).toEqual([`GET ${PREFERENCES_PATH}`])
+  })
+})
+
+describe('збереження', () => {
+  it('невдале: банер під матрицею, вибір лишається, повтор надсилає ті самі зміни', async () => {
+    const user = userEvent.setup()
+    const saved: unknown[] = []
+
+    serve({
+      [`GET ${PREFERENCES_PATH}`]: () => preferencesOf('olena@example.com'),
+      [`PUT ${PREFERENCES_PATH}`]: (options) => {
+        saved.push(options?.body)
+        if (saved.length === 1) throw serverDown()
+      },
+    })
+
+    await renderLoaded()
+
+    const cell = screen.getByLabelText('Книжку передано — Пошта')
+
+    await user.click(cell)
+    await user.click(screen.getByRole('button', { name: 'Зберегти' }))
+
+    const banner = await within(eventsCard()).findByRole('alert')
+
+    expect(banner).toHaveTextContent('Не вдалося зберегти зміни')
+    expect(banner).toHaveTextContent('Сервер недоступний')
+    expect(within(channelsCard()).queryByRole('alert')).not.toBeInTheDocument()
+    expect(cell).toBeChecked()
+
+    await user.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+
+    expect(await screen.findByText('Налаштування збережено.')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(saved).toEqual([
+      { preferences: [{ type: 'LOAN_HANDED_OVER', channel: 'EMAIL', enabled: true }] },
+      { preferences: [{ type: 'LOAN_HANDED_OVER', channel: 'EMAIL', enabled: true }] },
+    ])
+  })
+
+  it('«Скасувати зміни» після невдалого збереження прибирає і зміни, і банер', async () => {
+    const user = userEvent.setup()
+
+    serve({
+      [`GET ${PREFERENCES_PATH}`]: () => preferencesOf('olena@example.com'),
+      [`PUT ${PREFERENCES_PATH}`]: () => {
+        throw serverDown()
+      },
+    })
+
+    await renderLoaded()
+
+    const cell = screen.getByLabelText('Книжку передано — Пошта')
+
+    await user.click(cell)
+    await user.click(screen.getByRole('button', { name: 'Зберегти' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не вдалося зберегти зміни')
+
+    await user.click(screen.getByRole('button', { name: 'Скасувати зміни' }))
+
+    expect(cell).not.toBeChecked()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Зберегти' })).toBeDisabled()
+  })
+
+  it('PUT, що відповів уже після зміни акаунта, тосту не показує; у новому акаунті тост — як завжди', async () => {
+    const user = userEvent.setup()
+    const late = deferred<undefined>()
+    let puts = 0
+
+    serve({
+      [`GET ${PREFERENCES_PATH}`]: () =>
+        preferencesOf(mockSession === TARAS ? 'taras@example.com' : 'olena@example.com'),
+      [`PUT ${PREFERENCES_PATH}`]: () => {
+        puts += 1
+
+        return puts === 1 ? late.promise : undefined
+      },
+    })
+
+    const view = await renderLoaded()
+
+    await user.click(screen.getByLabelText('Книжку передано — Пошта'))
+    await user.click(screen.getByRole('button', { name: 'Зберегти' }))
+    expect(screen.getByRole('button', { name: 'Зберігаю…' })).toBeDisabled()
+
+    mockSession = TARAS
+    view.rerender(<NotificationSettingsScreen />)
+    expect(
+      within(await screen.findByRole('region', { name: 'Канали' })).getByText('taras@example.com'),
+    ).toBeInTheDocument()
+
+    await release(late)
+
+    expect(screen.queryByText('Налаштування збережено.')).not.toBeInTheDocument()
+
+    await user.click(screen.getByLabelText('Книжку передано — Пошта'))
+    await user.click(screen.getByRole('button', { name: 'Зберегти' }))
+
+    expect(await screen.findByText('Налаштування збережено.')).toBeInTheDocument()
+    expect(calls).toEqual([
+      `GET ${PREFERENCES_PATH}`,
+      `PUT ${PREFERENCES_PATH}`,
+      `GET ${PREFERENCES_PATH}`,
+      `PUT ${PREFERENCES_PATH}`,
+      `GET ${PREFERENCES_PATH}`,
+    ])
+  })
+})
+
+describe('Telegram', () => {
+  it('«Підключити»: одноразове посилання з відліком; протухле зникає, новий запит дає новий відлік', async () => {
+    jest.useFakeTimers({ now: new Date('2026-12-09T12:00:00.000Z') })
+    try {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
+
+      serve({
+        [`GET ${PREFERENCES_PATH}`]: () => preferencesOf('olena@example.com'),
+        'POST /me/telegram/link': freshLink,
+      })
+
+      await renderLoaded()
+      await user.click(within(channelsCard()).getByRole('button', { name: 'Підключити' }))
+
+      const open = await within(channelsCard()).findByRole('link', { name: 'Відкрити Telegram' })
+
+      expect(open).toHaveAttribute('href', LINK)
+      expect(open).toHaveAttribute('target', '_blank')
+      expect(within(channelsCard()).getByText('Чекаємо на підтвердження…')).toBeInTheDocument()
+      expect(within(channelsCard()).getByText(/спрацює один раз/)).toHaveTextContent(
+        'діє ще 10:00.',
+      )
+
+      act(() => {
+        jest.advanceTimersByTime(1000)
+      })
+      expect(within(channelsCard()).getByText(/спрацює один раз/)).toHaveTextContent('діє ще 9:59.')
+
+      act(() => {
+        jest.advanceTimersByTime(9 * 60_000 + 59_000)
+      })
+      expect(within(channelsCard()).getByRole('status')).toHaveTextContent(
+        'Посилання протухло. Натисніть «Підключити» ще раз.',
+      )
+      expect(
+        within(channelsCard()).queryByRole('link', { name: 'Відкрити Telegram' }),
+      ).not.toBeInTheDocument()
+      expect(
+        within(channelsCard()).getByText('Миттєві повідомлення в месенджер'),
+      ).toBeInTheDocument()
+
+      await user.click(within(channelsCard()).getByRole('button', { name: 'Підключити' }))
+
+      expect(
+        await within(channelsCard()).findByRole('link', { name: 'Відкрити Telegram' }),
+      ).toBeInTheDocument()
+      expect(within(channelsCard()).getByText(/спрацює один раз/)).toHaveTextContent(
+        'діє ще 10:00.',
+      )
+      expect(calls).toEqual([
+        `GET ${PREFERENCES_PATH}`,
+        'POST /me/telegram/link',
+        'POST /me/telegram/link',
+      ])
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('перевірка після Start: поки вона йде і коли впала, форма й посилання лишаються', async () => {
+    const user = userEvent.setup()
+    const check = deferred<NotificationPreferencesResponse>()
+    let reads = 0
+
+    serve({
+      [`GET ${PREFERENCES_PATH}`]: () => {
+        reads += 1
+
+        return reads === 1 ? preferencesOf('olena@example.com') : check.promise
+      },
+      'POST /me/telegram/link': freshLink,
+    })
+
+    await renderLoaded()
+
+    const cell = screen.getByLabelText('Книжку передано — Пошта')
+
+    await user.click(cell)
+    await user.click(within(channelsCard()).getByRole('button', { name: 'Підключити' }))
+    await within(channelsCard()).findByRole('link', { name: 'Відкрити Telegram' })
+    await user.click(screen.getByRole('button', { name: 'Я натиснув Start — перевірити' }))
+
+    expect(await screen.findByText('Оновлюю…')).toBeInTheDocument()
+    expect(
+      within(channelsCard()).getByRole('link', { name: 'Відкрити Telegram' }),
+    ).toBeInTheDocument()
+    expect(cell).toBeChecked()
+
+    await act(async () => {
+      check.reject(serverDown())
+      await check.promise.catch(() => undefined)
+    })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не вдалося оновити')
+    expect(screen.queryByText('Оновлюю…')).not.toBeInTheDocument()
+    expect(
+      within(channelsCard()).getByRole('link', { name: 'Відкрити Telegram' }),
+    ).toBeInTheDocument()
+    expect(screen.getByLabelText('Книжку передано — Пошта')).toBeChecked()
+  })
+
+  it('перевірка після Start знайшла зв’язок: посилання зникає, Telegram підключено', async () => {
+    const user = userEvent.setup()
+    let reads = 0
+
+    serve({
+      [`GET ${PREFERENCES_PATH}`]: () => {
+        reads += 1
+
+        return reads === 1
+          ? preferencesOf('olena@example.com')
+          : preferencesOf('olena@example.com', { telegram: on })
+      },
+      'POST /me/telegram/link': freshLink,
+    })
+
+    await renderLoaded()
+    await user.click(within(channelsCard()).getByRole('button', { name: 'Підключити' }))
+    await within(channelsCard()).findByRole('link', { name: 'Відкрити Telegram' })
+    await user.click(screen.getByRole('button', { name: 'Я натиснув Start — перевірити' }))
+
+    expect(await within(channelsCard()).findByText('Підключено')).toBeInTheDocument()
+    expect(within(channelsCard()).getByRole('button', { name: 'Відключити' })).toBeEnabled()
+    expect(
+      within(channelsCard()).queryByRole('link', { name: 'Відкрити Telegram' }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByLabelText('У вас просять книжку — Telegram')).toBeEnabled()
+  })
+
+  it('«Відключити» — лише після підтвердження; тоді DELETE, перечитування й тост', async () => {
+    const user = userEvent.setup()
+    let linked = true
+
+    serve({
+      [`GET ${PREFERENCES_PATH}`]: () =>
+        preferencesOf('olena@example.com', linked ? { telegram: on } : {}),
+      'DELETE /me/telegram': () => {
+        linked = false
+      },
+    })
+
+    await renderLoaded()
+    await user.click(within(channelsCard()).getByRole('button', { name: 'Відключити' }))
+
+    const dialog = screen.getByRole('alertdialog', { name: 'Відключити Telegram?' })
+
+    await user.click(within(dialog).getByRole('button', { name: 'Скасувати' }))
+    expect(calls).toEqual([`GET ${PREFERENCES_PATH}`])
+
+    await user.click(within(channelsCard()).getByRole('button', { name: 'Відключити' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Відключити' }))
+
+    expect(await screen.findByText('Telegram відключено.')).toBeInTheDocument()
+    expect(within(channelsCard()).getByRole('button', { name: 'Підключити' })).toBeEnabled()
+    expect(calls).toEqual([
+      `GET ${PREFERENCES_PATH}`,
+      'DELETE /me/telegram',
+      `GET ${PREFERENCES_PATH}`,
+    ])
+  })
+
+  it('невдале підключення — помилка в рядку Telegram, а не під матрицею', async () => {
+    const user = userEvent.setup()
+
+    serve({
+      [`GET ${PREFERENCES_PATH}`]: () => preferencesOf('olena@example.com'),
+      'POST /me/telegram/link': () => {
+        throw serverDown()
+      },
+    })
+
+    await renderLoaded()
+    await user.click(within(channelsCard()).getByRole('button', { name: 'Підключити' }))
+
+    expect(await within(channelsCard()).findByRole('alert')).toHaveTextContent('Сервер недоступний')
+    expect(within(eventsCard()).queryByRole('alert')).not.toBeInTheDocument()
+    expect(within(channelsCard()).getByRole('button', { name: 'Підключити' })).toBeEnabled()
+  })
+})
+
+describe('Telegram: зміна підключення не скидає незбережене', () => {
+  it('успішна перевірка після Start: колонка відкривається, посилання зникає назавжди, позначки пошти й застосунку лишаються', async () => {
+    const user = userEvent.setup()
+    const saved: unknown[] = []
+    let linked = false
+
+    serve({
+      // Linked, the answer also brings a cell changed elsewhere meanwhile: the person never touched it.
+      [`GET ${PREFERENCES_PATH}`]: () =>
+        linked
+          ? {
+              ...preferencesOf('olena@example.com', { telegram: on }),
+              preferences: [{ type: 'FRIEND_REQUESTED', channel: 'EMAIL', enabled: false }],
+            }
+          : preferencesOf('olena@example.com'),
+      'POST /me/telegram/link': freshLink,
+      [`PUT ${PREFERENCES_PATH}`]: (options) => {
+        saved.push(options?.body)
+      },
+      'DELETE /me/telegram': () => {
+        linked = false
+      },
+    })
+
+    await renderLoaded()
+    await user.click(screen.getByLabelText('Книжку передано — Пошта'))
+    await user.click(screen.getByLabelText('Термін минув — У застосунку'))
+    await user.click(within(channelsCard()).getByRole('button', { name: 'Підключити' }))
+    await within(channelsCard()).findByRole('link', { name: 'Відкрити Telegram' })
+
+    linked = true // The person pressed Start in the bot.
+    await user.click(screen.getByRole('button', { name: 'Я натиснув Start — перевірити' }))
+
+    expect(await within(channelsCard()).findByText('Підключено')).toBeInTheDocument()
+    expect(
+      within(channelsCard()).queryByRole('link', { name: 'Відкрити Telegram' }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Книжку передано — Пошта')).toBeChecked()
+    expect(screen.getByLabelText('Термін минув — У застосунку')).not.toBeChecked()
+    expect(screen.getByLabelText('Новий запит у друзі — Пошта')).not.toBeChecked()
+    expect(screen.getByLabelText('У вас просять книжку — Telegram')).toBeEnabled()
+    expect(screen.getByLabelText('У вас просять книжку — Telegram')).toBeChecked()
+
+    await user.click(screen.getByRole('button', { name: 'Зберегти' }))
+
+    expect(await screen.findByText('Налаштування збережено.')).toBeInTheDocument()
+    expect(saved).toEqual([
+      {
+        preferences: [
+          { type: 'LOAN_HANDED_OVER', channel: 'EMAIL', enabled: true },
+          { type: 'LOAN_OVERDUE', channel: 'IN_APP', enabled: false },
+        ],
+      },
+    ])
+
+    // The link was spent on this link: unlinked again, it must not come back while it still ticks.
+    await unlinkTelegram(user)
+
+    expect(await screen.findByText('Telegram відключено.')).toBeInTheDocument()
+    expect(within(channelsCard()).getByRole('button', { name: 'Підключити' })).toBeEnabled()
+    expect(
+      within(channelsCard()).queryByRole('link', { name: 'Відкрити Telegram' }),
+    ).not.toBeInTheDocument()
+    expect(within(channelsCard()).queryByText(/спрацює один раз/)).not.toBeInTheDocument()
+  })
+
+  it('відключення: позначки Telegram ідуть разом із колонкою, позначка пошти лишається', async () => {
+    const user = userEvent.setup()
+    const saved: unknown[] = []
+    let linked = true
+
+    serve({
+      [`GET ${PREFERENCES_PATH}`]: () =>
+        preferencesOf('olena@example.com', linked ? { telegram: on } : {}),
+      'DELETE /me/telegram': () => {
+        linked = false
+      },
+      [`PUT ${PREFERENCES_PATH}`]: (options) => {
+        saved.push(options?.body)
+      },
+    })
+
+    await renderLoaded()
+    await user.click(screen.getByLabelText('Книжку передано — Пошта'))
+    await user.click(screen.getByLabelText('У вас просять книжку — Telegram'))
+    await unlinkTelegram(user)
+
+    expect(await screen.findByText('Telegram відключено.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Книжку передано — Пошта')).toBeChecked()
+    expect(screen.getByLabelText('У вас просять книжку — Telegram')).toBeDisabled()
+    expect(screen.getByLabelText('У вас просять книжку — Telegram')).not.toBeChecked()
+
+    await user.click(screen.getByRole('button', { name: 'Зберегти' }))
+
+    expect(await screen.findByText('Налаштування збережено.')).toBeInTheDocument()
+    expect(saved).toEqual([
+      { preferences: [{ type: 'LOAN_HANDED_OVER', channel: 'EMAIL', enabled: true }] },
+    ])
+  })
+
+  it('відключення, що відповіло вже після виходу, тосту не показує', async () => {
+    const user = userEvent.setup()
+    const late = deferred<undefined>()
+
+    serve({
+      [`GET ${PREFERENCES_PATH}`]: () => preferencesOf('olena@example.com', { telegram: on }),
+      'DELETE /me/telegram': () => late.promise,
+    })
+
+    const view = await renderLoaded()
+
+    await unlinkTelegram(user)
+
+    mockSession = { status: 'guest' }
+    view.rerender(<NotificationSettingsScreen />)
+    expect(await screen.findByText('Потрібен вхід. Переадресовую…')).toBeInTheDocument()
+
+    await release(late)
+
+    expect(screen.queryByText('Telegram відключено.')).not.toBeInTheDocument()
+    expect(calls).toEqual([`GET ${PREFERENCES_PATH}`, 'DELETE /me/telegram'])
   })
 })
