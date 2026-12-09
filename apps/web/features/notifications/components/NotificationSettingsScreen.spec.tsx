@@ -3,7 +3,12 @@
 import '@testing-library/jest-dom'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { Me, NotificationChannels, NotificationPreferencesResponse } from '@bookswap/shared'
+import {
+  NOTIFICATION_TYPE,
+  type Me,
+  type NotificationChannels,
+  type NotificationPreferencesResponse,
+} from '@bookswap/shared'
 import type { SessionState } from '@/app/lib/use-session'
 import { NotificationSettingsScreen } from './NotificationSettingsScreen'
 
@@ -74,21 +79,26 @@ function preferencesOf(
   }
 }
 
+interface RequestOptions {
+  method?: string
+  body?: unknown
+}
+
 /** Every request the page sends, by `METHOD path`; anything unanswered fails the test. */
-let answers: Record<string, () => unknown>
+let answers: Record<string, (options?: RequestOptions) => unknown>
 let calls: string[]
 
-function serve(table: Record<string, () => unknown>): void {
+function serve(table: Record<string, (options?: RequestOptions) => unknown>): void {
   answers = table
   calls = []
-  apiRequest.mockImplementation(async (path: string, options?: { method?: string }) => {
+  apiRequest.mockImplementation(async (path: string, options?: RequestOptions) => {
     const request = `${options?.method ?? 'GET'} ${path}`
     const answer = answers[request]
 
     calls.push(request)
     if (answer === undefined) throw new Error(`Немає фейкової відповіді для ${request}`)
 
-    return answer()
+    return answer(options)
   })
 }
 
@@ -234,5 +244,87 @@ describe('канали', () => {
 
     expect(within(channelsCard()).getByRole('button', { name: 'Підключити' })).toBeEnabled()
     expect(within(channelsCard()).getByText('Миттєві повідомлення в месенджер')).toBeInTheDocument()
+  })
+})
+
+describe('матриця «Про що повідомляти»', () => {
+  it('кожен тип події — окрема група з трьома прапорцями, що називають подію й канал', async () => {
+    serve({ [`GET ${PREFERENCES_PATH}`]: () => preferencesOf('olena@example.com') })
+
+    await renderLoaded()
+
+    const matrix = screen.getByRole('region', { name: 'Про що повідомляти' })
+    const groups = within(matrix).getAllByRole('group')
+
+    expect(groups).toHaveLength(NOTIFICATION_TYPE.length)
+    for (const group of groups) {
+      const event = group.getAttribute('aria-labelledby')
+      const title = event === null ? '' : (document.getElementById(event)?.textContent ?? '')
+
+      expect(
+        within(group)
+          .getAllByRole('checkbox')
+          .map((box) => box.getAttribute('aria-label')),
+      ).toEqual(['У застосунку', 'Пошта', 'Telegram'].map((channel) => `${title} — ${channel}`))
+    }
+  })
+
+  it('«Зберегти» надсилає лише змінені клітинки й перечитує налаштування', async () => {
+    const user = userEvent.setup()
+    const saved: unknown[] = []
+
+    serve({
+      [`GET ${PREFERENCES_PATH}`]: () => preferencesOf('olena@example.com'),
+      [`PUT ${PREFERENCES_PATH}`]: (options) => {
+        saved.push(options?.body)
+      },
+    })
+
+    await renderLoaded()
+
+    const save = screen.getByRole('button', { name: 'Зберегти' })
+
+    expect(save).toBeDisabled()
+
+    await user.click(screen.getByLabelText('Книжку передано — Пошта'))
+    await user.click(screen.getByLabelText('Термін минув — У застосунку'))
+    // Twice: back where it was, so not a change.
+    await user.click(screen.getByLabelText('Новий запит у друзі — Пошта'))
+    await user.click(screen.getByLabelText('Новий запит у друзі — Пошта'))
+    await user.click(save)
+
+    expect(await screen.findByText('Налаштування збережено.')).toBeInTheDocument()
+    expect(saved).toEqual([
+      {
+        preferences: [
+          { type: 'LOAN_HANDED_OVER', channel: 'EMAIL', enabled: true },
+          { type: 'LOAN_OVERDUE', channel: 'IN_APP', enabled: false },
+        ],
+      },
+    ])
+    expect(calls).toEqual([
+      `GET ${PREFERENCES_PATH}`,
+      `PUT ${PREFERENCES_PATH}`,
+      `GET ${PREFERENCES_PATH}`,
+    ])
+  })
+
+  it('«Скасувати зміни» повертає збережений вибір без жодного запиту', async () => {
+    const user = userEvent.setup()
+
+    serve({ [`GET ${PREFERENCES_PATH}`]: () => preferencesOf('olena@example.com') })
+
+    await renderLoaded()
+
+    const cell = screen.getByLabelText('Книжку передано — Пошта')
+
+    await user.click(cell)
+    expect(cell).toBeChecked()
+
+    await user.click(screen.getByRole('button', { name: 'Скасувати зміни' }))
+
+    expect(cell).not.toBeChecked()
+    expect(screen.getByRole('button', { name: 'Зберегти' })).toBeDisabled()
+    expect(calls).toEqual([`GET ${PREFERENCES_PATH}`])
   })
 })

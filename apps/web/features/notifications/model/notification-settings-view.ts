@@ -1,9 +1,20 @@
-import type { ChannelAvailability, NotificationChannels } from '@bookswap/shared'
+import {
+  DIGEST_NOTIFICATION_TYPE,
+  NOTIFICATION_TYPE,
+  isDigestNotificationType,
+  isGuestResponseNotificationType,
+  type ChannelAvailability,
+  type NotificationChannels,
+  type NotificationType,
+  type PreferenceChannel,
+} from '@bookswap/shared'
+import { CHANNEL_LABELS, NOTIFICATION_TYPE_LABELS } from '@/app/lib/labels'
+import type { ChannelState, PreferenceMatrix } from '@/app/lib/notification-preferences'
 
 /**
- * `/notifications/settings` (canvas «Notification Settings Page upd»): what the channel rows say.
- * Pure, so the screen only renders it; which action a channel offers stays with
- * `telegramChannelAction` in `app/lib/notification-preferences.ts`.
+ * `/notifications/settings` (canvas «Notification Settings Page upd»): what the channel rows and the
+ * matrix «Про що повідомляти» say. Pure, so the screen only renders it. The matrix itself — merging
+ * defaults, the changed cells, which column is editable — stays in `app/lib/notification-preferences.ts`.
  */
 
 export type StatusTone = 'ok' | 'warn' | 'off'
@@ -33,4 +44,117 @@ export function emailStatus(email: NotificationChannels['email']): ChannelStatus
 /** The line under «Telegram». Why a bot that is not set up cannot be connected is a note of its own. */
 export function telegramHint(telegram: ChannelAvailability): string {
   return telegram.connected ? 'Підключено' : 'Миттєві повідомлення в месенджер'
+}
+
+/** A channel column of the matrix: its name and, when it cannot deliver yet, why. */
+export interface ChannelColumn {
+  channel: PreferenceChannel
+  label: string
+  note: string | undefined
+}
+
+/**
+ * The header of the desktop and tablet table (the phone names the channel on every chip). The note
+ * repeats in two words what the «Канали» card says in full: the email column stays editable while
+ * the address is unconfirmed, Telegram's does not until it is linked.
+ */
+export function channelColumns(states: readonly ChannelState[]): ChannelColumn[] {
+  return states.map((state) => ({
+    channel: state.channel,
+    label: CHANNEL_LABELS[state.channel],
+    note: columnNote(state),
+  }))
+}
+
+function columnNote(state: ChannelState): string | undefined {
+  if (state.available) return undefined
+  if (!state.configured) return 'недоступно'
+  if (state.channel === 'EMAIL') return 'не підтверджено'
+
+  return 'не підключено'
+}
+
+export interface EventCell {
+  channel: PreferenceChannel
+  /** The channel's name, shown on the phone's chip under the event. */
+  label: string
+  /** Event and channel together: a checkbox read alone still says what it turns on. */
+  ariaLabel: string
+  checked: boolean
+  disabled: boolean
+}
+
+export interface EventRow {
+  type: NotificationType
+  title: string
+  hint: string | undefined
+  cells: EventCell[]
+}
+
+interface EventRowsInput {
+  matrix: PreferenceMatrix
+  states: readonly ChannelState[]
+  /** A request is under way: nothing changes under it. */
+  busy: boolean
+}
+
+/**
+ * Every type of `NOTIFICATION_TYPE`, in its order, each with all three channels. A cell is locked
+ * while a request runs, in a column that cannot be edited now (`ChannelState.editable`), and in
+ * Telegram for a guest's answer — never available there (10i.3), linked chat or not. In-app stays
+ * editable per event: it is on by default, not always on (§7.6).
+ */
+export function eventRows({ matrix, states, busy }: EventRowsInput): EventRow[] {
+  return NOTIFICATION_TYPE.map((type) => ({
+    type,
+    title: NOTIFICATION_TYPE_LABELS[type],
+    hint: eventHint(type),
+    cells: states.map((state) => ({
+      channel: state.channel,
+      label: CHANNEL_LABELS[state.channel],
+      ariaLabel: `${NOTIFICATION_TYPE_LABELS[type]} — ${CHANNEL_LABELS[state.channel]}`,
+      checked: matrix[type][state.channel],
+      disabled:
+        busy ||
+        !state.editable ||
+        (state.channel === 'TELEGRAM' && isGuestResponseNotificationType(type)),
+    })),
+  }))
+}
+
+/** When a reminder comes: the digest task's window, the same three days the profile names (PROF-08). */
+const REMINDER_TIMING: Partial<Record<NotificationType, string>> = {
+  LOAN_DUE_SOON: 'За 3 дні до терміну повернення',
+  LOAN_DUE_SOON_OWNER: 'За 3 дні до терміну повернення ваших книжок',
+}
+
+const DIGEST_HINT = 'одним дайджестом або повідомленням'
+
+function eventHint(type: NotificationType): string | undefined {
+  if (isGuestResponseNotificationType(type)) {
+    return 'Пошта — лише загальне нагадування без подробиць; Telegram недоступний'
+  }
+
+  if (!isDigestNotificationType(type)) return undefined
+
+  const timing = REMINDER_TIMING[type]
+
+  return timing === undefined ? capitalize(DIGEST_HINT) : `${timing} — ${DIGEST_HINT}`
+}
+
+function capitalize(text: string): string {
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`
+}
+
+/**
+ * §7.5: the second group never goes out at once — an active reader would turn the bot into spam,
+ * and it would be muted together with what matters. Names every digest type, however many there are
+ * (BS-148 added a third).
+ */
+export function digestNote(): string {
+  const quoted = DIGEST_NOTIFICATION_TYPE.map((type) => `«${NOTIFICATION_TYPE_LABELS[type]}»`)
+  const last = quoted.pop()
+  const names = quoted.length === 0 ? (last ?? '') : `${quoted.join(', ')} і ${last ?? ''}`
+
+  return `${names} — щоденним дайджестом: одне повідомлення на всі книжки, а не по одному на кожну.`
 }
