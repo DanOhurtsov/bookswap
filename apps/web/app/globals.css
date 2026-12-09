@@ -8646,6 +8646,7 @@ a.loan-back__link:hover {
   gap: 4px 24px;
   padding: 0;
   overflow-x: auto;
+  overflow-y: hidden;
   border-bottom: 1px solid var(--canvas-border);
   scrollbar-width: none;
 }
@@ -8659,7 +8660,6 @@ a.loan-back__link:hover {
   flex: 0 0 auto;
   gap: 8px;
   height: 44px;
-  margin-bottom: -1px;
   padding: 0 2px;
   border: 0;
   border-bottom: 2px solid transparent;
