@@ -595,8 +595,8 @@ const AUTH_SCREENS = [
   ['/verify-email?token=browser-spec', 'Підтвердження пошти'],
 ] as const
 
-/** The guest page with a narrow form and the app header: the invitation page. */
-const NARROW_GUEST_PAGE = ['/invite', 'Запрошення до BookSwap'] as const
+/** The guest page with a narrow form and the app header: the guest loan confirmation. */
+const NARROW_GUEST_PAGE = ['/guest-loan-confirmation', 'Підтвердження отримання книжки'] as const
 
 describe('BS-133: shared page container', () => {
   for (const theme of THEMES) {
