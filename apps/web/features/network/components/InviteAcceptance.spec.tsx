@@ -21,8 +21,10 @@ const signedIn = (id = 'viewer-1'): MockSession => ({ status: 'authenticated', u
 
 let sessionState: MockSession = signedIn()
 
+const reloadSession = jest.fn()
+
 jest.mock('@/app/lib/use-session', () => ({
-  useSession: () => ({ state: sessionState }),
+  useSession: () => ({ state: sessionState, reload: reloadSession }),
 }))
 
 const replace = jest.fn()
@@ -217,14 +219,18 @@ describe('InviteAcceptance', () => {
 
     expect(await screen.findByText(/Ви вже друзі/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Прийняти дружбу' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Відкрити бібліотеку' })).toHaveAttribute(
+      'href',
+      '/u/marta',
+    )
   })
 
   it.each([
     ['EXPIRED', /Строк дії/],
-    ['REVOKED', /відкликав/],
-    ['EXHAUSTED', /використано максимальну/],
-    ['SELF', /власне запрошення/],
-    ['ALREADY_ACCEPTED', /вже прийняли/],
+    ['REVOKED', /відкликано/],
+    ['EXHAUSTED', /Запрошення вже використано/],
+    ['SELF', /Це ваше запрошення/],
+    ['ALREADY_ACCEPTED', /Запрошення вже прийнято/],
   ] as const)('%s shows its message and no accept button', async (state, message) => {
     apiRequest.mockResolvedValue(resolved({ state }))
     renderPage()
@@ -233,11 +239,128 @@ describe('InviteAcceptance', () => {
     expect(screen.queryByRole('button', { name: 'Прийняти дружбу' })).not.toBeInTheDocument()
   })
 
+  it('an invitation accepted once claims a friendship only while there is one', async () => {
+    apiRequest.mockResolvedValue(resolved({ state: 'ALREADY_ACCEPTED', relation: 'FRIENDS' }))
+    renderPage()
+
+    expect(
+      await screen.findByRole('heading', { name: 'Ви вже прийняли це запрошення' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Друзі')).toBeInTheDocument()
+  })
+
+  it('an invitation accepted once, friendship gone since: no «Друзі», the profile instead', async () => {
+    apiRequest.mockResolvedValue(resolved({ state: 'ALREADY_ACCEPTED', relation: 'NONE' }))
+    renderPage()
+
+    expect(
+      await screen.findByRole('heading', { name: 'Запрошення вже прийнято' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Друзі')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Дружба вже є/)).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Відкрити профіль' })).toHaveAttribute(
+      'href',
+      '/u/marta',
+    )
+  })
+
   it('INVITE_INVALID from resolve is a generic «недійсне»', async () => {
     apiRequest.mockRejectedValue(apiError('INVITE_INVALID', 404))
     renderPage()
 
-    expect(await screen.findByText('Запрошення недійсне.')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Запрошення недійсне' })).toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('a failed check offers a retry that asks resolve again, and accepts nothing', async () => {
+    apiRequest.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    renderPage()
+
+    const alert = await screen.findByRole('alert')
+
+    expect(alert).toHaveTextContent('Не вдалося перевірити запрошення')
+    expect(alert).toHaveTextContent('Не вдалося звʼязатися з API')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+
+    expect(await screen.findByRole('button', { name: 'Прийняти дружбу' })).toBeInTheDocument()
+    expect(calls('/invitations/resolve')).toHaveLength(2)
+    expect(calls('/invitations/accept')).toHaveLength(0)
+  })
+
+  it('the retry draws the check while resolve is asked again', async () => {
+    const again = deferred<ResolveInvitationResponse>()
+    apiRequest.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    renderPage()
+    const retry = await screen.findByRole('button', { name: 'Спробувати ще раз' })
+    apiRequest.mockReturnValue(again.promise)
+    await userEvent.click(retry)
+
+    expect(await screen.findByText('Перевіряємо запрошення…')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    again.resolve(resolved())
+
+    expect(await screen.findByRole('heading', { name: 'Запрошує вас у друзі' })).toHaveFocus()
+  })
+
+  it('accept without an answer: the retry finds out the current state before anything else', async () => {
+    let resolveAnswer = resolved()
+    apiRequest.mockImplementation((path: string) =>
+      path === '/invitations/accept'
+        ? Promise.reject(new TypeError('Failed to fetch'))
+        : Promise.resolve(resolveAnswer),
+    )
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Прийняти дружбу' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Не вдалося дізнатися, чи прийнято запрошення',
+    )
+
+    // The friendship was created after all; only the answer was lost.
+    resolveAnswer = resolved({ state: 'ALREADY_ACCEPTED', relation: 'FRIENDS' })
+    await userEvent.click(screen.getByRole('button', { name: 'Перевірити ще раз' }))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Ви вже прийняли це запрошення' }),
+    ).toHaveFocus()
+    expect(calls('/invitations/resolve')).toHaveLength(2)
+    expect(calls('/invitations/accept')).toHaveLength(1)
+  })
+
+  it('accept without an answer, nothing created: the offer is back, and only a click accepts', async () => {
+    let failAccept = true
+    apiRequest.mockImplementation((path: string) => {
+      if (path !== '/invitations/accept') return Promise.resolve(resolved())
+
+      return failAccept
+        ? Promise.reject(apiError('INTERNAL_ERROR', 500))
+        : Promise.resolve(acceptedAnswer)
+    })
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Прийняти дружбу' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Перевірити ще раз' }))
+
+    expect(await screen.findByRole('button', { name: 'Прийняти дружбу' })).toBeEnabled()
+    expect(calls('/invitations/accept')).toHaveLength(1)
+
+    failAccept = false
+    await userEvent.click(screen.getByRole('button', { name: 'Прийняти дружбу' }))
+
+    expect(await screen.findByRole('heading', { name: 'Дружбу підтверджено' })).toBeInTheDocument()
+    expect(calls('/invitations/accept')).toHaveLength(2)
+  })
+
+  it('a failed session check retries the session, not the invitation', async () => {
+    sessionState = { status: 'error', message: 'Не вдалося звʼязатися з API' }
+    renderPage()
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Не вдалося перевірити вхід')
+    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+
+    expect(reloadSession).toHaveBeenCalledTimes(1)
+    expect(apiRequest).not.toHaveBeenCalled()
   })
 
   it('a 410 on accept turns into the matching terminal message', async () => {
@@ -253,6 +376,7 @@ describe('InviteAcceptance', () => {
     renderPage()
 
     expect(await screen.findByText(/немає запрошення/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'На головну' })).toHaveAttribute('href', '/')
     expect(apiRequest).not.toHaveBeenCalled()
   })
 

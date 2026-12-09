@@ -9,14 +9,9 @@ import {
   stashInviteToken,
   tokenFromHash,
 } from '../model/invite-token'
+import { NO_TOKEN, SESSION_FAILED } from '../model/invite-view'
 import { useInviteAcceptance } from '../model/use-invite-acceptance'
-import {
-  InviteNoticeCard,
-  InviteOffer,
-  InvitePreviousCard,
-  InviteResultCard,
-  InviteSkeleton,
-} from './InviteCards'
+import { InviteNoticeCard, InviteOffer, InviteResultCard, InviteSkeleton } from './InviteCards'
 
 /** Read once, in the browser: the fragment first, then what a guest stashed before signing in. */
 function readInviteToken(): string | undefined {
@@ -32,14 +27,14 @@ function readInviteToken(): string | undefined {
  * whatever happens to the session, the invitation the person opened stays the same.
  */
 export function InviteAcceptance() {
-  const { state: session } = useSession()
+  const { state: session, reload } = useSession()
   const [token] = useState(readInviteToken)
 
   return (
     <main className="page canvas-theme invite-page">
       <h1 className="invite-page__title">Запрошення до BookSwap</h1>
       <div className="invite-page__body">
-        <InviteMode session={session} token={token} />
+        <InviteMode session={session} token={token} onRetrySession={reload} />
       </div>
     </main>
   )
@@ -48,24 +43,23 @@ export function InviteAcceptance() {
 type InviteModeProps = {
   session: SessionState
   token: string | undefined
+  onRetrySession: () => void
 }
 
-function InviteMode({ session, token }: InviteModeProps) {
+function InviteMode({ session, token, onRetrySession }: InviteModeProps) {
   // The server renders this too, without the fragment: nothing is told before the session is known.
   if (session.status === 'loading') return <InviteSkeleton />
+  if (token === undefined) return <InviteNoticeCard notice={NO_TOKEN} />
 
-  if (token === undefined) {
+  // A failed session check is not "signed out": the retry asks the session again, the token is kept.
+  if (session.status === 'error') {
     return (
-      <InvitePreviousCard
-        inviter={null}
-        message="У адресі немає запрошення. Відкрийте посилання, яке вам надіслали, ще раз."
-        isAlert={false}
+      <InviteNoticeCard
+        notice={SESSION_FAILED}
+        message={session.message}
+        onRetry={onRetrySession}
       />
     )
-  }
-
-  if (session.status === 'error') {
-    return <InvitePreviousCard inviter={null} message={session.message} isAlert />
   }
 
   if (session.status === 'guest') return <InviteGuestRedirect token={token} />
@@ -93,7 +87,7 @@ type InviteFlowProps = {
 
 /** Below the guard: resolving and accepting both belong to the signed-in person. */
 function InviteFlow({ viewerId, token }: InviteFlowProps) {
-  const { view, accept, decline } = useInviteAcceptance(viewerId, token)
+  const { view, accept, decline, retry } = useInviteAcceptance(viewerId, token)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const isFocusExpected = useRef(false)
 
@@ -139,10 +133,13 @@ function InviteFlow({ viewerId, token }: InviteFlowProps) {
         <InviteResultCard inviter={view.inviter} result={view.result} headingRef={headingRef} />
       )
     case 'notice':
-      return <InviteNoticeCard notice={view.notice} headingRef={headingRef} />
-    case 'previous':
       return (
-        <InvitePreviousCard inviter={view.inviter} message={view.message} isAlert={view.isAlert} />
+        <InviteNoticeCard
+          notice={view.notice}
+          message={view.message}
+          onRetry={afterClick(retry)}
+          headingRef={headingRef}
+        />
       )
   }
 }

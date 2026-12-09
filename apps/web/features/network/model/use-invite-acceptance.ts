@@ -27,6 +27,12 @@ export interface InviteAcceptanceController {
   accept: () => void
   /** «Не зараз»: nothing is sent. */
   decline: () => void
+  /**
+   * After a failed check, and after an accept whose fate is not known: either way the invitation is
+   * asked again first, and accept is never repeated by itself — the friendship may exist already,
+   * and only another click on «Прийняти дружбу» sends it again.
+   */
+  retry: () => void
 }
 
 /** Mount it below the session guard, keyed by the viewer. */
@@ -75,6 +81,11 @@ export function useInviteAcceptance(viewerId: string, token: string): InviteAcce
     accept,
     decline: () => {
       setDeclined(true)
+    },
+    retry: () => {
+      // Refetch first: the check is drawn at once, and the failed card does not give way to the old offer.
+      void resolve.refetch()
+      mutation.reset()
     },
   }
 }

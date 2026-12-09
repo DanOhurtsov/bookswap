@@ -1,32 +1,40 @@
 'use client'
 
-import { CheckIcon, CircleXIcon, LoaderCircleIcon, type LucideIcon } from 'lucide-react'
+import {
+  CheckIcon,
+  CircleAlertIcon,
+  CircleXIcon,
+  LinkIcon,
+  LoaderCircleIcon,
+  type LucideIcon,
+} from 'lucide-react'
 import Link from 'next/link'
-import { useId, type Ref } from 'react'
+import { useId, type ReactNode, type Ref } from 'react'
 import type { PublicUser } from '@bookswap/shared'
 import { UserAvatar } from '@/components/Friends/UserAvatar'
 import { cn } from '@/lib/utils'
 import type { InviteBadge, InviteLink, InviteNotice, InviteResult } from '../model/invite-view'
 
-const BADGE_CLASS = { accent: 'invite-badge--accent' } as const satisfies Record<
-  InviteBadge['tone'],
-  string
->
+const BADGE_CLASS = {
+  accent: 'invite-badge--accent',
+  neutral: 'invite-badge--neutral',
+} as const satisfies Record<InviteBadge['tone'], string>
 
 const LINK_CLASS = {
   primary: 'invite-button--primary',
   secondary: 'invite-button--secondary',
 } as const satisfies Record<InviteLink['tone'], string>
 
-const NOTICE_ICON = { declined: CircleXIcon } as const satisfies Record<
-  InviteNotice['icon'],
-  LucideIcon
->
+const NOTICE_ICON = {
+  declined: CircleXIcon,
+  alert: CircleAlertIcon,
+  link: LinkIcon,
+} as const satisfies Record<InviteNotice['icon'], LucideIcon>
 
-const NOTICE_TONE_CLASS = { neutral: 'invite-notice__icon--neutral' } as const satisfies Record<
-  InviteNotice['tone'],
-  string
->
+const NOTICE_TONE_CLASS = {
+  neutral: 'invite-notice__icon--neutral',
+  danger: 'invite-notice__icon--danger',
+} as const satisfies Record<InviteNotice['tone'], string>
 
 /** Canvas «02 · checking»: the card's skeleton, and one line that says what is going on. */
 export function InviteSkeleton() {
@@ -70,9 +78,16 @@ function InviteWho({ inviter, badge }: InviteWhoProps) {
   )
 }
 
-function InviteLinks({ links }: { links: readonly InviteLink[] }) {
+type InviteActionsProps = {
+  links: readonly InviteLink[]
+  /** A button before the links, as the canvas puts «Спробувати ще раз». */
+  children?: ReactNode
+}
+
+function InviteActions({ links, children }: InviteActionsProps) {
   return (
     <div className="invite-actions">
+      {children}
       {links.map((link) => (
         <Link
           key={link.href}
@@ -173,23 +188,37 @@ export function InviteResultCard({ inviter, result, headingRef }: InviteResultCa
         </h2>
         <p className="invite-card__text">{result.text}</p>
       </div>
-      <InviteLinks links={result.links} />
+      <InviteActions links={result.links} />
     </section>
   )
 }
 
 type InviteNoticeCardProps = {
   notice: InviteNotice
+  /** The server's or the browser's own words, under the explanation. */
+  message?: string | null
+  /** Drawn as the notice's `retryLabel`; a notice without one has nothing to ask again. */
+  onRetry?: () => void
   headingRef?: Ref<HTMLHeadingElement>
 }
 
 /** A card without the inviter: an icon, what happened, and where to go from here. */
-export function InviteNoticeCard({ notice, headingRef }: InviteNoticeCardProps) {
+export function InviteNoticeCard({
+  notice,
+  message = null,
+  onRetry,
+  headingRef,
+}: InviteNoticeCardProps) {
   const titleId = useId()
   const Icon = NOTICE_ICON[notice.icon]
+  const canRetry = notice.retryLabel !== null && onRetry !== undefined
 
   return (
-    <section className="invite-card invite-notice" aria-labelledby={titleId}>
+    <section
+      className="invite-card invite-notice"
+      aria-labelledby={titleId}
+      role={notice.isAlert ? 'alert' : undefined}
+    >
       <span
         className={cn('invite-notice__icon', NOTICE_TONE_CLASS[notice.tone])}
         aria-hidden="true"
@@ -200,25 +229,21 @@ export function InviteNoticeCard({ notice, headingRef }: InviteNoticeCardProps) 
         {notice.title}
       </h2>
       <p className="invite-notice__text">{notice.text}</p>
-      <InviteLinks links={notice.links} />
-    </section>
-  )
-}
-
-type InvitePreviousCardProps = {
-  inviter: PublicUser | null
-  message: string
-  isAlert: boolean
-}
-
-/** The outcomes and failures not drawn from the canvas yet: the previous wording, on the card. */
-export function InvitePreviousCard({ inviter, message, isAlert }: InvitePreviousCardProps) {
-  return (
-    <section className="invite-card">
-      {inviter !== null && <InviteWho inviter={inviter} badge={null} />}
-      <p className="invite-card__text" role={isAlert ? 'alert' : undefined}>
-        {message}
-      </p>
+      {message !== null && <p className="invite-notice__message">{message}</p>}
+      {(canRetry || notice.links.length > 0) && (
+        <InviteActions links={notice.links}>
+          {canRetry && (
+            <button
+              type="button"
+              data-ui="button"
+              className="invite-button invite-button--primary"
+              onClick={onRetry}
+            >
+              {notice.retryLabel}
+            </button>
+          )}
+        </InviteActions>
+      )}
     </section>
   )
 }

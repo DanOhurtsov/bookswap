@@ -18169,6 +18169,12 @@ a.copy-history-event__title:hover {
   color: var(--canvas-accent);
 }
 
+/* «Недійсне»: the invitation can no longer be accepted. */
+.invite-badge--neutral {
+  background: var(--canvas-subtle);
+  color: var(--canvas-muted);
+}
+
 .invite-card__heading {
   display: flex;
   flex-direction: column;
@@ -18331,6 +18337,11 @@ a.copy-history-event__title:hover {
   color: var(--canvas-muted);
 }
 
+.invite-notice__icon--danger {
+  background: var(--canvas-danger-subtle);
+  color: var(--canvas-danger-text);
+}
+
 .invite-notice__title {
   margin: 0;
   font-size: 20px;
@@ -18344,6 +18355,16 @@ a.copy-history-event__title:hover {
   color: var(--canvas-muted);
   font-size: 15px;
   line-height: 22px;
+}
+
+/* The server's or the browser's own words under a failure: smaller, after the explanation. */
+.invite-notice__message {
+  max-width: 400px;
+  margin: 0;
+  color: var(--canvas-muted);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
 }
 
 .invite-notice .invite-actions {
