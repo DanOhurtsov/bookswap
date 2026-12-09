@@ -1,6 +1,12 @@
 import type { ResolveInvitationResponse } from '@bookswap/shared'
 import { ApiRequestError } from '@/app/lib/api'
-import { toInviteView, type AcceptFacts, type InviteFacts, type ResolveFacts } from './invite-view'
+import {
+  GUEST,
+  toInviteView,
+  type AcceptFacts,
+  type InviteFacts,
+  type ResolveFacts,
+} from './invite-view'
 
 const inviter = { id: 'inv-1', displayName: 'Марта', handle: 'marta', avatarUrl: null }
 
@@ -275,5 +281,25 @@ describe('toInviteView: failures', () => {
     expect(
       noticeOf(toInviteView(facts({ resolve: { status: 'failed', error: aborted } })))?.message,
     ).toBeNull()
+  })
+})
+
+describe('GUEST', () => {
+  it('signs in or registers back to the bare /invite, in place of the address that held the token', () => {
+    expect(GUEST).toMatchObject({
+      icon: 'mail',
+      tone: 'accent',
+      title: 'Увійдіть, щоб прийняти запрошення',
+      links: [
+        { label: 'Увійти', href: '/login?returnTo=%2Finvite', tone: 'primary', replace: true },
+        {
+          label: 'Створити акаунт',
+          href: '/register?returnTo=%2Finvite',
+          tone: 'secondary',
+          replace: true,
+        },
+      ],
+      retryLabel: null,
+    })
   })
 })

@@ -5,7 +5,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { AcceptInvitationResponse, ResolveInvitationResponse } from '@bookswap/shared'
 import { ApiRequestError } from '@/app/lib/api'
-import { withQueryClient } from '@/app/lib/test-query-client'
+import { createTestQueryClient, withQueryClient } from '@/app/lib/test-query-client'
 import { InviteAcceptance } from './InviteAcceptance'
 
 jest.mock('@/app/lib/api', () => {
@@ -28,9 +28,10 @@ jest.mock('@/app/lib/use-session', () => ({
 }))
 
 const replace = jest.fn()
+const push = jest.fn()
 
-// A stable router object, as in Next: the component's effect depends on it.
-const router = { replace }
+// Nothing on this page navigates by itself: the mock is here to show that it does not.
+const router = { replace, push }
 
 jest.mock('next/navigation', () => ({ useRouter: () => router }))
 
@@ -53,6 +54,21 @@ function open(hash: string): void {
 function renderPage() {
   return render(withQueryClient(<InviteAcceptance />))
 }
+
+/** One tab whose session changes under the page: the same client, rendered again. */
+function renderSwitchingSessions() {
+  const client = createTestQueryClient()
+  const view = render(withQueryClient(<InviteAcceptance />, client))
+
+  return {
+    switchTo(next: MockSession) {
+      sessionState = next
+      view.rerender(withQueryClient(<InviteAcceptance />, client))
+    },
+  }
+}
+
+const STASH_KEY = 'bookswap.invite-token'
 
 /** A promise the test settles by hand: the request is still on its way until then. */
 function deferred<T>() {
@@ -87,13 +103,47 @@ const calls = (path: string): unknown[][] =>
   apiRequest.mock.calls.filter(([p]: [string]) => p === path)
 
 describe('InviteAcceptance', () => {
-  it('guest: stashes the token and goes to login with returnTo, without calling the API', async () => {
+  it('guest: asks to sign in or register, both back to the bare /invite, the token stashed', async () => {
     sessionState = { status: 'guest' }
     renderPage()
 
-    await waitFor(() => expect(replace).toHaveBeenCalledWith('/login?returnTo=/invite'))
-    expect(window.sessionStorage.getItem('bookswap.invite-token')).toBe('tok-123')
+    expect(
+      screen.getByRole('heading', { name: 'Увійдіть, щоб прийняти запрошення' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Увійти' })).toHaveAttribute(
+      'href',
+      '/login?returnTo=%2Finvite',
+    )
+    expect(screen.getByRole('link', { name: 'Створити акаунт' })).toHaveAttribute(
+      'href',
+      '/register?returnTo=%2Finvite',
+    )
+    await waitFor(() => expect(window.sessionStorage.getItem(STASH_KEY)).toBe('tok-123'))
+    expect(replace).not.toHaveBeenCalled()
+    expect(push).not.toHaveBeenCalled()
     expect(apiRequest).not.toHaveBeenCalled()
+  })
+
+  it('guest: the token never reaches an address the page links to', () => {
+    sessionState = { status: 'guest' }
+    const { container } = renderPage()
+
+    for (const link of screen.getAllByRole('link')) {
+      expect(link.getAttribute('href')).not.toContain('tok-123')
+    }
+    expect(container.innerHTML).not.toContain('tok-123')
+  })
+
+  it('guest without a token: nothing to sign in for, nothing stashed', () => {
+    open('')
+    sessionState = { status: 'guest' }
+    renderPage()
+
+    expect(
+      screen.getByRole('heading', { name: 'У посиланні немає запрошення' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Увійти' })).not.toBeInTheDocument()
+    expect(window.sessionStorage.getItem(STASH_KEY)).toBeNull()
   })
 
   it('resumes from the stash after login, then clears it and the fragment', async () => {
@@ -378,6 +428,72 @@ describe('InviteAcceptance', () => {
     expect(await screen.findByText(/немає запрошення/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'На головну' })).toHaveAttribute('href', '/')
     expect(apiRequest).not.toHaveBeenCalled()
+  })
+
+  it('signed out on the page: the guest screen, the token stashed again, nothing asked', async () => {
+    const tab = renderSwitchingSessions()
+    await screen.findByRole('button', { name: 'Прийняти дружбу' })
+
+    expect(window.sessionStorage.getItem(STASH_KEY)).toBeNull()
+
+    tab.switchTo({ status: 'guest' })
+
+    expect(
+      screen.getByRole('heading', { name: 'Увійдіть, щоб прийняти запрошення' }),
+    ).toBeInTheDocument()
+    await waitFor(() => expect(window.sessionStorage.getItem(STASH_KEY)).toBe('tok-123'))
+    expect(calls('/invitations/resolve')).toHaveLength(1)
+    expect(calls('/invitations/accept')).toHaveLength(0)
+  })
+
+  it('another account in the tab: the previous state goes, and the invitation is checked anew', async () => {
+    const tab = renderSwitchingSessions()
+    await userEvent.click(await screen.findByRole('button', { name: 'Не зараз' }))
+
+    expect(screen.getByRole('heading', { name: 'Дружбу не створено' })).toBeInTheDocument()
+
+    tab.switchTo(signedIn('viewer-2'))
+
+    expect(await screen.findByRole('button', { name: 'Прийняти дружбу' })).toBeEnabled()
+    expect(screen.queryByText('Дружбу не створено')).not.toBeInTheDocument()
+    expect(calls('/invitations/resolve')).toHaveLength(2)
+  })
+
+  it('a late resolve answer for the previous account is not drawn for the new one', async () => {
+    const forPrevious = deferred<ResolveInvitationResponse>()
+    apiRequest.mockReturnValueOnce(forPrevious.promise)
+    const tab = renderSwitchingSessions()
+    await screen.findByText('Перевіряємо запрошення…')
+
+    apiRequest.mockResolvedValue(resolved({ relation: 'FRIENDS' }))
+    tab.switchTo(signedIn('viewer-2'))
+
+    expect(await screen.findByRole('heading', { name: 'Ви вже друзі' })).toBeInTheDocument()
+
+    forPrevious.resolve(resolved())
+    await new Promise((settle) => setTimeout(settle, 0))
+
+    expect(screen.getByRole('heading', { name: 'Ви вже друзі' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Прийняти дружбу' })).not.toBeInTheDocument()
+  })
+
+  it('a late accept answer for the previous account is not drawn for the new one', async () => {
+    const previousAccept = deferred<AcceptInvitationResponse>()
+    answerAccept(() => previousAccept.promise)
+    const tab = renderSwitchingSessions()
+    await userEvent.click(await screen.findByRole('button', { name: 'Прийняти дружбу' }))
+    await screen.findByRole('button', { name: 'Приймаємо…' })
+
+    tab.switchTo(signedIn('viewer-2'))
+
+    const offer = await screen.findByRole('button', { name: 'Прийняти дружбу' })
+
+    previousAccept.resolve(acceptedAnswer)
+    await new Promise((settle) => setTimeout(settle, 0))
+
+    expect(offer).toBeEnabled()
+    expect(screen.queryByRole('heading', { name: 'Дружбу підтверджено' })).not.toBeInTheDocument()
+    expect(calls('/invitations/accept')).toHaveLength(1)
   })
 
   it('never renders the raw token', async () => {

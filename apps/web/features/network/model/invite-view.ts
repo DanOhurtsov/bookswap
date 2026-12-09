@@ -6,11 +6,14 @@ import {
 } from '@bookswap/shared'
 import { ApiRequestError, describeError } from '@/app/lib/api'
 import { personHref } from '@/app/lib/person-href'
+import { loginHref, returnToQuery } from '@/app/lib/return-to'
 
 export type InviteLink = {
   label: string
   href: string
   tone: 'primary' | 'secondary'
+  /** Takes the place of this page in the history: the address it leaves may still hold the token. */
+  replace?: true
 }
 
 export type InviteBadge = { label: string; tone: 'accent' | 'neutral' }
@@ -25,8 +28,8 @@ export type InviteResult = {
 
 /** A card without the inviter: what the page knows instead, and where to go from here. */
 export type InviteNotice = {
-  icon: 'declined' | 'alert' | 'link'
-  tone: 'neutral' | 'danger'
+  icon: 'declined' | 'alert' | 'link' | 'mail'
+  tone: 'neutral' | 'danger' | 'accent'
   title: string
   text: string
   links: readonly InviteLink[]
@@ -66,6 +69,11 @@ export type InviteFacts = {
 const FRIENDS_HREF = '/friends'
 const CATALOG_HREF = '/catalog'
 const HOME_HREF = '/'
+/**
+ * Where signing in comes back to: the bare page, never the token (`safeReturnTo` refuses anything
+ * else of `/invite`). The token waits in sessionStorage meanwhile.
+ */
+const INVITE_PATH = '/invite'
 const PEOPLE_SEARCH_HREF = '/friends/search'
 /** The invitations live on «Знайти друзів» of `/friends` (`InviteManager`). */
 const INVITATIONS_HREF = '/friends?tab=find'
@@ -96,6 +104,25 @@ const INVALID: InviteNotice = {
   title: 'Запрошення недійсне',
   text: 'Посилання пошкоджене або не існує. Перевірте, чи скопіювали його повністю, або попросіть надіслати нове.',
   links: [TO_FRIENDS],
+  retryLabel: null,
+  isAlert: false,
+}
+
+/** A guest is asked, not sent away: both ways back come here, to the bare `/invite`. */
+export const GUEST: InviteNotice = {
+  icon: 'mail',
+  tone: 'accent',
+  title: 'Увійдіть, щоб прийняти запрошення',
+  text: 'Ми збережемо запрошення й повернемо вас сюди після входу чи реєстрації.',
+  links: [
+    { label: 'Увійти', href: loginHref(INVITE_PATH), tone: 'primary', replace: true },
+    {
+      label: 'Створити акаунт',
+      href: `/register${returnToQuery(INVITE_PATH)}`,
+      tone: 'secondary',
+      replace: true,
+    },
+  ],
   retryLabel: null,
   isAlert: false,
 }

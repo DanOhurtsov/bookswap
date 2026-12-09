@@ -18342,6 +18342,11 @@ a.copy-history-event__title:hover {
   color: var(--canvas-danger-text);
 }
 
+.invite-notice__icon--accent {
+  background: var(--canvas-accent-subtle);
+  color: var(--canvas-accent);
+}
+
 .invite-notice__title {
   margin: 0;
   font-size: 20px;

@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { useSession, type SessionState } from '@/app/lib/use-session'
 import {
@@ -9,7 +8,7 @@ import {
   stashInviteToken,
   tokenFromHash,
 } from '../model/invite-token'
-import { NO_TOKEN, SESSION_FAILED } from '../model/invite-view'
+import { GUEST, NO_TOKEN, SESSION_FAILED } from '../model/invite-view'
 import { useInviteAcceptance } from '../model/use-invite-acceptance'
 import { InviteNoticeCard, InviteOffer, InviteResultCard, InviteSkeleton } from './InviteCards'
 
@@ -62,22 +61,24 @@ function InviteMode({ session, token, onRetrySession }: InviteModeProps) {
     )
   }
 
-  if (session.status === 'guest') return <InviteGuestRedirect token={token} />
+  if (session.status === 'guest') return <InviteGuest token={token} />
 
   // Keyed by the viewer: another account in this tab is another page. What the previous one learnt
   // goes with the old body, and an answer that arrives for it lands nowhere.
   return <InviteFlow key={session.user.id} viewerId={session.user.id} token={token} />
 }
 
-function InviteGuestRedirect({ token }: { token: string }) {
-  const router = useRouter()
-
+/**
+ * Canvas «15 · guest»: asked to sign in instead of sent away silently. Neither resolve nor accept
+ * is sent — both need a session. The token is stashed as soon as this is shown, so whichever way
+ * the guest comes back after signing in, the bare `/invite` finds it.
+ */
+function InviteGuest({ token }: { token: string }) {
   useEffect(() => {
     stashInviteToken(token)
-    router.replace('/login?returnTo=/invite')
-  }, [token, router])
+  }, [token])
 
-  return <InviteSkeleton />
+  return <InviteNoticeCard notice={GUEST} />
 }
 
 type InviteFlowProps = {

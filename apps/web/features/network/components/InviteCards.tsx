@@ -6,6 +6,7 @@ import {
   CircleXIcon,
   LinkIcon,
   LoaderCircleIcon,
+  MailIcon,
   type LucideIcon,
 } from 'lucide-react'
 import Link from 'next/link'
@@ -29,11 +30,13 @@ const NOTICE_ICON = {
   declined: CircleXIcon,
   alert: CircleAlertIcon,
   link: LinkIcon,
+  mail: MailIcon,
 } as const satisfies Record<InviteNotice['icon'], LucideIcon>
 
 const NOTICE_TONE_CLASS = {
   neutral: 'invite-notice__icon--neutral',
   danger: 'invite-notice__icon--danger',
+  accent: 'invite-notice__icon--accent',
 } as const satisfies Record<InviteNotice['tone'], string>
 
 /** Canvas «02 · checking»: the card's skeleton, and one line that says what is going on. */
@@ -92,6 +95,7 @@ function InviteActions({ links, children }: InviteActionsProps) {
         <Link
           key={link.href}
           href={link.href}
+          replace={link.replace === true}
           className={cn('invite-button', LINK_CLASS[link.tone])}
         >
           {link.label}
