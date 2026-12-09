@@ -822,35 +822,6 @@ a:focus-visible > .link-underline {
 /* --- Налаштування сповіщень (§7.6) --------------------------------------- */
 
 /*
- * Канал — рядок «що це» + «що з ним зробити». Кнопка притиснута вправо, бо в
- * трьох рядках поспіль дія має бути на одній вертикалі: інакше око шукає її
- * заново в кожному.
- */
-.channels {
-  display: grid;
-  gap: 0.75rem;
-}
-
-.channel {
-  display: flex;
-  gap: 1rem;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.75rem 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.channel:last-of-type {
-  border-bottom: none;
-}
-
-.channel__detail {
-  margin: 0.15rem 0 0;
-  font-size: 0.9rem;
-  color: var(--bookswap-muted);
-}
-
-/*
  * Матриця «тип події × канал».
  *
  * Обгортка зі своїм скролом, а не `overflow` на сторінці: при вузькому екрані
@@ -13513,6 +13484,307 @@ a.own-book-history__row:focus-visible {
 
   .ntf-panel {
     padding: 32px 16px;
+  }
+}
+
+/* --- Налаштування сповіщень (canvas «Notification Settings Page upd») -------------------------- */
+/*
+ * /notifications/settings: «‹ Сповіщення / Налаштування», the heading, then the cards «Канали» and
+ * «Про що повідомляти». The canvas column is 860 px wide at the start of the shared container; a
+ * tablet keeps the desktop layout with a smaller heading; a phone shows only the way back.
+ *
+ * Buttons are the shared canvas `.library-button` pair (`data-ui='button'`, so the legacy button
+ * look never reaches them); this section adds only what the page needs on top: the disabled state.
+ */
+.notification-settings-page {
+  /* The canvas's own tones of this page: the line between rows, Telegram's blue, the error banner
+     and the unconfirmed-address note (lighter than the badge's warning tone). */
+  --nst-row-line: #eeefeb;
+  --nst-telegram-subtle: #e3f1fa;
+  --nst-telegram-text: #2a86c4;
+  --nst-note-bg: #fff8ec;
+  --nst-disabled-text: #9ca39f;
+  --nst-primary-disabled-bg: #c7d1ca;
+  --nst-primary-disabled-text: #f5f7f5;
+
+  padding-block: 24px 72px;
+  color: var(--canvas-text);
+}
+
+/* The canvas leaves Telegram's icon and the note light in the dark theme; on a dark card both glare,
+   so they take the same dark tones as the other badges, each pair over 4.5:1. */
+.dark .notification-settings-page {
+  --nst-row-line: #323b34;
+  --nst-telegram-subtle: #1b2f3d;
+  --nst-telegram-text: #8ccbf0;
+  --nst-note-bg: var(--canvas-warning-subtle);
+  --nst-disabled-text: #7f8a82;
+  --nst-primary-disabled-bg: #3b473e;
+  --nst-primary-disabled-text: #9aa59d;
+}
+
+.nst-column {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 860px;
+}
+
+/* --- «‹ Сповіщення / Налаштування» --- */
+.nst-trail {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+
+.nst-trail__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-left: -4px;
+  padding: 0 10px 0 4px;
+  border-radius: 8px;
+  color: var(--canvas-accent);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.nst-trail__back:hover {
+  background: var(--canvas-subtle);
+  color: var(--canvas-accent-hover);
+}
+
+.nst-trail__back > svg {
+  width: 20px;
+  height: 20px;
+}
+
+.nst-trail__here {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--canvas-muted);
+  font-size: 15px;
+}
+
+.nst-trail__here > [aria-hidden='true'] {
+  color: var(--canvas-field-hover-border);
+}
+
+/* --- The heading --- */
+.nst-head h1 {
+  margin: 0;
+  font-size: 36px;
+  line-height: 44px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.nst-head p {
+  margin: 6px 0 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--canvas-muted);
+}
+
+/* --- Cards --- */
+.nst-card {
+  border: 1px solid var(--canvas-border);
+  border-radius: 12px;
+  background: var(--canvas-surface);
+  box-shadow: var(--canvas-card-shadow);
+}
+
+.nst-card__head {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--nst-row-line);
+}
+
+.nst-card__head h2 {
+  margin: 0;
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+/* --- «Канали»: one row per channel — what it is, then its state or its one action --- */
+.nst-channel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 20px;
+  border-top: 1px solid var(--nst-row-line);
+}
+
+.nst-card__head + .nst-channel {
+  border-top: 0;
+}
+
+.nst-channel__icon {
+  display: inline-flex;
+  flex: 0 0 40px;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+}
+
+.nst-channel__icon > svg {
+  width: 20px;
+  height: 20px;
+}
+
+.nst-channel__icon[data-tone='app'] {
+  background: var(--canvas-accent-subtle);
+  color: var(--canvas-accent);
+}
+
+.nst-channel__icon[data-tone='email'] {
+  background: var(--canvas-info-subtle);
+  color: var(--canvas-info-text);
+}
+
+.nst-channel__icon[data-tone='telegram'] {
+  background: var(--nst-telegram-subtle);
+  color: var(--nst-telegram-text);
+}
+
+.nst-channel__text {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.nst-channel__text h3 {
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+/* A long address wraps instead of pushing the status out of the card. */
+.nst-channel__text p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--canvas-muted);
+  overflow-wrap: anywhere;
+}
+
+/* The canvas badge (`.badge` with `.b-hold` / `.b-wait` / `.b-done`): a dot, then the state. */
+.nst-status {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+}
+
+.nst-status::before {
+  content: '';
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: currentColor;
+}
+
+.nst-status[data-tone='ok'] {
+  background: var(--canvas-accent-subtle);
+  color: var(--canvas-accent);
+}
+
+.nst-status[data-tone='warn'] {
+  background: var(--canvas-warning-subtle);
+  color: var(--canvas-warning-text);
+}
+
+.nst-status[data-tone='warn']::before {
+  background: var(--canvas-warning-dot);
+}
+
+.nst-status[data-tone='off'] {
+  background: var(--canvas-neutral-subtle);
+  color: var(--canvas-neutral-text);
+}
+
+.nst-status[data-tone='off']::before {
+  background: var(--canvas-neutral-dot);
+}
+
+/* A full-width line under a channel: the unconfirmed address, a bot the server has not set up. */
+.nst-note {
+  flex: 1 1 100%;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--nst-note-bg);
+  color: var(--canvas-warning-text);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+.nst-note--neutral {
+  background: var(--canvas-subtle);
+  color: var(--canvas-muted);
+}
+
+/* --- Buttons: the shared canvas pair, plus the disabled look the canvas draws --- */
+.notification-settings-page .library-button:disabled {
+  border-color: var(--canvas-border);
+  background: var(--canvas-subtle);
+  color: var(--nst-disabled-text);
+  cursor: not-allowed;
+}
+
+.notification-settings-page .library-button--primary:disabled {
+  border-color: transparent;
+  background: var(--nst-primary-disabled-bg);
+  color: var(--nst-primary-disabled-text);
+}
+
+/* --- A tablet: the canvas «Tablet / Налаштування сповіщень» --- */
+@media (max-width: 63.99rem) {
+  .notification-settings-page {
+    padding-block: 16px 48px;
+  }
+
+  .nst-head h1 {
+    font-size: 32px;
+    line-height: 40px;
+  }
+}
+
+/* --- A phone: the canvas «Mobile / Налаштування сповіщень» --- */
+@media (max-width: 40rem) {
+  .notification-settings-page {
+    padding-block: 16px 40px;
+  }
+
+  /* The phone canvas shows only the way back. */
+  .nst-trail__here {
+    display: none;
+  }
+
+  .nst-head h1 {
+    font-size: 26px;
+    line-height: 34px;
+  }
+
+  .nst-card__head,
+  .nst-channel {
+    padding: 16px;
   }
 }
 
