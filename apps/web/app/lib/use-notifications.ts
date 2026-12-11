@@ -23,6 +23,7 @@ export function useNotifications(unreadOnly: boolean): NotificationsResource {
   // The navbar badge and the notifications page are separate instances: a notification marked
   // read in one must update the other's list and `unreadCount`.
   useReloadOnResourceChange('notifications', resource.reload)
+  useReloadOnResourceChange('friends', resource.reload)
 
   return resource
 }

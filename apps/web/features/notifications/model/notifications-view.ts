@@ -155,6 +155,9 @@ export function notificationHref(notification: Notification): string | undefined
 
 /** The neutral line plus what the payload does say: how many books (a digest), until when. */
 export function notificationDescription(notification: Notification): string {
+  if (notification.requestStatus === 'answered') return 'На запит уже надано відповідь.'
+  if (notification.requestStatus === 'closed') return 'Запит більше не очікує відповіді.'
+
   const parts = [NOTIFICATION_KINDS[notification.type].description]
   const count = Number(notification.payload.count)
   const dueDate = calendarDayLabel(notification.payload.dueDate)
@@ -222,9 +225,7 @@ export interface NotificationRowView {
   time: string
   unread: boolean
   /**
-   * The canvas «Відповісти» on a request for a book, read or not: `readAt` only says whether the row
-   * was seen. Whether the request can still be answered is the loan's own state, and the loan's
-   * screen it leads to shows exactly the actions that state allows.
+   * Reading an outstanding request leaves it answerable. The server reports when it has closed.
    */
   canAnswer: boolean
 }
@@ -298,7 +299,10 @@ function rowView(notification: Notification, group: DayGroup): NotificationRowVi
     icon: NOTIFICATION_KINDS[notification.type].icon,
     time: notificationTime(notification.createdAt, group),
     unread,
-    canAnswer: notification.type === 'LOAN_REQUESTED' && href !== undefined,
+    canAnswer:
+      notification.type === 'LOAN_REQUESTED' &&
+      href !== undefined &&
+      (notification.requestStatus === 'pending' || notification.requestStatus === undefined),
   }
 }
 

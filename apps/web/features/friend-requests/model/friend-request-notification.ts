@@ -32,6 +32,7 @@ export type FriendRequestNotificationView =
     }
   | { kind: 'responded'; action: FriendRequestAction; user: PublicUser; read: ReadProgress }
   | { kind: 'refused' }
+  | { kind: 'answered' }
   /** No longer pending for this person — answered earlier, withdrawn, blocked or deleted. */
   | { kind: 'inactive' }
 
@@ -52,7 +53,7 @@ export function findAnswerableRequest(
 }
 
 export function friendRequestNotificationView(
-  notification: Pick<Notification, 'payload'>,
+  notification: Pick<Notification, 'payload' | 'requestStatus'>,
   requests: IncomingRequests,
   progress: ResponseProgress | undefined,
 ): FriendRequestNotificationView {
@@ -78,6 +79,9 @@ export function friendRequestNotificationView(
     case undefined:
       break
   }
+
+  if (notification.requestStatus === 'answered') return { kind: 'answered' }
+  if (notification.requestStatus === 'closed') return { kind: 'inactive' }
 
   if (requests.status === 'loading') return { kind: 'checking' }
   if (requests.status === 'error') return { kind: 'check-failed', message: requests.message }
