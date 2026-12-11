@@ -18044,3 +18044,449 @@ a.copy-history-event__title:hover {
     padding-block: 24px 72px;
   }
 }
+
+/* --- Запрошення (canvas «Invite Page upd») ---------------------------------------------------- */
+/*
+ * /invite#token: «Запрошення до BookSwap» over one card at most 520 px wide — who invites, what became
+ * of the invitation, what to do next. A tablet keeps the card and shrinks the heading; a phone narrows
+ * the padding and stacks the buttons across the card. The phone's top bar and tab bar on the canvas
+ * are the app's own header, not this page's.
+ *
+ * Every <button> here carries `data-ui="button"`, so the legacy button look stays out.
+ */
+.invite-page {
+  /* The canvas's own tones on this page: the card text, the «what it gives» list, a disabled button. */
+  --invite-body-text: #3a433e;
+  --invite-points-bg: #f6f6f3;
+  --invite-disabled-bg: #c7d1ca;
+  --invite-disabled-text: #f5f7f5;
+  --invite-disabled-secondary: #9ca39f;
+  --invite-card-shadow: 0 1px 2px rgba(20, 28, 24, 0.04), 0 8px 24px rgba(20, 28, 24, 0.06);
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-block: 56px 96px;
+  color: var(--canvas-text);
+}
+
+.dark .invite-page {
+  --invite-body-text: #cbd3ca;
+  --invite-points-bg: #29312b;
+  --invite-disabled-bg: #3b473e;
+  --invite-disabled-text: #9aa59d;
+  --invite-disabled-secondary: #7f8a82;
+}
+
+.invite-page__title,
+.invite-page__body {
+  width: 100%;
+  max-width: 520px;
+}
+
+.invite-page__title {
+  margin: 0 0 24px;
+  font-size: 32px;
+  line-height: 40px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.invite-page__body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* --- The card: the inviter, the title and the text, then what to do --- */
+.invite-card {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 32px;
+  border: 1px solid var(--canvas-border);
+  border-radius: 16px;
+  background: var(--canvas-surface);
+  box-shadow: var(--invite-card-shadow);
+}
+
+.invite-who {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.invite-who__avatar {
+  display: inline-flex;
+  flex: 0 0 64px;
+}
+
+.invite-who__avatar [data-slot='avatar'] {
+  width: 64px;
+  height: 64px;
+}
+
+.invite-who__avatar [data-slot='avatar-fallback'] {
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.invite-who__text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.invite-who__name {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.invite-who__handle {
+  color: var(--canvas-muted);
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.invite-badge {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 9999px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.invite-badge--accent {
+  background: var(--canvas-accent-subtle);
+  color: var(--canvas-accent);
+}
+
+/* «Недійсне»: the invitation can no longer be accepted. */
+.invite-badge--neutral {
+  background: var(--canvas-subtle);
+  color: var(--canvas-muted);
+}
+
+.invite-card__heading {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.invite-card__title {
+  margin: 0;
+  font-size: 22px;
+  line-height: 30px;
+  font-weight: 600;
+}
+
+/* Focus lands on a title only from script, after the button that led here: a ring would mark nothing to do. */
+.invite-card__title:focus,
+.invite-notice__title:focus {
+  outline: none;
+}
+
+.invite-card__text {
+  margin: 0;
+  color: var(--invite-body-text);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.invite-points {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--invite-points-bg);
+  list-style: none;
+}
+
+.invite-points > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--invite-body-text);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.invite-points > li > svg {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  color: var(--canvas-accent);
+}
+
+.invite-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* --- Buttons: the canvas `.btn` pair, as buttons and as links --- */
+.invite-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+
+.invite-button:focus-visible {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: 2px;
+}
+
+.invite-button > svg {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+}
+
+.invite-button--primary {
+  background: var(--canvas-cta-bg);
+  color: var(--canvas-on-cta);
+}
+
+.invite-button--primary:hover:not(:disabled) {
+  background: var(--canvas-cta-hover);
+  color: var(--canvas-on-cta);
+}
+
+.invite-button--primary:disabled {
+  background: var(--invite-disabled-bg);
+  color: var(--invite-disabled-text);
+  cursor: not-allowed;
+}
+
+/* Busy is not unavailable: the button keeps its colour and says what it is doing. */
+.invite-button--primary[aria-busy='true'] {
+  background: var(--canvas-cta-hover);
+  color: var(--canvas-on-cta);
+  cursor: progress;
+}
+
+.invite-button--secondary {
+  border-color: var(--canvas-field-border);
+  background: var(--canvas-surface);
+  color: var(--canvas-text);
+}
+
+.invite-button--secondary:hover:not(:disabled) {
+  border-color: var(--canvas-field-hover-border);
+  background: var(--canvas-subtle);
+  color: var(--canvas-text);
+}
+
+.invite-button--secondary:disabled {
+  border-color: var(--canvas-border);
+  background: var(--canvas-subtle);
+  color: var(--invite-disabled-secondary);
+  cursor: not-allowed;
+}
+
+/* --- A card without the inviter: an icon, what happened, where to go --- */
+.invite-notice {
+  align-items: center;
+  gap: 12px;
+  padding: 40px 32px;
+  text-align: center;
+}
+
+.invite-notice__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 9999px;
+}
+
+.invite-notice__icon > svg {
+  width: 26px;
+  height: 26px;
+}
+
+.invite-notice__icon--neutral {
+  background: var(--canvas-subtle);
+  color: var(--canvas-muted);
+}
+
+.invite-notice__icon--danger {
+  background: var(--canvas-danger-subtle);
+  color: var(--canvas-danger-text);
+}
+
+.invite-notice__icon--accent {
+  background: var(--canvas-accent-subtle);
+  color: var(--canvas-accent);
+}
+
+.invite-notice__title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+}
+
+.invite-notice__text {
+  max-width: 400px;
+  margin: 0;
+  color: var(--canvas-muted);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+/* The server's or the browser's own words under a failure: smaller, after the explanation. */
+.invite-notice__message {
+  max-width: 400px;
+  margin: 0;
+  color: var(--canvas-muted);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.invite-notice .invite-actions {
+  justify-content: center;
+  margin-top: 8px;
+}
+
+/* --- Checking: the card's skeleton and one line that says so --- */
+.invite-skeleton__avatar {
+  flex: 0 0 64px;
+  width: 64px;
+  height: 64px;
+  border-radius: 9999px;
+}
+
+.invite-skeleton__lines {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.invite-skeleton__name {
+  width: 60%;
+  height: 18px;
+}
+
+.invite-skeleton__handle {
+  width: 35%;
+  height: 14px;
+}
+
+.invite-checking {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--canvas-muted);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.invite-checking > svg {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+}
+
+/* --- A tablet: the canvas «Tablet / Запрошення» --- */
+@media (max-width: 63.99rem) {
+  .invite-page {
+    padding-block: 48px 64px;
+  }
+
+  .invite-page__title {
+    font-size: 28px;
+    line-height: 36px;
+  }
+}
+
+/* --- A phone: the canvas «Mobile / Запрошення» --- */
+@media (max-width: 40rem) {
+  .invite-page {
+    padding-block: 24px 32px;
+  }
+
+  .invite-page__title {
+    margin-bottom: 16px;
+    font-size: 24px;
+    line-height: 32px;
+  }
+
+  .invite-card {
+    padding: 20px;
+  }
+
+  .invite-who__avatar {
+    flex-basis: 56px;
+  }
+
+  .invite-who__avatar [data-slot='avatar'],
+  .invite-skeleton__avatar {
+    width: 56px;
+    height: 56px;
+  }
+
+  .invite-skeleton__avatar {
+    flex-basis: 56px;
+  }
+
+  .invite-who__avatar [data-slot='avatar-fallback'] {
+    font-size: 22px;
+  }
+
+  .invite-who__name {
+    font-size: 18px;
+  }
+
+  .invite-card__title {
+    font-size: 20px;
+    line-height: 28px;
+  }
+
+  /* The canvas stacks the actions, each across the card. */
+  .invite-actions {
+    flex-direction: column;
+  }
+
+  .invite-actions > .invite-button {
+    width: 100%;
+  }
+
+  .invite-notice {
+    padding: 32px 20px;
+  }
+
+  .invite-notice .invite-actions {
+    align-self: stretch;
+  }
+}

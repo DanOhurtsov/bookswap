@@ -1,223 +1,146 @@
 'use client'
 
-import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
-import type { PublicUser, ResolveInvitationResponse } from '@bookswap/shared'
-import { ApiRequestError, describeError } from '@/app/lib/api'
-import { personHref } from '@/app/lib/person-href'
-import { useSession } from '@/app/lib/use-session'
-import { UserAvatar } from '@/components/Friends/UserAvatar'
-import { acceptInvitation, resolveInvitation } from '../api/network-requests'
+import { useEffect, useRef, useState } from 'react'
+import { useSession, type SessionState } from '@/app/lib/use-session'
 import {
   clearStashedInviteToken,
   readStashedInviteToken,
   stashInviteToken,
   tokenFromHash,
 } from '../model/invite-token'
+import { GUEST, NO_TOKEN, SESSION_FAILED } from '../model/invite-view'
+import { useInviteAcceptance } from '../model/use-invite-acceptance'
+import { InviteNoticeCard, InviteOffer, InviteResultCard, InviteSkeleton } from './InviteCards'
 
-type Phase =
-  | { kind: 'init' }
-  | { kind: 'resolved'; resolved: ResolveInvitationResponse }
-  | { kind: 'accepting'; resolved: ResolveInvitationResponse }
-  | { kind: 'accepted'; inviter: PublicUser }
-  | { kind: 'declined' }
-  | { kind: 'invalid' }
-  | { kind: 'error'; message: string }
+/** Read once, in the browser: the fragment first, then what a guest stashed before signing in. */
+function readInviteToken(): string | undefined {
+  if (typeof window === 'undefined') return undefined
 
-const TERMINAL_MESSAGES = {
-  EXPIRED: 'Строк дії цього запрошення минув. Попросіть запрошувача надіслати нове.',
-  REVOKED: 'Запрошувач відкликав це запрошення.',
-  EXHAUSTED: 'Це запрошення вже використано максимальну кількість разів.',
-  SELF: 'Це ваше власне запрошення — поділіться ним з друзями.',
-  ALREADY_ACCEPTED: 'Ви вже прийняли це запрошення.',
-} as const
+  return tokenFromHash(window.location.hash) ?? readStashedInviteToken()
+}
 
 /**
- * `/invite#<token>`: shows who invited you and waits for an explicit «Прийняти».
- * A friendship is never created without that click. The raw token is only ever
- * held in memory (and, for a guest, in sessionStorage until login).
+ * `/invite#<token>` (canvas «Invite Page upd»): shows who invited you and waits for an explicit
+ * «Прийняти дружбу». A friendship is never created without that click. The raw token is only ever
+ * held in memory (and, for a guest, in sessionStorage until login). It is held here, above the modes:
+ * whatever happens to the session, the invitation the person opened stays the same.
  */
 export function InviteAcceptance() {
-  const router = useRouter()
-  const { state: session } = useSession()
-  // Read once on the client: fragment first, then what a guest stashed before login.
-  const [token] = useState<string | undefined>(() =>
-    typeof window === 'undefined'
-      ? undefined
-      : (tokenFromHash(window.location.hash) ?? readStashedInviteToken()),
+  const { state: session, reload } = useSession()
+  const [token] = useState(readInviteToken)
+
+  return (
+    <main className="page canvas-theme invite-page">
+      <h1 className="invite-page__title">Запрошення до BookSwap</h1>
+      <div className="invite-page__body">
+        <InviteMode session={session} token={token} onRetrySession={reload} />
+      </div>
+    </main>
   )
-  const [phase, setPhase] = useState<Phase>({ kind: 'init' })
-  const authenticated = session.status === 'authenticated'
-  const guest = session.status === 'guest'
+}
+
+type InviteModeProps = {
+  session: SessionState
+  token: string | undefined
+  onRetrySession: () => void
+}
+
+function InviteMode({ session, token, onRetrySession }: InviteModeProps) {
+  // The server renders this too, without the fragment: nothing is told before the session is known.
+  if (session.status === 'loading') return <InviteSkeleton />
+  if (token === undefined) return <InviteNoticeCard notice={NO_TOKEN} />
+
+  // A failed session check is not "signed out": the retry asks the session again, the token is kept.
+  if (session.status === 'error') {
+    return (
+      <InviteNoticeCard
+        notice={SESSION_FAILED}
+        message={session.message}
+        onRetry={onRetrySession}
+      />
+    )
+  }
+
+  if (session.status === 'guest') return <InviteGuest token={token} />
+
+  // Keyed by the viewer: another account in this tab is another page. What the previous one learnt
+  // goes with the old body, and an answer that arrives for it lands nowhere.
+  return <InviteFlow key={session.user.id} viewerId={session.user.id} token={token} />
+}
+
+/**
+ * Canvas «15 · guest»: asked to sign in instead of sent away silently. Neither resolve nor accept
+ * is sent — both need a session. The token is stashed as soon as this is shown, so whichever way
+ * the guest comes back after signing in, the bare `/invite` finds it.
+ */
+function InviteGuest({ token }: { token: string }) {
+  useEffect(() => {
+    stashInviteToken(token)
+  }, [token])
+
+  return <InviteNoticeCard notice={GUEST} />
+}
+
+type InviteFlowProps = {
+  viewerId: string
+  token: string
+}
+
+/** Below the guard: resolving and accepting both belong to the signed-in person. */
+function InviteFlow({ viewerId, token }: InviteFlowProps) {
+  const { view, accept, decline, retry } = useInviteAcceptance(viewerId, token)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const isFocusExpected = useRef(false)
 
   useEffect(() => {
-    if (token === undefined) return
-
-    if (guest) {
-      stashInviteToken(token)
-      router.replace('/login?returnTo=/invite')
-      return
-    }
-
-    if (!authenticated) return
-
     // Consumed: from here on the token lives in memory only.
     clearStashedInviteToken()
     window.history.replaceState(null, '', window.location.pathname)
+  }, [])
 
-    resolveInvitation(token)
-      .then((resolved) => {
-        setPhase({ kind: 'resolved', resolved })
-      })
-      .catch((error: unknown) => {
-        setPhase(
-          error instanceof ApiRequestError && error.code === 'INVITE_INVALID'
-            ? { kind: 'invalid' }
-            : { kind: 'error', message: describeError(error) },
-        )
-      })
-  }, [token, guest, authenticated, router])
+  // The clicked button goes away or waits: once the answer is drawn, the focus moves to its title,
+  // which also reads it out.
+  const isWaiting = view.kind === 'checking' || (view.kind === 'offer' && view.isAccepting)
 
-  async function accept(resolved: ResolveInvitationResponse): Promise<void> {
-    if (token === undefined) return
+  useEffect(() => {
+    if (!isFocusExpected.current || isWaiting) return
 
-    setPhase({ kind: 'accepting', resolved })
+    isFocusExpected.current = false
+    headingRef.current?.focus()
+  })
 
-    try {
-      const result = await acceptInvitation(token)
-
-      setPhase({ kind: 'accepted', inviter: result.inviter })
-    } catch (error) {
-      if (error instanceof ApiRequestError && error.code === 'INVITE_INVALID') {
-        setPhase({ kind: 'invalid' })
-      } else if (error instanceof ApiRequestError && error.status === 410) {
-        setPhase({ kind: 'resolved', resolved: { ...resolved, state: goneState(error.code) } })
-      } else {
-        setPhase({ kind: 'error', message: describeError(error) })
-      }
+  function afterClick(action: () => void): () => void {
+    return () => {
+      isFocusExpected.current = true
+      action()
     }
   }
 
-  return (
-    <main className="page page--narrow">
-      <h1>Запрошення до BookSwap</h1>
-      {session.status === 'error' ? (
-        <p className="status status--error" role="alert">
-          {session.message}
-        </p>
-      ) : (
-        renderPhase()
-      )}
-    </main>
-  )
-
-  function renderPhase() {
-    switch (phase.kind) {
-      case 'init':
-        return token === undefined && session.status !== 'loading' ? (
-          <p className="empty">
-            У адресі немає запрошення. Відкрийте посилання, яке вам надіслали, ще раз.
-          </p>
-        ) : (
-          <p className="status status--pending">Перевіряю запрошення…</p>
-        )
-      case 'invalid':
-        return <p className="status status--error">Запрошення недійсне.</p>
-      case 'error':
-        return (
-          <p className="status status--error" role="alert">
-            {phase.message}
-          </p>
-        )
-      case 'declined':
-        return (
-          <p className="empty">
-            Добре, дружбу не створено. <Link href="/friends">До друзів</Link>
-          </p>
-        )
-      case 'accepted':
-        return (
-          <div>
-            <p className="status status--success" role="status">
-              Тепер ви друзі з {phase.inviter.displayName}.
-            </p>
-            <p>
-              <Link href={personHref(phase.inviter)}>Переглянути бібліотеку</Link> ·{' '}
-              <Link href="/catalog">Доступні від друзів</Link>
-            </p>
-          </div>
-        )
-      case 'resolved':
-      case 'accepting':
-        return renderResolved(phase.resolved, phase.kind === 'accepting')
-    }
-  }
-
-  function renderResolved(resolved: ResolveInvitationResponse, busy: boolean) {
-    const inviter = (
-      <p>
-        <UserAvatar user={resolved.inviter} /> <strong>{resolved.inviter.displayName}</strong>{' '}
-        запрошує вас до BookSwap.
-      </p>
-    )
-
-    if (resolved.state === 'ACTIVE' && resolved.relation === 'FRIENDS') {
+  switch (view.kind) {
+    case 'checking':
+      return <InviteSkeleton />
+    case 'offer':
       return (
-        <div>
-          {inviter}
-          <p className="empty">
-            Ви вже друзі. <Link href={personHref(resolved.inviter)}>Бібліотека</Link>
-          </p>
-        </div>
+        <InviteOffer
+          inviter={view.inviter}
+          isAccepting={view.isAccepting}
+          onAccept={afterClick(accept)}
+          onDecline={afterClick(decline)}
+          headingRef={headingRef}
+        />
       )
-    }
-
-    if (resolved.state === 'ACTIVE') {
+    case 'result':
       return (
-        <div>
-          {inviter}
-          <p className="form__aside">
-            Дружба з’явиться лише після вашого підтвердження: тоді ви бачитимете бібліотеки одне
-            одного.
-          </p>
-          <div className="person__actions">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                void accept(resolved)
-              }}
-            >
-              {busy ? 'Приймаю…' : 'Прийняти дружбу'}
-            </button>
-            <button
-              type="button"
-              className="button--ghost"
-              disabled={busy}
-              onClick={() => {
-                setPhase({ kind: 'declined' })
-              }}
-            >
-              Не зараз
-            </button>
-          </div>
-        </div>
+        <InviteResultCard inviter={view.inviter} result={view.result} headingRef={headingRef} />
       )
-    }
-
-    return (
-      <div>
-        {inviter}
-        <p className="empty">{TERMINAL_MESSAGES[resolved.state]}</p>
-      </div>
-    )
+    case 'notice':
+      return (
+        <InviteNoticeCard
+          notice={view.notice}
+          message={view.message}
+          onRetry={afterClick(retry)}
+          headingRef={headingRef}
+        />
+      )
   }
-}
-
-function goneState(code: string): 'EXPIRED' | 'REVOKED' | 'EXHAUSTED' {
-  if (code === 'INVITE_REVOKED') return 'REVOKED'
-  if (code === 'INVITE_EXHAUSTED') return 'EXHAUSTED'
-
-  return 'EXPIRED'
 }

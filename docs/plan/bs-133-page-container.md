@@ -67,7 +67,7 @@
 | `/catalog/new?mode=manual…`, `/catalog/new?editionId…&workId…`                  | `main.page.page--medium` (було `pageClass`)                                   | 672px                        |
 | `/works/[id]`, `/copies/[id]/history`, `/users/[id]/library`                    | `main.page`                                                                   | широка                       |
 | `/contacts`, `/loans/guest`                                                     | `main.page`                                                                   | широка                       |
-| `/invite`                                                                       | `InviteAcceptance` → `main.page.page--narrow`                                 | 448px                        |
+| `/invite`                                                                       | `InviteAcceptance` → `main.page.invite-page`, центрована внутрішня колонка    | до 1440px / колонка до 520px |
 | `/guest-loan-confirmation`                                                      | `GuestLoanResponse` → `main.page.page--narrow`                                | 448px                        |
 
 Консолідовано: `.page` (42rem), `pageClass` у `features/catalog/add-book/components/screen-styles.ts`
