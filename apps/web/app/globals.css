@@ -83,6 +83,7 @@ body {
  */
 :root {
   --page-max-width: 1440px;
+  --page-content-max-width: 1120px;
   --page-gutter: 1.5rem;
 }
 
@@ -103,6 +104,20 @@ body {
 
 .page {
   padding-block: 4rem;
+}
+
+/* The canvas content width, either inside a page or as the page's padded content box. */
+.page-content {
+  width: 100%;
+  max-width: var(--page-content-max-width);
+  margin-inline: auto;
+}
+
+.page--content {
+  max-width: min(
+    var(--page-max-width),
+    calc(var(--page-content-max-width) + 2 * var(--page-gutter))
+  );
 }
 
 @media (max-width: 30rem) {
@@ -921,9 +936,12 @@ a:focus-visible > .link-underline {
   display: flex;
   flex-direction: column;
   gap: 20px;
-  max-width: min(968px, var(--page-max-width));
   padding-block: 16px 40px;
   color: var(--canvas-text);
+}
+
+.import-page--upload > * {
+  max-width: 920px;
 }
 
 @media (min-width: 48rem) {
@@ -1489,10 +1507,6 @@ a:focus-visible > .link-underline {
  * markup laid out three ways — a card each on a phone, a four-column table on a tablet (no ISBN,
  * as the canvas draws it), five columns on a desktop — so nothing ever scrolls sideways.
  */
-.import-page--review {
-  max-width: min(1120px, var(--page-max-width));
-}
-
 .import-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -10780,19 +10794,11 @@ span.shelf-copy__name {
  * out; the dialogs render in a portal, so their rules are not prefixed by `.own-book`.
  */
 .own-book {
-  --own-book-max-width: 1120px;
-
   display: flex;
   flex-direction: column;
   gap: 16px;
   padding-block: 16px 40px;
   color: var(--canvas-text);
-}
-
-.own-book > :not(dialog) {
-  width: 100%;
-  max-width: var(--own-book-max-width);
-  margin-inline: auto;
 }
 
 .own-book > .alert {
@@ -17455,9 +17461,9 @@ a.own-book-history__row:focus-visible {
 
 /* --- Історія примірника (canvas «Copy History Page upd») -------------------------------------- */
 /*
- * /copies/[id]/history: the trail, the head card, then the copy's events. The canvas's 1168 px main
- * with one 820 px column at its left, on every width; a tablet and a desktop only widen the paddings
- * and the type. The colours are the canvas palette — `.canvas-theme` on the <main> switches it on,
+ * /copies/[id]/history: the trail, the head card, then the copy's events. An 820 px column sits at
+ * the left of the shared content area; a tablet and a desktop widen the paddings and the type.
+ * The colours are the canvas palette — `.canvas-theme` on the <main> switches it on,
  * dark theme included; the few tones the palette has no token for are named below for both themes.
  */
 .copy-history {
@@ -17470,7 +17476,6 @@ a.own-book-history__row:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  max-width: min(1168px, var(--page-max-width));
   padding-block: 16px 40px;
   color: var(--canvas-text);
 }

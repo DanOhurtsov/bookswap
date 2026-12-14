@@ -15,7 +15,7 @@ type ImportReviewFrameProps = {
  */
 export function ImportReviewFrame({ lede, actions, children }: ImportReviewFrameProps) {
   return (
-    <main className="page canvas-theme import-page import-page--review">
+    <main className="page page--content canvas-theme import-page">
       <ImportPageHead
         step="review"
         title="Перевірка імпорту"

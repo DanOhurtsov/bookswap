@@ -44,7 +44,7 @@ export function CsvImportUpload() {
   }
 
   return (
-    <main className="page canvas-theme import-page import-page--upload">
+    <main className="page page--content canvas-theme import-page import-page--upload">
       <ImportPageHead
         step="file"
         title="Імпорт бібліотеки"

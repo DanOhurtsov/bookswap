@@ -17,7 +17,7 @@ export default function GuestLoansPage() {
 
   if (state.status === 'error') {
     return (
-      <main className="page">
+      <main className="page page--content">
         <FormStatus error={new Error(state.message)} />
       </main>
     )
@@ -25,7 +25,7 @@ export default function GuestLoansPage() {
 
   if (state.status !== 'authenticated') {
     return (
-      <main className="page">
+      <main className="page page--content">
         <p className="status status--pending">Перевіряю сесію…</p>
       </main>
     )
@@ -33,14 +33,14 @@ export default function GuestLoansPage() {
 
   if (state.features?.guestLoans !== true) {
     return (
-      <main className="page">
+      <main className="page page--content">
         <h1>Сторінку не знайдено</h1>
       </main>
     )
   }
 
   return (
-    <main className="page">
+    <main className="page page--content">
       <h1>Гостьові позики</h1>
       <GuestLoansScreen />
     </main>

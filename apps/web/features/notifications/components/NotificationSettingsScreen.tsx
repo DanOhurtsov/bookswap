@@ -57,7 +57,7 @@ export function NotificationSettingsScreen() {
 
 function Shell({ children }: { children: ReactNode }) {
   return (
-    <main className="page canvas-theme notification-settings-page">
+    <main className="page page--content canvas-theme notification-settings-page">
       <div className="nst-column">
         <nav className="nst-trail" aria-label="Навігація">
           <Link className="nst-trail__back" href="/notifications">

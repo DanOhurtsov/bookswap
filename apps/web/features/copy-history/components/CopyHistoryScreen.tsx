@@ -18,7 +18,7 @@ import { CopyHistoryFilterChips, CopyHistoryStats } from './CopyHistorySummary'
 import { CopyHistoryTimeline } from './CopyHistoryTimeline'
 
 function Shell({ children }: { children: ReactNode }) {
-  return <main className="page canvas-theme copy-history">{children}</main>
+  return <main className="page page--content canvas-theme copy-history">{children}</main>
 }
 
 /**
