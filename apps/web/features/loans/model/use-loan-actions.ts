@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import type { Loan, LoanAction } from '@bookswap/shared'
 import { ApiRequestError, apiRequest, describeError } from '@/app/lib/api'
+import { announceResourceChanged } from '@/app/lib/resource-sync'
 
 export interface Confirmation {
   title: string
@@ -57,6 +58,7 @@ export function useLoanActions(
   const act = (loan: Loan, action: LoanAction, body: Record<string, unknown> = {}) =>
     run(`${action}:${loan.id}`, async () => {
       await apiRequest(`/loans/${loan.id}`, { method: 'PATCH', body: { action, ...body } })
+      if (loan.status === 'REQUESTED') announceResourceChanged('notifications')
     })
 
   /** Asks before a dangerous action. A failure shown before is about another attempt: it goes. */

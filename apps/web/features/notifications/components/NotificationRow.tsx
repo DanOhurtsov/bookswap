@@ -55,6 +55,9 @@ export function NotificationRow({
 }: NotificationRowProps) {
   const { notification, href } = row
   const Icon = ICONS[row.icon]
+  const friendRequest = notification.type === 'FRIEND_REQUESTED'
+  const resolved =
+    notification.requestStatus === 'answered' || notification.requestStatus === 'closed'
 
   return (
     <li className={cn('ntf-row', row.unread && 'ntf-row--unread')}>
@@ -82,7 +85,7 @@ export function NotificationRow({
           )}
         </div>
 
-        <p className="ntf-row__text">{row.description}</p>
+        {(!friendRequest || !resolved) && <p className="ntf-row__text">{row.description}</p>}
 
         {row.canAnswer && href !== undefined && (
           <div className="ntf-row__actions">
@@ -96,7 +99,7 @@ export function NotificationRow({
           </div>
         )}
 
-        {notification.type === 'FRIEND_REQUESTED' && (
+        {friendRequest && (
           <FriendRequestNotification notification={notification} actions={friendRequests} />
         )}
 

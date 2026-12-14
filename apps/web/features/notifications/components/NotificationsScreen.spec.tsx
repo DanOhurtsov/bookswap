@@ -196,6 +196,18 @@ describe('NotificationsScreen: відкриття позначає прочит�
     await waitFor(() => expect(readCalls('n-guest')).toBe(1))
   })
 
+  it('показує, що на запит уже відповіли, і прибирає «Відповісти»', async () => {
+    serve([{ ...LOAN_REQUESTED, requestStatus: 'answered', readAt: LOAN_REQUESTED.createdAt }])
+    renderScreen()
+
+    await screen.findByText('На запит уже надано відповідь.')
+
+    const row = rowOf('У вас просять книжку')
+    expect(within(row).queryByRole('link', { name: 'Відповісти' })).not.toBeInTheDocument()
+    expect(row).not.toHaveTextContent('чекає на відповідь')
+    expect(row).not.toHaveTextContent('Непрочитане')
+  })
+
   it('«Відповісти» — той самий перехід і те саме позначення; після прочитання лишається, без другого PATCH', async () => {
     const user = userEvent.setup()
 

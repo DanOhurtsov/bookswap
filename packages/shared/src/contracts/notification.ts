@@ -29,6 +29,7 @@ export const notificationSchema = z.object({
   payload: notificationPayloadSchema,
   readAt: z.iso.datetime().nullable(),
   createdAt: z.iso.datetime(),
+  requestStatus: z.enum(['pending', 'answered', 'closed']).optional(),
 })
 
 export type Notification = z.infer<typeof notificationSchema>
