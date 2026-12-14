@@ -73,14 +73,19 @@ export async function resolveNotificationRequests(
 
     if (type === 'LOAN_REQUESTED' && payload.loanId !== undefined) {
       const loan = loanById.get(payload.loanId)
+
+      // Imported legacy notifications may have no matching loan. Keep their explicit read state
+      // unless a matching loan provides evidence that its request was resolved.
+      if (loan === undefined) continue
+
       const status =
-        loan?.status === 'REQUESTED'
+        loan.status === 'REQUESTED'
           ? 'pending'
-          : loan === undefined || (loan.status === 'CANCELLED' && loan.respondedAt === null)
+          : loan.status === 'CANCELLED' && loan.respondedAt === null
             ? 'closed'
             : 'answered'
 
-      states.set(id, { status, respondedAt: loan?.respondedAt })
+      states.set(id, { status, respondedAt: loan.respondedAt })
     }
   }
 
