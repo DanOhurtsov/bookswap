@@ -35,6 +35,7 @@ const WIDTHS = [320, 390, 768, 1024, 1280, 1440, 1600, 1920, 2560] as const
 const THEMES = ['light', 'dark'] as const
 
 const MAX_WIDTH = 1440
+const CONTENT_WIDTH = 1120
 /** The narrow forms' outer width in rem: 448 px at the default 16 px root font. */
 const NARROW_MEASURE = 28
 /**
@@ -649,6 +650,36 @@ const INVITE_GUEST_PAGE = ['/invite', 'Запрошення до BookSwap'] as c
 const NARROW_GUEST_PAGE = ['/guest-loan-confirmation', 'Підтвердження отримання книжки'] as const
 
 describe('BS-133: shared page container', () => {
+  it.each([390, 1440, 1920])(
+    'library and settings share a content edge at %i px',
+    async (width) => {
+      const page = await openContext(width, 'light', true)
+
+      for (const path of ['/library', '/loans', '/loans?tab=history', '/wishlist']) {
+        const found = await visit(page, path, 'Моя бібліотека')
+        const nav = await page.getByRole('navigation', { name: 'Розділи бібліотеки' }).boundingBox()
+        const contentWidth = Math.min(
+          CONTENT_WIDTH,
+          found.main.contentRight - found.main.contentLeft,
+        )
+
+        expectWidePage(found, 'light')
+        expect(nav?.width).toBeCloseTo(contentWidth)
+        expect(nav?.x).toBeCloseTo((found.viewport - contentWidth) / 2)
+      }
+
+      for (const [path, heading] of [
+        ['/library/imports', 'Імпорт бібліотеки'],
+        ['/notifications/settings', 'Налаштування сповіщень'],
+      ] as const) {
+        const found = await visit(page, path, heading)
+        const gutter = expectedGutter(found.viewport, found.rootFont)
+
+        expectCentredColumn(found, 'light', CONTENT_WIDTH + 2 * gutter)
+      }
+    },
+  )
+
   for (const theme of THEMES) {
     for (const width of WIDTHS) {
       it(`guest header and the invitation page, ${String(width)} px, ${theme} theme`, async () => {
