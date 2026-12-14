@@ -72,6 +72,7 @@ describe('Сповіщення (e2e)', () => {
 
       expect(ownerInbox).toHaveLength(1)
       expect(ownerInbox[0]?.type).toBe('LOAN_REQUESTED')
+      expect(ownerInbox[0]).toMatchObject({ requestStatus: 'pending', readAt: null })
       // §4.8: payload — самі ідентифікатори.
       expect(ownerInbox[0]?.payload).toEqual({
         loanId,
@@ -84,6 +85,14 @@ describe('Сповіщення (e2e)', () => {
       const borrowerInbox = await forLoan(borrower, loanId)
 
       expect(borrowerInbox.map((notification) => notification.type)).toEqual(['LOAN_APPROVED'])
+      expect(borrowerInbox[0]?.readAt).toBeNull()
+      const [answered] = await forLoan(owner, loanId)
+      expect(answered?.requestStatus).toBe('answered')
+      expect(answered?.readAt).toEqual(expect.any(String))
+      const unread = notificationListResponseSchema.parse(
+        (await list(owner, '?unread=true').expect(200)).body,
+      )
+      expect(unread.notifications.some(({ payload }) => payload.loanId === loanId)).toBe(false)
     })
 
     it('передача сповіщає власника, повернення — позичальника', async () => {
@@ -148,6 +157,9 @@ describe('Сповіщення (e2e)', () => {
       expect((await forLoan(owner, cancelledLoan)).map((item) => item.type)).toEqual([
         'LOAN_REQUESTED',
       ])
+      const [cancelled] = await forLoan(owner, cancelledLoan)
+      expect(cancelled?.requestStatus).toBe('closed')
+      expect(cancelled?.readAt).toEqual(expect.any(String))
 
       const lostShelf = await createShelfCopy(app, owner)
       const lostLoan = await handedOverLoan(app, owner, borrower, lostShelf.copyId)
@@ -161,6 +173,63 @@ describe('Сповіщення (e2e)', () => {
   })
 
   describe('GET /me/notifications', () => {
+    it('вважає опрацьований запит у друзі прочитаним і відрізняє новий запит тієї самої пари', async () => {
+      const sender = await registerAccount(app, 'notif-sender')
+      const recipient = await registerAccount(app, 'notif-recipient')
+      const send = () =>
+        request(app.getHttpServer())
+          .post(url('/friends/requests'))
+          .set('Cookie', sender.cookie)
+          .send({ userId: recipient.id })
+          .expect(201)
+
+      await send()
+      const before = notificationListResponseSchema.parse((await list(recipient).expect(200)).body)
+      const [original] = before.notifications
+
+      if (original?.payload.friendshipId === undefined) throw new Error('Missing friend request')
+      expect(before.unreadCount).toBe(1)
+
+      await request(app.getHttpServer())
+        .patch(url(`/friends/requests/${original.payload.friendshipId}`))
+        .set('Cookie', recipient.cookie)
+        .send({ action: 'decline' })
+        .expect(200)
+
+      const answered = notificationListResponseSchema.parse(
+        (await list(recipient).expect(200)).body,
+      )
+      expect(answered.unreadCount).toBe(0)
+      expect(answered.notifications).toHaveLength(1)
+      expect(answered.notifications[0]).toMatchObject({
+        id: original.id,
+        requestStatus: 'answered',
+      })
+      expect(answered.notifications[0]?.readAt).toEqual(expect.any(String))
+
+      await send()
+      const again = notificationListResponseSchema.parse((await list(recipient).expect(200)).body)
+      expect(again.unreadCount).toBe(1)
+      expect(again.notifications).toEqual([
+        expect.objectContaining({ requestStatus: 'pending', readAt: null }),
+        expect.objectContaining({ id: original.id, requestStatus: 'closed' }),
+      ])
+      expect(again.notifications[1]?.readAt).toEqual(expect.any(String))
+
+      await request(app.getHttpServer())
+        .patch(url(`/friends/requests/${original.payload.friendshipId}`))
+        .set('Cookie', recipient.cookie)
+        .send({ action: 'accept' })
+        .expect(200)
+
+      const accepted = notificationListResponseSchema.parse(
+        (await list(recipient).expect(200)).body,
+      )
+      expect(accepted.unreadCount).toBe(0)
+      expect(accepted.notifications[0]?.requestStatus).toBe('answered')
+      expect(accepted.notifications[0]?.readAt).toEqual(expect.any(String))
+    })
+
     it('віддає лише свої, найновіші першими, з лічильником непрочитаних', async () => {
       const owner = await registerAccount(app, 'notif-owner')
       const borrower = await registerAccount(app, 'notif-borrower')

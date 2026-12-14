@@ -53,7 +53,11 @@ export function useFriendRequestActions(
     select: (data) => data.incoming,
     // One request for the whole list, and none at all when nothing in it is a friend request.
     enabled:
-      notifications?.some((notification) => notification.type === 'FRIEND_REQUESTED') ?? false,
+      notifications?.some(
+        ({ type, requestStatus }) =>
+          type === 'FRIEND_REQUESTED' &&
+          (requestStatus === undefined || requestStatus === 'pending'),
+      ) ?? false,
     // A failed check is shown with its own retry button; repeating it silently only delays that.
     retry: false,
   })

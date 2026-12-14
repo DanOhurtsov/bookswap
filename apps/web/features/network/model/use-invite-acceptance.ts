@@ -9,6 +9,7 @@ import {
 } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { AcceptInvitationResponse, ResolveInvitationResponse } from '@bookswap/shared'
+import { announceResourceChanged } from '@/app/lib/resource-sync'
 import { acceptInvitation, resolveInvitation } from '../api/network-requests'
 import { toInviteView, type AcceptFacts, type InviteView, type ResolveFacts } from './invite-view'
 
@@ -56,6 +57,9 @@ export function useInviteAcceptance(viewerId: string, token: string): InviteAcce
   const mutation = useMutation({
     mutationKey: acceptKeyOf(viewerId),
     mutationFn: () => acceptInvitation(token),
+    onSuccess: ({ relation }) => {
+      if (relation === 'FRIENDS') announceResourceChanged('friends')
+    },
     retry: false,
     // Never parked until the connection returns: a friendship is not created later, unseen.
     networkMode: 'always',

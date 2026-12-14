@@ -39,6 +39,10 @@ export function FriendRequestNotification({
         <p className="text-muted-foreground">Запит більше не очікує відповіді.</p>
       )}
 
+      {view.kind === 'answered' && (
+        <p className="text-muted-foreground">На запит уже надано відповідь.</p>
+      )}
+
       {view.kind === 'refused' && (
         <p className="text-destructive" role="alert">
           Відповісти не вдалося: запит уже відкликали, обробили раніше або користувач недоступний.

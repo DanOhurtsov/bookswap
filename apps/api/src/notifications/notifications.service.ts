@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common'
 import {
   API_ERROR_CODES,
+  type Notification,
   type NotificationListResponse,
   type NotificationQueryRequest,
   type NotificationResponse,
@@ -10,6 +11,7 @@ import { ApiException } from '../common/api.exception'
 import { PrismaService } from '../prisma/prisma.service'
 import { NotificationDispatcher } from './notification-dispatcher.service'
 import { NotificationPreferencesService } from './notification-preferences.service'
+import { resolveNotificationRequests, withRequestState } from './notification-request-state'
 import { toNotification } from './notifications.mapper'
 import type { NotificationType } from '../generated/prisma/enums'
 
@@ -153,15 +155,47 @@ export class NotificationsService {
    * не має залежати від того, яку вкладку зараз відкрито.
    */
   async list(userId: string, filters: NotificationQueryRequest): Promise<NotificationListResponse> {
-    const [rows, unreadCount] = await Promise.all([
-      this.prisma.notification.findMany({
-        where: { ...inAppOf(userId), ...(filters.unread === true ? { readAt: null } : {}) },
-        orderBy: { createdAt: 'desc' },
-      }),
-      this.prisma.notification.count({ where: { ...inAppOf(userId), readAt: null } }),
-    ])
+    const inbox = await this.inbox(userId, filters.unread === true)
+    const unread = inbox.filter((notification) => notification.readAt === null)
 
-    return { notifications: rows.map(toNotification), unreadCount }
+    return { notifications: filters.unread === true ? unread : inbox, unreadCount: unread.length }
+  }
+
+  private inbox(userId: string, unreadOnly = false): Promise<Notification[]> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const rows = await tx.notification.findMany({
+          where: {
+            userId,
+            // A re-request can be delivered through another channel only. It still supersedes
+            // the older in-app request for the same friendship.
+            OR: [
+              { type: 'FRIEND_REQUESTED' },
+              {
+                deliveries: inAppOf(userId).deliveries,
+                ...(unreadOnly ? { readAt: null } : {}),
+              },
+            ],
+          },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          select: {
+            id: true,
+            type: true,
+            payload: true,
+            readAt: true,
+            createdAt: true,
+            deliveries: { where: { channel: 'IN_APP' }, select: { id: true }, take: 1 },
+          },
+        })
+        const notifications = rows.map(toNotification)
+        const states = await resolveNotificationRequests(tx, userId, notifications)
+
+        return notifications
+          .filter((_, index) => rows[index]?.deliveries.length === 1)
+          .map((notification) => withRequestState(notification, states.get(notification.id)))
+      },
+      { isolationLevel: 'RepeatableRead' },
+    )
   }
 
   /**
@@ -177,6 +211,10 @@ export class NotificationsService {
    * обидва випадки до однієї помилки.
    */
   async markRead(userId: string, notificationId: string): Promise<NotificationResponse> {
+    const notification = (await this.inbox(userId)).find(({ id }) => id === notificationId)
+
+    if (notification?.readAt != null) return { notification }
+
     await this.prisma.notification.updateMany({
       where: { id: notificationId, ...inAppOf(userId), readAt: null },
       data: { readAt: new Date() },
@@ -196,13 +234,17 @@ export class NotificationsService {
       )
     }
 
-    return { notification: toNotification(row) }
+    return { notification: { ...toNotification(row), requestStatus: notification?.requestStatus } }
   }
 
   /** §8: `POST /me/notifications/read-all`. Повторний виклик віддає `0` — і це правда. */
   async markAllRead(userId: string): Promise<ReadAllResponse> {
+    const unread = (await this.inbox(userId, true))
+      .filter((notification) => notification.readAt === null)
+      .map((notification) => notification.id)
+
     const { count } = await this.prisma.notification.updateMany({
-      where: { ...inAppOf(userId), readAt: null },
+      where: { id: { in: unread }, ...inAppOf(userId), readAt: null },
       data: { readAt: new Date() },
     })
 
