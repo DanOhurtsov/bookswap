@@ -16,9 +16,8 @@ export default async function HomePage() {
   const readingStats = await fetchReadingStatsSnapshot()
 
   return (
-    // The canvas container is 1120 px; `.page` keeps the app's gutters around it.
     <main className="page home-page canvas-theme">
-      <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-8 md:gap-10 lg:gap-12">
+      <div className="page-content flex flex-col gap-8 md:gap-10 lg:gap-12">
         <HomeGreeting knownGuest={readingStats.status === 'guest'} />
         <IncomingRequests />
         <HomeReadingStats initial={readingStats} />

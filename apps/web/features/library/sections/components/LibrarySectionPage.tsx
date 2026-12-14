@@ -30,17 +30,19 @@ export function LibrarySectionPage({ actions, children }: LibrarySectionPageProp
 
   return (
     <main className="page">
-      {actions === undefined ? (
-        <h1>Моя бібліотека</h1>
-      ) : (
-        <div className="library-section__head">
+      <div className="page-content">
+        {actions === undefined ? (
           <h1>Моя бібліотека</h1>
-          {actions}
-        </div>
-      )}
-      <LibrarySectionNav current={section} />
-      {section !== undefined && <h2 className="sr-only">{section.label}</h2>}
-      {children}
+        ) : (
+          <div className="library-section__head">
+            <h1>Моя бібліотека</h1>
+            {actions}
+          </div>
+        )}
+        <LibrarySectionNav current={section} />
+        {section !== undefined && <h2 className="sr-only">{section.label}</h2>}
+        {children}
+      </div>
     </main>
   )
 }

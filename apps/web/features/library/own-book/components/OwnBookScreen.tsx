@@ -22,7 +22,7 @@ import { AvailabilityCard, FactsCard, NoteCard } from './OwnBookCards'
 import { OwnBookHeader, OwnBookTrail } from './OwnBookHeader'
 
 function Shell({ children }: { children: ReactNode }) {
-  return <main className="page canvas-theme own-book">{children}</main>
+  return <main className="page page--content canvas-theme own-book">{children}</main>
 }
 
 /**

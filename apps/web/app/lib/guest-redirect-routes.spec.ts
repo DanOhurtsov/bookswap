@@ -63,8 +63,12 @@ function routes(): string[] {
 }
 
 function sourcesOf(directory: string): string[] {
+  // The ESLint suite creates and deletes these fixtures in parallel Jest workers.
+  const lintFixture = /(^|\/)__td01-[^/]+-fixture__\.ts$/
+
   return readdirSync(join(web, directory), { recursive: true, encoding: 'utf8' })
     .filter((path) => /\.tsx?$/.test(path) && !/\.spec\.tsx?$/.test(path))
+    .filter((path) => !lintFixture.test(path))
     .map((path) => `${directory}/${path}`)
 }
 
