@@ -98,7 +98,7 @@ function Progress({ progress }: { progress: ActivationResponse }) {
       <p>{message(ownedCopyCount, target, hasReachedTarget)}</p>
 
       <p className="actions">
-        <Link className="activation__cta" href={action.href}>
+        <Link className="library-button library-button--primary" href={action.href}>
           {action.label}
         </Link>
       </p>
