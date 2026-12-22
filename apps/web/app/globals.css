@@ -2205,18 +2205,6 @@ a:focus-visible > .link-underline {
   height: 0.5rem;
 }
 
-.activation__cta {
-  display: inline-flex;
-  align-items: center;
-  min-height: 2.75rem;
-  padding: 0.65rem 1.1rem;
-  font-weight: 600;
-  color: var(--bg);
-  background: var(--fg);
-  border-radius: 0.4rem;
-  text-decoration: none;
-}
-
 /* --- «Що читають мої друзі» на головній (BS-137) --------------------------- */
 /* No frame of its own: the cards are framed, and the grid keeps the full width of the page for its
    columns (`.result-grid`, BS-134). */
