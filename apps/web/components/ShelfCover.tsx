@@ -13,25 +13,30 @@ type CoverStyle = CSSProperties & Record<`--cover-${'light' | 'dark'}-${'bg' | '
  * none or it does not load — a cover drawn from the title and the author in the book's own colours.
  * Decorative either way: the link around it already says the title, the authors and where the copy is.
  *
- * As `BookCover`, a failure is remembered as the src that failed, so a broken picture is not asked for
- * again, while a corrected URL is.
+ * As `BookCover`, failed URLs are remembered so they are not requested again. A work with multiple
+ * editions can try its remaining cover URLs before drawing the placeholder.
  */
 export function ShelfCover({
   bookId,
   url,
+  fallbackUrls = [],
   title,
   authors,
 }: {
   /** Picks the colours: the same book is the same colour wherever and whenever it is drawn. */
   bookId: string
   url: string | null
+  /** Other editions' covers, in display order; ignored when the primary URL works. */
+  fallbackUrls?: readonly (string | null)[]
   title: string
   authors: string
 }) {
-  const [failedSrc, setFailedSrc] = useState<string | undefined>(undefined)
-  const src = usableSrc(url)
+  const [failedSrcs, setFailedSrcs] = useState<readonly string[]>([])
+  const src = [url, ...fallbackUrls]
+    .map(usableSrc)
+    .find((candidate) => candidate !== undefined && !failedSrcs.includes(candidate))
 
-  if (src === undefined || src === failedSrc) {
+  if (src === undefined) {
     const { light, dark } = coverColoursFor(bookId)
     const style: CoverStyle = {
       '--cover-light-bg': light.background,
@@ -58,13 +63,14 @@ export function ShelfCover({
     <span aria-hidden="true" className="shelf-cover">
       {/* `unoptimized` for the reason `BookCover` gives: a host outside `remotePatterns` throws. */}
       <Image
+        key={src}
         src={src}
         alt=""
         width={160}
         height={240}
         unoptimized
         onError={() => {
-          setFailedSrc(src)
+          setFailedSrcs((previous) => (previous.includes(src) ? previous : [...previous, src]))
         }}
       />
     </span>
