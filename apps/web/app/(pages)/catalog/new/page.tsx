@@ -5,7 +5,7 @@ export default function NewBookPage() {
   return (
     <Suspense
       fallback={
-        <main className="page">
+        <main className="page canvas-theme">
           <h1>Додати книжку</h1>
           <p className="status status--pending">Читаю запит…</p>
         </main>
