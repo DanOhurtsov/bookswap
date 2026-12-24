@@ -63,7 +63,8 @@ export function WorkDetail({ detail, routeWorkId, user, wishlist, reload }: Work
         <span className="work-head__cover">
           <ShelfCover
             bookId={work.id}
-            url={null}
+            url={editions[0]?.coverUrl ?? null}
+            fallbackUrls={editions.slice(1).map((edition) => edition.coverUrl)}
             title={work.title}
             authors={authors.map((author) => author.name).join(', ')}
           />
