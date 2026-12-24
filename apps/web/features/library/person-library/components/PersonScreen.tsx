@@ -20,10 +20,10 @@ export function PersonScreen({ handle }: { handle: string }) {
   )
 }
 
-/** The frame of the states before the person is known: loading, failed, not found. */
+/** Waiting, error and redirect states use the same palette as the ready person profile. */
 export function PersonShell({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <main className="page">
+    <main className="page canvas-theme">
       <h1>{title}</h1>
       {children}
     </main>
