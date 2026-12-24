@@ -97,6 +97,32 @@ beforeEach(() => {
 })
 
 describe('PersonScreen: /u/<handle> (BS-148)', () => {
+  it.each([false, true])(
+    'uses the canvas palette while the session loads (legacy: %s)',
+    (legacy) => {
+      useSession.mockReturnValue({ state: { status: 'loading' }, reload: jest.fn() })
+
+      render(
+        withQueryClient(
+          legacy ? <LegacyPersonRedirect userId="user-2" /> : <PersonScreen handle="marta" />,
+        ),
+      )
+
+      expect(screen.getByText('Завантажую…')).toBeInTheDocument()
+      expect(screen.getByRole('main')).toHaveClass('canvas-theme')
+      expect(apiRequest).not.toHaveBeenCalled()
+    },
+  )
+
+  it('keeps the canvas palette while the person lookup is pending', () => {
+    serve({ '/users/handles/marta': () => new Promise(() => undefined) })
+
+    render(withQueryClient(<PersonScreen handle="marta" />))
+
+    expect(screen.getByText('Завантажую…')).toBeInTheDocument()
+    expect(screen.getByRole('main')).toHaveClass('canvas-theme')
+  })
+
   it('finds the person by nickname, then shows her profile and her library', async () => {
     serve({
       '/users/handles/marta': () => Promise.resolve(MARTA),

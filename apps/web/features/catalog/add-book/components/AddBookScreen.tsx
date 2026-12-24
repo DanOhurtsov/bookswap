@@ -52,7 +52,7 @@ type SessionNoticeProps = { text: string }
 
 function SessionNotice({ text }: SessionNoticeProps) {
   return (
-    <main className="page">
+    <main className="page canvas-theme">
       <h1>Додати книжку</h1>
       <p className={pendingStatusClass}>{text}</p>
     </main>
