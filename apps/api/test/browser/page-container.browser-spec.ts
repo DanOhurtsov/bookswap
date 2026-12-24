@@ -77,6 +77,7 @@ let app: INestApplication<App>
 let browser: Browser
 let web: ChildProcess | undefined
 let viewer: { email: string; account: Account }
+let owner: Account
 let token: string
 let edition: { workId: string; editionId: string }
 const contexts: BrowserContext[] = []
@@ -99,7 +100,7 @@ beforeAll(async () => {
   token = `bs133${Date.now().toString(36)}`
   viewer = await registerViewer()
 
-  const owner = await registerAccount(app, 'br-container-owner')
+  owner = await registerAccount(app, 'br-container-owner')
 
   await befriend(app, owner, viewer.account)
   // A friend's copy for the catalog's results, the viewer's own one for the shelf and add search.
@@ -792,6 +793,72 @@ describe('BS-133: shared page container', () => {
       }
     })
   }
+
+  it.each(THEMES)('pending pages keep the canvas palette in the %s theme', async (theme) => {
+    const page = await openContext(1440, theme, true)
+    const expectedBackground = theme === 'dark' ? 'rgb(23, 27, 24)' : 'rgb(250, 249, 246)'
+
+    async function palette(): Promise<string[]> {
+      return page.evaluate(() => {
+        const nav = document.querySelector('[aria-label="Основні дії"]')
+
+        if (nav === null) throw new Error('No app header')
+
+        const body = getComputedStyle(document.body)
+        const header = getComputedStyle(nav)
+
+        return [body.backgroundColor, body.color, header.backgroundColor, header.borderBottomColor]
+      })
+    }
+
+    async function whileSessionLoads(path: string, notice: string): Promise<string[]> {
+      let release: () => void = () => undefined
+      const held = new Promise<void>((resolve) => {
+        release = resolve
+      })
+
+      await page.route('**/auth/session', async (route) => {
+        await held
+        await route.continue().catch(() => undefined)
+      })
+
+      try {
+        await page.goto(`${WEB_ORIGIN}${path}`)
+        await page.getByText(notice, { exact: true }).waitFor()
+
+        const pending = await palette()
+
+        expect(pending[0]).toBe(expectedBackground)
+        expect(pending[2]).toBe(expectedBackground)
+
+        return pending
+      } finally {
+        release()
+        await page.unroute('**/auth/session')
+      }
+    }
+
+    // Both the legacy library link and its canonical friend profile use the same waiting shell.
+    const legacy = await whileSessionLoads(`/users/${owner.id}/library`, 'Завантажую…')
+
+    await page.getByRole('heading', { level: 1, name: owner.displayName }).waitFor()
+    expect(await palette()).toEqual(legacy)
+
+    const canonical = await whileSessionLoads(new URL(page.url()).pathname, 'Завантажую…')
+
+    await page.getByRole('heading', { level: 1, name: owner.displayName }).waitFor()
+    expect(await palette()).toEqual(canonical)
+
+    // The add-book session notice and the loaded search also share a palette.
+    const add = await whileSessionLoads('/catalog/new', 'Перевіряю сесію…')
+
+    await page
+      .getByText(
+        'Знайдіть книжку в каталозі BookSwap або у відкритих джерелах — дані підставимо самі.',
+      )
+      .waitFor()
+    expect(await palette()).toEqual(add)
+  })
 
   it('the loading and the session-error header states use the same container', async () => {
     for (const width of [320, 1920]) {
