@@ -1,8 +1,9 @@
 /** @jest-environment jsdom */
 
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom'
 import type {
+  Edition,
   WishlistResponse,
   Work,
   WorkAuthor,
@@ -145,5 +146,95 @@ describe('Сторінка твору: додавання перекладу ч�
       // Canvas «Work Page upd»: the same link, worded «Немає вашого видання? Додати».
       within(editions as HTMLElement).getByRole('link', { name: 'Немає вашого видання? Додати' }),
     ).toHaveAttribute('href', '/catalog/new?workId=work-new')
+  })
+})
+
+describe('Сторінка твору: обкладинка видання', () => {
+  const COVER = 'https://covers.openlibrary.org/b/id/42-M.jpg'
+  const OTHER_COVER = 'https://covers.openlibrary.org/b/id/43-M.jpg'
+
+  function edition(id: string, coverUrl: string | null): Edition {
+    return {
+      id,
+      workId: 'work-new',
+      translationId: null,
+      textKind: 'ORIGINAL',
+      lang: 'uk',
+      translator: null,
+      publisher: null,
+      year: null,
+      isbn13: null,
+      format: null,
+      pageCount: null,
+      coverUrl,
+      revision: 1,
+    }
+  }
+
+  async function renderWork(editions: Edition[]): Promise<HTMLElement> {
+    routeWorkId = 'work-new'
+    mockApiRequestWithRedirect.mockResolvedValue({
+      data: { ...detail('work-new', 'Канонічний'), editions },
+      redirected: false,
+    })
+
+    const { container } = render(withQueryClient(<WorkPage />))
+
+    await screen.findByRole('heading', { name: 'Канонічний' })
+
+    return container
+  }
+
+  function picture(container: HTMLElement): HTMLImageElement | null {
+    return container.querySelector('.work-head__cover img')
+  }
+
+  function drawn(container: HTMLElement): HTMLElement | null {
+    return container.querySelector('.work-head__cover [data-slot="drawn-cover"]')
+  }
+
+  it('показує збережену обкладинку єдиного видання', async () => {
+    const container = await renderWork([edition('e-1', COVER)])
+
+    expect(picture(container)).toHaveAttribute('src', COVER)
+    expect(drawn(container)).toBeNull()
+  })
+
+  it.each([null, '', 'not-a-url'])(
+    'пропускає непридатну обкладинку %s, якщо інше видання має зображення',
+    async (missing) => {
+      const container = await renderWork([edition('e-1', missing), edition('e-2', COVER)])
+
+      expect(picture(container)).toHaveAttribute('src', COVER)
+      expect(drawn(container)).toBeNull()
+    },
+  )
+
+  it('після помилки пробує наступну унікальну обкладинку, а потім малює заглушку', async () => {
+    const container = await renderWork([
+      edition('e-1', COVER),
+      edition('e-2', COVER),
+      edition('e-3', OTHER_COVER),
+    ])
+
+    const first = picture(container)
+
+    expect(first).toHaveAttribute('src', COVER)
+    if (first !== null) fireEvent.error(first)
+
+    const second = picture(container)
+
+    expect(second).toHaveAttribute('src', OTHER_COVER)
+    if (second !== null) fireEvent.error(second)
+
+    expect(picture(container)).toBeNull()
+    expect(drawn(container)).toHaveTextContent('Канонічний')
+  })
+
+  it('малює заглушку, якщо видань немає', async () => {
+    const container = await renderWork([])
+
+    expect(picture(container)).toBeNull()
+    expect(drawn(container)).toHaveTextContent('Канонічний')
   })
 })
