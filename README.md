@@ -1,5 +1,43 @@
 # BookSwap
 
+## English overview
+
+BookSwap helps people catalogue physical books, discover books in their friends' libraries, and manage borrowing and returns. It is an independent full-stack project in active development, not a production-ready public service.
+
+**Stack:** Next.js, NestJS, TypeScript, PostgreSQL, Prisma, pnpm workspaces and Turborepo.
+
+### Engineering highlights
+
+- Relational catalogue separating works, translations, editions and individual copies.
+- ISBN lookup, barcode scanning, duplicate detection, fuzzy search and CSV/XLSX imports.
+- Friendship-based library visibility and centralized authorization ([AccessService](apps/api/src/access/access.service.ts)).
+- Lending state machine, database transactions, row-level locking and constraints to prevent conflicting loans ([LoanService](apps/api/src/loans/loan.service.ts)).
+- Transactional notification records and delivery retries for in-app, email and Telegram channels.
+- Shared types, database migrations, automated tests and CI quality gates.
+
+### Local setup
+
+Requirements: Node.js 22 LTS, pnpm and Docker.
+
+```bash
+cp .env.example .env
+pnpm install
+pnpm db:up
+pnpm db:deploy
+pnpm db:seed
+pnpm dev
+```
+
+Open <http://localhost:3000/register>. API health: <http://localhost:3001/api/v1/health>. Local verification emails are printed in the API logs.
+
+Quality checks: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`. The full test suite also requires PostgreSQL and Chromium.
+
+**Status and limitations:** pre-beta; Android camera QA and production infrastructure remain open. The current in-memory rate limiting is not suitable for horizontally scaled deployments. See the [technical specification](docs/specification.md) and original roadmap below.
+
+## Detailed documentation (Ukrainian)
+
+The original technical documentation is preserved below.
+
 Сервіс обміну **фізичними** книжками: користувач веде каталог книжок, що є в нього вдома, бачить бібліотеки друзів і може позичити в них книгу через запит із підтвердженням власника.
 
 Джерело технічних вимог — [`docs/specification.md`](docs/specification.md). За розбіжності між кодом і документом правий документ.
